@@ -1,0 +1,50 @@
+{
+  "name": "dash-gift",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "demo-claim": "tsx scripts/demo-claim.ts",
+    "attack": "tsx scripts/attack.ts",
+    "verify-claim": "tsx scripts/verify-claim.ts",
+    "verify-rate": "tsx scripts/verify-rate.ts"
+  },
+  "dependencies": {
+    "next": "15.5.29",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@solana/web3.js": "1.98.4",
+    "@solana/spl-token": "0.4.14",
+    "@solana/wallet-adapter-react": "0.15.39",
+    "@solana/wallet-adapter-react-ui": "0.9.39",
+    "@solana/wallet-adapter-phantom": "0.9.28",
+    "@solana/wallet-adapter-solflare": "0.6.32",
+    "@solana/wallet-adapter-base": "0.9.27",
+    "bs58": "6.0.0",
+    "qrcode": "1.5.4",
+    "@noble/hashes": "2.4.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "tailwindcss": "4.3.5",
+    "@tailwindcss/postcss": "4.3.5",
+    "vitest": "5.1.2",
+    "tsx": "4.23.15",
+    "@types/node": "22.19.11",
+    "@types/react": "*",
+    "@types/react-dom": "*",
+    "@types/qrcode": "*"
+  },
+  "pnpm": {
+    "overrides": {
+      "@types/node": "22.19.11",
+      "undici-types@8": "8.12.3",
+      "encodeurl@1": "1.0.2"
+    }
+  }
+}
