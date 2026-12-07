@@ -62,7 +62,11 @@ export async function getHolding(pubkey: string, conn: Connection = getConnectio
   const [info, accts] = await Promise.all([conn.getAccountInfo(owner), tokenAccounts(conn, owner)]);
   const lamports = info?.lamports ?? 0;
   const mine = accts.filter((a) => !opts.mints || opts.mints.includes(a.mint.toBase58()));
-  const mintInfos = mine.length ? await conn.getMultipleAccountsInfo(mine.map((a) => a.mint)) : [];
+  // RPCs cap getMultipleAccounts at 100 keys; busy wallets hold more mints than that.
+  const mintKeys = mine.map((a) => a.mint);
+  const chunks: PublicKey[][] = [];
+  for (let i = 0; i < mintKeys.length; i += 100) chunks.push(mintKeys.slice(i, i + 100));
+  const mintInfos = (await Promise.all(chunks.map((c) => conn.getMultipleAccountsInfo(c)))).flat();
   const tokens: HeldToken[] = [];
   for (let k = 0; k < mine.length; k++) {
     const a = mine[k];
