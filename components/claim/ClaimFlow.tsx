@@ -36,8 +36,12 @@ function errorWords(e: unknown): { code?: string; text: string } {
   return { text: 'Something got in the way. You can try again now.' };
 }
 
-export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', message, ngnHint, seed: seedProp, planner, onEmpty, pinLocked = false }: {
+export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', message, ngnHint, seed: seedProp, planner, onEmpty, onClaimed, pageLink, pinLocked = false }: {
   mode: 'real' | 'demo'; giftPubkey?: string; from?: string; message?: string; ngnHint?: number;
+  /** Spray: called once the claim confirms (the one-share-per-phone mark goes on only then). */
+  onClaimed?: (signature: string) => void;
+  /** Spray: the full page link with the envelope seed (the address bar has dropped it), for "open in Phantom". */
+  pageLink?: string;
   /** The link has `p=1`: the gift key is pinKeypair(seed, PIN), so ask for the PIN before deriving it. */
   pinLocked?: boolean;
   /** Spray: the share's seed, derived by the caller (the page's #fragment holds the envelope seed instead). */
@@ -126,7 +130,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
         if (live) setStep('unwrap');
         return;
       }
-      if (!seedRef.current && seedProp) seedRef.current = { seed: seedProp, full: window.location.href };
+      if (!seedRef.current && seedProp) seedRef.current = { seed: seedProp, full: pageLink || window.location.href };
       if (!seedRef.current) {
         const s = decodeFragment(window.location.hash);
         if (s) seedRef.current = { seed: s, full: window.location.href };
@@ -278,6 +282,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
       setWorkStep(1);
       const r = await claimSubmit({ signedTxBase64: signed });
       setWorkStep(2);
+      if (r.signature) onClaimed?.(r.signature);
       const p = planPick()!;
       const outRaw = Number(plan.p.expectedOutRaw) || 0;
       // UI per raw from the plan (includes the scaled-UI multiplier for xStocks).

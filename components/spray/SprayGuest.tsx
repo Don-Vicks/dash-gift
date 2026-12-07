@@ -1,7 +1,10 @@
 'use client';
 // A guest catching a Spray share (/s/<envelope>#<seed>): name → next funded share (derived from the seed) → the normal
 // claim flow from that share key, with the name in a memo for the party screen. A lost race (share emptied by someone
-// else first) moves on to the next funded share. One share per device (soft limit, stored on this phone).
+// else first) moves on to the next funded share. One share per device (soft limit, stored on this phone), marked only
+// once a claim confirms, so a failed or expired quote never locks a guest out.
+// The seed stays in memory and in this tab's sessionStorage, so "I already have Phantom" survives the wallet connect.
+import bs58 from 'bs58';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BottomActions, Button, Caption, Field, Note, Screen, Skeleton, Wordmark, inputCls } from '@/components/ui';
 import { ClaimFlow } from '@/components/claim/ClaimFlow';
@@ -9,13 +12,14 @@ import type { ClaimPlanRequest } from '@/lib/api-contract';
 import { getSpray, sprayClaim } from '@/lib/client/api';
 import { decodeFragment } from '@/lib/client/gift';
 import { formatNaira } from '@/lib/client/format';
-import { SPRAY_NAME_MAX, caughtHere, cleanName, envelopeKeypair, getGuestName, markCaught, setGuestName, shareKeypair, shareSeed } from '@/lib/client/spray';
+import { SPRAY_NAME_MAX, caughtHere, cleanName, envelopeKeypair, forgetSeed, getGuestName, markCaught, recallSeed, rememberSeed, setGuestName, shareKeypair, shareSeed } from '@/lib/client/spray';
 
 type Step = 'loading' | 'bad' | 'already' | 'name' | 'finding' | 'filling' | 'gone' | 'claim';
 
 export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }: { pk: string; host?: string; message?: string; ngn?: number; shares?: number }) {
   const [step, setStep] = useState<Step>('loading');
   const [seed, setSeed] = useState<Uint8Array | null>(null);
+  const [pageLink, setPageLink] = useState('');
   const [name, setName] = useState('');
   const [share, setShare] = useState<{ index: number; pubkey: string; usdcRaw: string; ngn: number | null } | null>(null);
   const tried = useRef(new Set<number>());
@@ -24,10 +28,13 @@ export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }
   useEffect(() => {
     if (seen.current) return;
     seen.current = true;
-    const s = decodeFragment(window.location.hash);
+    const s = decodeFragment(window.location.hash) ?? recallSeed(pk);
     if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
     if (!s || envelopeKeypair(s).publicKey.toBase58() !== pk) { setStep('bad'); return; }
+    rememberSeed(pk, s);
     setSeed(s);
+    // The whole link (seed included) for "copy into Phantom's browser"; the address bar no longer has it.
+    setPageLink(`${window.location.origin}${window.location.pathname}${window.location.search}#${bs58.encode(s)}`);
     setName(getGuestName());
     setStep(caughtHere(pk) !== undefined ? 'already' : 'name');
   }, [pk]);
@@ -56,9 +63,15 @@ export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }
 
   const planner = useCallback(async (req: ClaimPlanRequest) => {
     if (!share) throw new Error('no share');
-    markCaught(pk, share.index);
     return sprayClaim({ ...req, envelope: pk, index: share.index, sharePubkey: share.pubkey, name: cleanName(name) });
   }, [pk, share, name]);
+
+  // Only a confirmed claim uses up this phone's one share.
+  const onClaimed = useCallback(() => {
+    if (!share) return;
+    markCaught(pk, share.index);
+    forgetSeed(pk);
+  }, [pk, share]);
 
   const wrap = (children: React.ReactNode) => (
     <Screen>
@@ -98,7 +111,7 @@ export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }
     case 'claim':
       return share && seed ? (
         <ClaimFlow key={share.index} mode="real" giftPubkey={share.pubkey} seed={shareSeed(seed, share.index)} from={host}
-          message={message} ngnHint={share.ngn ?? undefined} planner={planner} onEmpty={onEmpty} />
+          message={message} ngnHint={share.ngn ?? undefined} planner={planner} onEmpty={onEmpty} onClaimed={onClaimed} pageLink={pageLink} />
       ) : null;
   }
 }

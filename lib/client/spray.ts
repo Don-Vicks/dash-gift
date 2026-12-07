@@ -45,3 +45,23 @@ export function markCaught(envelope: string, index: number) { write(CAUGHT_KEY, 
 
 export const getGuestName = () => read<string>(GUEST_NAME_KEY, '');
 export const setGuestName = (n: string) => write(GUEST_NAME_KEY, n);
+
+/**
+ * The guest's envelope seed, kept in sessionStorage for this tab only, so a page reload during the Phantom connect
+ * (mobile wallets can bounce the tab) doesn't lose it after the #fragment was dropped from the address bar.
+ * sessionStorage is per tab and cleared when the tab closes; it is never sent anywhere.
+ */
+const seedKey = (envelope: string) => `dash:spray-seed:${envelope}`;
+export function rememberSeed(envelope: string, seed: Uint8Array) {
+  try { window.sessionStorage.setItem(seedKey(envelope), bs58.encode(seed)); } catch { /* storage blocked: memory only */ }
+}
+export function recallSeed(envelope: string): Uint8Array | null {
+  try {
+    const v = window.sessionStorage.getItem(seedKey(envelope));
+    const s = v ? bs58.decode(v) : null;
+    return s && s.length === 32 ? s : null;
+  } catch { return null; }
+}
+export function forgetSeed(envelope: string) {
+  try { window.sessionStorage.removeItem(seedKey(envelope)); } catch { /* ignore */ }
+}
