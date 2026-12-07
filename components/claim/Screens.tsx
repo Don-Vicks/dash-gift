@@ -224,6 +224,34 @@ export function BadLink({ from }: { from: string }) {
   );
 }
 
+/** PIN-locked link: ask for the 4 digits the sender gave by voice or SMS. */
+export function PinEntry({ from, busy, error, onSubmit }: { from: string; busy: boolean; error: string | null; onSubmit: (pin: string) => void }) {
+  const [pin, setPin] = useState('');
+  const ok = /^\d{4}$/.test(pin);
+  return (
+    <Screen>
+      <form className="flex flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); if (ok) onSubmit(pin); }}>
+        <div className="flex flex-1 flex-col items-center justify-center text-center enter">
+          <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-secondary text-3xl text-secondary-foreground">#</span>
+          <h1 className="title mt-5">{from} locked this gift with a PIN</h1>
+          <p className="mt-2 text-muted-foreground">{from} will tell you the 4 numbers by call or SMS.</p>
+          <label htmlFor="gift-pin" className="sr-only">PIN</label>
+          <input id="gift-pin" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={4} value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} aria-describedby="gift-pin-msg" aria-invalid={!!error}
+            className={cx(inputCls, 'tabular mt-6 w-44 text-center font-display text-[32px] font-extrabold tracking-[0.35em]')} />
+          <p id="gift-pin-msg" role={error ? 'alert' : undefined} className={cx('mt-3 min-h-5 text-sm', error ? 'text-accent-foreground' : 'text-muted-foreground')}>
+            {error ?? 'Nothing moves until you choose.'}
+          </p>
+        </div>
+        <BottomActions>
+          <Button type="submit" disabled={!ok || busy}>{busy ? 'Checking…' : 'Open my gift'}</Button>
+          <LinkButton variant="link" href={whatsappShareUrl(`Hi ${from}, what's the PIN for the Dash?`)} target="_blank" rel="noopener noreferrer">Ask {from} for the PIN</LinkButton>
+        </BottomActions>
+      </form>
+    </Screen>
+  );
+}
+
 export function NothingMoved({ message, onRetry, onPickOther }: { message?: string; onRetry: () => void; onPickOther: () => void }) {
   return (
     <Screen>

@@ -11,6 +11,7 @@ export interface MyDash {
   createdAt: number;     // ms
   status: 'signing' | 'sent' | 'opened' | 'taken-back' | 'failed';
   signature?: string;
+  pin?: string;          // PIN-locked link: the gift key is pinKeypair(seed, pin). Kept here so the sender can take it back.
 }
 
 export interface KeptGift {

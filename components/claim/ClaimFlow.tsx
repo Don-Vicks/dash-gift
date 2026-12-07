@@ -7,7 +7,7 @@ import bs58 from 'bs58';
 import type { Pick } from '@/lib/types';
 import type { BadgeResponse, ClaimPlanRequest, ClaimPlanResponse } from '@/lib/api-contract';
 import { ApiError, claimPlan, claimSubmit, getBadge, getGift, getQuotes, rawToUi } from '@/lib/client/api';
-import { decodeFragment, keypairFromSeed, newSeed } from '@/lib/client/gift';
+import { decodeFragment, keypairFromSeed, newSeed, pinKeypairAsync } from '@/lib/client/gift';
 import { keptLink as buildKeptLink } from '@/lib/client/links';
 import { ALL_PICKS, findPick, words } from '@/lib/client/picks';
 import { findKept, listKept, upsertKept } from '@/lib/client/storage';
@@ -18,10 +18,10 @@ import { Screen, Skeleton } from '@/components/ui';
 import { Unwrap } from './Unwrap';
 import { Choose, Refused } from './Choose';
 import { PhantomConnect, SaveFirst, Where, type WhereKind } from './Where';
-import { BadLink, DemoBanner, DemoResult, NothingMoved, Opened, PriceMovedSheet, PromiseScreen, Receipt, ThankYou, Working, expiresAtMs } from './Screens';
+import { BadLink, PinEntry, DemoBanner, DemoResult, NothingMoved, Opened, PriceMovedSheet, PromiseScreen, Receipt, ThankYou, Working, expiresAtMs } from './Screens';
 
 type Step =
-  | 'loading' | 'badlink' | 'opened' | 'unwrap' | 'choose' | 'refused' | 'where' | 'phantom' | 'save'
+  | 'loading' | 'badlink' | 'pin' | 'opened' | 'unwrap' | 'choose' | 'refused' | 'where' | 'phantom' | 'save'
   | 'planning' | 'promise' | 'working' | 'receipt' | 'thanks' | 'error' | 'demo-result';
 
 /** Demo gift size when no showcase gift is configured: about ₦20,000 at ₦1,355.63 per $1. */
@@ -36,8 +36,10 @@ function errorWords(e: unknown): { code?: string; text: string } {
   return { text: 'Something got in the way. You can try again now.' };
 }
 
-export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', message, ngnHint, seed: seedProp, planner, onEmpty }: {
+export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', message, ngnHint, seed: seedProp, planner, onEmpty, pinLocked = false }: {
   mode: 'real' | 'demo'; giftPubkey?: string; from?: string; message?: string; ngnHint?: number;
+  /** The link has `p=1`: the gift key is pinKeypair(seed, PIN), so ask for the PIN before deriving it. */
+  pinLocked?: boolean;
   /** Spray: the share's seed, derived by the caller (the page's #fragment holds the envelope seed instead). */
   seed?: Uint8Array;
   /** Spray: plan through /api/spray/claim (adds the guest's name memo). Defaults to /api/claim/plan. */
@@ -73,8 +75,44 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
   const submitting = useRef(false);
   const seedRef = useRef<{ seed: Uint8Array; full: string } | null>(null);
   const [loadKey, setLoadKey] = useState(0);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
 
   const giftPubkey = demo ? (SHOWCASE_GIFT_PUBKEY || SIM_STANDIN_WALLET) : pathPubkey ?? '';
+
+  // Read the gift on chain once the key is known.
+  const openGift = async (kp: Keypair, isLive: () => boolean = () => true) => {
+    setGiftKey(kp);
+    const mine = listKept().find((k) => k.fromGift === pathPubkey);
+    if (mine) setKeptHref(mine.link);
+    try {
+      const g = await getGift(kp.publicKey.toBase58());
+      if (!isLive()) return;
+      if (g.claimed || g.usdcRaw === '0') { if (onEmpty) onEmpty(); else setStep('opened'); return; }
+      setUsdcRaw(g.usdcRaw);
+      setStep('unwrap');
+    } catch (e) {
+      if (!isLive()) return;
+      setErr(errorWords(e).text);
+      setStep('error');
+    }
+  };
+
+  // PIN-locked link: a wrong PIN derives another (empty) key, so the path pubkey tells us right away.
+  const onPin = async (pin: string) => {
+    if (!seedRef.current || pinBusy) return;
+    setPinBusy(true); setPinError(null);
+    try {
+      const kp = await pinKeypairAsync(seedRef.current.seed, pin);
+      if (kp.publicKey.toBase58() !== pathPubkey) { setPinError("That PIN doesn't open this gift. Check it with the sender and try again."); return; }
+      setStep('loading');
+      await openGift(kp);
+    } catch {
+      setPinError('The PIN is 4 numbers.');
+    } finally {
+      setPinBusy(false);
+    }
+  };
 
   // ---- 1. Read the seed from the fragment, drop it from the address bar, read the gift on chain. ----
   useEffect(() => {
@@ -97,23 +135,11 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
       if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
       if (!seedRef.current) { setStep('badlink'); return; }
       const { seed, full } = seedRef.current;
-      const kp = keypairFromSeed(seed);
-      if (kp.publicKey.toBase58() !== pathPubkey) { setStep('badlink'); return; }
-      setGiftKey(kp);
       setGiftLinkFull(full);
-      const mine = listKept().find((k) => k.fromGift === pathPubkey);
-      if (mine) setKeptHref(mine.link);
-      try {
-        const g = await getGift(kp.publicKey.toBase58());
-        if (!live) return;
-        if (g.claimed || g.usdcRaw === '0') { if (onEmpty) onEmpty(); else setStep('opened'); return; }
-        setUsdcRaw(g.usdcRaw);
-        setStep('unwrap');
-      } catch (e) {
-        if (!live) return;
-        setErr(errorWords(e).text);
-        setStep('error');
-      }
+      if (pinLocked && !giftKey) { setStep('pin'); return; }
+      const kp = giftKey ?? keypairFromSeed(seed);
+      if (kp.publicKey.toBase58() !== pathPubkey) { setStep('badlink'); return; }
+      await openGift(kp, () => live);
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -297,6 +323,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
         </Screen>
       );
     case 'badlink': return <BadLink from={from} />;
+    case 'pin': return <PinEntry from={from} busy={pinBusy} error={pinError} onSubmit={(pin) => void onPin(pin)} />;
     case 'opened': return <Opened from={from} keptHref={keptHref} />;
     case 'unwrap': return <Unwrap from={from} message={message} ngn={giftNgn} onNext={() => setStep('choose')} banner={banner} />;
     case 'choose':

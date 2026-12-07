@@ -37,10 +37,12 @@ export async function generateMetadata({ params, searchParams }: { params: Param
 
 export default async function GiftPage({ params, searchParams }: { params: Params; searchParams: Search }) {
   const { pk } = await params;
-  const { from, message, ngn } = cardMeta(await searchParams);
+  const sp = await searchParams;
+  const { from, message, ngn } = cardMeta(sp);
+  const pinLocked = one(sp.p) === '1';
   return (
     <WalletProvider phantomOnly>
-      <ClaimFlow mode="real" giftPubkey={pk} from={from} message={message} ngnHint={ngn} />
+      <ClaimFlow mode="real" giftPubkey={pk} from={from} message={message} ngnHint={ngn} pinLocked={pinLocked} />
     </WalletProvider>
   );
 }

@@ -2,7 +2,7 @@
 // Browser-safe: no Node-only imports.
 import { Keypair } from '@solana/web3.js';
 import bs58 from 'bs58';
-import { scrypt } from '@noble/hashes/scrypt.js';
+import { scrypt, scryptAsync } from '@noble/hashes/scrypt.js';
 
 /** 32 random bytes from the platform CSPRNG. */
 export function newSeed(): Uint8Array {
@@ -56,10 +56,45 @@ export function whatsappShareUrl(text: string, link?: string): string {
   return `https://wa.me/?text=${encodeURIComponent(full)}`;
 }
 
-/** Tier 2 PIN: gift key = scrypt(seed, "dash-pin:" + PIN). A wrong PIN derives an unrelated, empty key. */
-export const PIN_SCRYPT = { N: 2 ** 15, r: 8, p: 1, dkLen: 32 } as const;
+/**
+ * Tier 2 PIN lock: gift key = Keypair.fromSeed(scrypt(seed, "dash-pin:" + PIN)). The link carries the seed in the
+ * #fragment as usual and `p=1` in the query; the path holds the PIN-derived pubkey. The seed alone derives
+ * keypairFromSeed(seed), which holds nothing, so a leaked link without the PIN opens an empty key.
+ *
+ * Cost: N=2^13, r=8 (8 MiB) takes ~35 ms on a laptop and ~150-250 ms on a cheap Android phone.
+ * KNOWN LIMIT: 4 digits is 10,000 PINs. Anyone holding the full link can try them all offline in minutes
+ * (10k x ~35 ms ≈ 6 min on one laptop core), because the path pubkey tells them when a guess is right.
+ * The PIN stops a forwarded or shoulder-surfed link from being opened on the spot (and gives the sender
+ * time to take the gift back); it is not a defence against a determined attacker who has the link.
+ * There is no lockout because there is no server-side secret to lock.
+ */
+export const PIN_SCRYPT = { N: 2 ** 13, r: 8, p: 1, dkLen: 32 } as const;
+export const PIN_RE = /^\d{4}$/;
+const pinSalt = (pin: string) => new TextEncoder().encode(`dash-pin:${pin}`);
+function checkPin(pin: string) {
+  if (!PIN_RE.test(pin)) throw new Error('PIN must be 4 digits');
+}
 export function pinKeypair(seed: Uint8Array, pin: string): Keypair {
-  if (!/^\d{4,8}$/.test(pin)) throw new Error('PIN must be 4-8 digits');
-  const salt = new TextEncoder().encode(`dash-pin:${pin}`);
-  return Keypair.fromSeed(scrypt(seed, salt, PIN_SCRYPT));
+  checkPin(pin);
+  return Keypair.fromSeed(scrypt(seed, pinSalt(pin), PIN_SCRYPT));
+}
+/** Same as pinKeypair, but yields to the event loop so the phone's UI stays responsive. */
+export async function pinKeypairAsync(seed: Uint8Array, pin: string): Promise<Keypair> {
+  checkPin(pin);
+  return Keypair.fromSeed(await scryptAsync(seed, pinSalt(pin), PIN_SCRYPT));
+}
+
+/** A fresh 4-digit PIN from the platform CSPRNG (unbiased: rejection sampling). */
+export function newPin(): string {
+  const b = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(b);
+    if (b[0] < 4_294_960_000) return String(b[0] % 10_000).padStart(4, '0');
+  }
+}
+
+/** `<site>/g/<pinPubkey>?p=1#<seed base58>`: the claim page asks for the PIN before deriving the key. */
+export function encodePinLink(siteUrl: string, seed: Uint8Array, pin: string): string {
+  const pk = pinKeypair(seed, pin).publicKey.toBase58();
+  return `${siteUrl.replace(/\/+$/, '')}/g/${pk}?p=1#${bs58.encode(seed)}`;
 }

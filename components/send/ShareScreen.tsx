@@ -6,7 +6,7 @@ import { formatNaira } from '@/lib/client/format';
 import { shareOnWhatsApp, shareText } from '@/lib/client/links';
 import type { MyDash } from '@/lib/client/storage';
 
-/** What the chat preview will look like (the real image is the per-gift OG route, coming later). */
+/** What the chat preview will look like (an approximation of the per-gift OG card from /api/og/gift). */
 export function PreviewCard({ from, ngn, message }: { from?: string; ngn: number; message?: string }) {
   return (
     <div className="overflow-hidden rounded-[16px] border border-border bg-card">
@@ -35,6 +35,13 @@ export function ShareScreen({ dash, onAnother }: { dash: MyDash; onAnother: () =
       <h1 className="title mt-1">Your Dash is wrapped</h1>
       <p className="mt-2 text-muted-foreground">This is the card they will see in the chat.</p>
       <div className="mt-4"><PreviewCard {...meta} /></div>
+      {dash.pin ? (
+        <div className="mt-4 rounded-[20px] border-[1.5px] border-primary bg-card p-4">
+          <p className="text-sm text-muted-foreground">PIN for this gift</p>
+          <p className="tabular font-display text-[32px] font-extrabold tracking-[0.3em]">{dash.pin}</p>
+          <p className="text-sm text-muted-foreground">Tell them by voice or SMS, not in the same chat as the link.</p>
+        </div>
+      ) : null}
       <Note className="mt-4" icon="!"><b>Wait for the picture.</b> After you paste the link, wait until the card appears, then press send.</Note>
       <div className="mt-5 flex items-center gap-4">
         <div className="flex-none rounded-[16px] border border-border bg-white p-2"><QrCode value={dash.link} size={128} label="QR code for the gift link" /></div>

@@ -1,9 +1,9 @@
-// pnpm attack <short-fill|rug-token|double-claim|bad-link|spray-race|holding-empty|all>
+// pnpm attack <short-fill|rug-token|double-claim|bad-link|wrong-pin|spray-race|holding-empty|all>
 // Each attack runs against Solana mainnet in simulation only. No keys, no funds; nothing is submitted.
 import { Keypair } from '@solana/web3.js';
 import bs58 from 'bs58';
 import { DEMO_FAKES, PRESETS, USDC_MINT } from '@/lib/solana/constants';
-import { keypairFromSeed, linkMatches, newSeed } from '@/lib/solana/gift';
+import { encodePinLink, keypairFromSeed, linkMatches, newSeed, pinKeypair } from '@/lib/solana/gift';
 import { getConnection } from '@/lib/solana/rpc';
 import { getGiftState } from '@/lib/solana/state';
 import { buildHoldingSend } from '@/lib/solana/holding';
@@ -56,6 +56,33 @@ async function badLink(): Promise<Result> {
   return { pass, line: `bad-link: random seed → ${kp.publicKey.toBase58().slice(0, 8)}… holds ${s.usdcRaw} USDC, ${s.lamports} lamports; tampered fragment derives a different key: ${mismatch} ${pass ? '✔' : '✘'}` };
 }
 
+async function wrongPin(): Promise<Result> {
+  // A PIN-locked link was forwarded without its PIN. The thief has the seed and the path pubkey but guesses the PIN.
+  // The right PIN derives the path key; a wrong PIN (or no PIN) derives an unrelated key that holds nothing.
+  // Known limit: 10,000 PINs can be tried offline in minutes (see lib/solana/gift.ts); the PIN buys time, not secrecy.
+  const conn = getConnection();
+  const seed = newSeed();
+  const link = encodePinLink('https://dashgift.vercel.app', seed, '4821');
+  const pathPk = new URL(link).pathname.split('/').pop()!;
+  const rightOk = pinKeypair(seed, '4821').publicKey.toBase58() === pathPk;
+  const wrong = pinKeypair(seed, '4822').publicKey.toBase58();
+  const noPin = keypairFromSeed(seed).publicKey.toBase58();
+  const s = await getGiftState(conn, wrong);
+  const pick = resolvePickOrExit('usdc');
+  let pre = '';
+  try {
+    await runClaimSim(pick, 14_200_000n, { giftPubkey: wrong });
+    pre = 'builder accepted the wrong-PIN key';
+  } catch (e) {
+    pre = e instanceof ClaimError && e.code === 'EMPTY_GIFT' ? 'builder refused: EMPTY_GIFT' : `builder error ${(e as Error).message}`;
+  }
+  const pass = rightOk && wrong !== pathPk && noPin !== pathPk && s.usdcRaw === 0n && s.lamports === 0 && pre.endsWith('EMPTY_GIFT');
+  return {
+    pass,
+    line: `wrong-pin: right PIN derives the path key: ${rightOk}; wrong PIN → ${wrong.slice(0, 8)}… holds ${s.usdcRaw} USDC, ${s.lamports} lamports; claim with it → ${pre}; seed without PIN ≠ path key: ${noPin !== pathPk} ${pass ? '✔' : '✘'}`,
+  };
+}
+
 async function rugToken(): Promise<Result> {
   let getBadge: ((mint: string) => Promise<{ verdict: string; tier: string; reasonCodes: string[] }>) | undefined;
   try {
@@ -105,7 +132,7 @@ async function holdingEmpty(): Promise<Result> {
 }
 
 const ATTACKS: Record<string, () => Promise<Result>> = {
-  'short-fill': shortFill, 'rug-token': rugToken, 'double-claim': doubleClaim, 'bad-link': badLink,
+  'short-fill': shortFill, 'rug-token': rugToken, 'double-claim': doubleClaim, 'bad-link': badLink, 'wrong-pin': wrongPin,
   'spray-race': sprayRace, 'holding-empty': holdingEmpty,
 };
 

@@ -7,7 +7,7 @@ import bs58 from 'bs58';
 import { BackButton, BottomActions, Button, Caption, Field, Note, Row, Screen, Wordmark, cx, inputCls } from '@/components/ui';
 import { formatNaira, formatRate, formatUsd, shortAddr } from '@/lib/client/format';
 import { sendBuild, usdToUsdcRaw } from '@/lib/client/api';
-import { keypairFromSeed, newSeed } from '@/lib/client/gift';
+import { PIN_RE, keypairFromSeed, newPin, newSeed, pinKeypairAsync } from '@/lib/client/gift';
 import { giftLink } from '@/lib/client/links';
 import { getSenderName, patchDash, setSenderName, upsertDash, type MyDash } from '@/lib/client/storage';
 import { decodeTx } from '@/lib/client/tx';
@@ -45,6 +45,8 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
   const [amount, setAmount] = useState('20,000');
   const [message, setMessage] = useState('Merry Christmas Mum');
   const [name, setName] = useState('');
+  const [pinOn, setPinOn] = useState(false);
+  const [pin, setPin] = useState('');
   const [busy, setBusy] = useState<null | 'building' | 'signing' | 'confirming'>(null);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<MyDash | null>(null);
@@ -59,7 +61,8 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
   const feeNgn = solNgn ? GIFT_SOL * solNgn : null;
   const streetMore = ref && street ? Math.round(((street - ref) / ref) * 100) : null;
   const amountErr = ngn && ngn < MIN_NGN ? `The smallest Dash is ${formatNaira(MIN_NGN)}.` : ngn > MAX_NGN ? `The largest Dash is ${formatNaira(MAX_NGN)}.` : null;
-  const ready = !!ref && ngn >= MIN_NGN && ngn <= MAX_NGN && name.trim().length > 0;
+  const pinErr = pinOn && !PIN_RE.test(pin) ? 'The PIN is 4 numbers.' : null;
+  const ready = !!ref && ngn >= MIN_NGN && ngn <= MAX_NGN && name.trim().length > 0 && !pinErr;
 
   const wrap = async () => {
     setErr(null);
@@ -67,15 +70,16 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
     if (!ready || !usd) return;
     setSenderName(name.trim());
     const seed = newSeed();
-    const kp = keypairFromSeed(seed);
+    const lockPin = pinOn ? pin : undefined;
+    setBusy('building');
+    const kp = lockPin ? await pinKeypairAsync(seed, lockPin) : keypairFromSeed(seed);
     const giftPubkey = kp.publicKey.toBase58();
     const usdcRaw = usdToUsdcRaw(usd);
-    const link = giftLink(giftPubkey, seed, { from: name.trim(), message: message.trim() || undefined, ngn });
-    // Save the seed BEFORE money moves, so a crash can't lose the gift.
-    const record: MyDash = { giftPubkey, seed: bs58.encode(seed), link, ngn, usdcRaw, message: message.trim() || undefined, from: name.trim(), createdAt: Date.now(), status: 'signing' };
+    const link = giftLink(giftPubkey, seed, { from: name.trim(), message: message.trim() || undefined, ngn }, undefined, lockPin);
+    // Save the seed (and PIN) BEFORE money moves, so a crash can't lose the gift.
+    const record: MyDash = { giftPubkey, seed: bs58.encode(seed), link, ngn, usdcRaw, message: message.trim() || undefined, from: name.trim(), createdAt: Date.now(), status: 'signing', ...(lockPin ? { pin: lockPin } : {}) };
     upsertDash(record);
     try {
-      setBusy('building');
       const built = await sendBuild({ sender: publicKey.toBase58(), giftPubkey, usdcRaw });
       setBusy('signing');
       const tx = decodeTx(built.txBase64);
@@ -133,6 +137,27 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
         <Field label="Message on the card" htmlFor="msg">
           <input id="msg" className={inputCls} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={120} placeholder="Merry Christmas Mum" />
         </Field>
+
+        <div className="rounded-[20px] border border-border bg-card p-4">
+          <label className="flex min-h-12 cursor-pointer items-center gap-3">
+            <input type="checkbox" className="h-5 w-5 flex-none accent-primary" checked={pinOn}
+              onChange={(e) => { setPinOn(e.target.checked); if (e.target.checked && !pin) setPin(newPin()); }} />
+            <span className="font-medium">Lock with a 4-digit PIN <span className="font-normal text-muted-foreground">(tell them by voice or SMS)</span></span>
+          </label>
+          {pinOn ? (
+            <div className="mt-2 flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <input id="pin" aria-label="PIN" inputMode="numeric" autoComplete="off" maxLength={4} value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  className={cx(inputCls, 'tabular w-36 text-center font-display text-2xl font-extrabold tracking-[0.3em]')} aria-describedby="pin-help" />
+                <button type="button" onClick={() => setPin(newPin())} className="min-h-12 rounded-full border-[1.5px] border-input px-4 text-sm font-semibold text-primary hover:bg-muted">New PIN</button>
+              </div>
+              <p id="pin-help" className="text-sm text-muted-foreground">
+                {pinErr ?? "Don't put the PIN in the same chat as the link. Someone who gets the link without the PIN opens an empty gift."}
+              </p>
+            </div>
+          ) : null}
+        </div>
 
         <div className="rounded-[20px] border border-border bg-card px-4 py-1.5">
           <Row label="CoinGecko reference rate" value={`${formatRate(ref)} per $1`} />

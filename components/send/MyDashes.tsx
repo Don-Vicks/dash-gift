@@ -7,7 +7,7 @@ import bs58 from 'bs58';
 import { Button, Caption, Note, cx } from '@/components/ui';
 import { claimSubmit, getGift, reclaimPlan } from '@/lib/client/api';
 import { formatDateWAT, formatNaira } from '@/lib/client/format';
-import { keypairFromSeed } from '@/lib/client/gift';
+import { keypairFromSeed, pinKeypairAsync } from '@/lib/client/gift';
 import { listDashes, patchDash, type MyDash } from '@/lib/client/storage';
 import { signWithKey } from '@/lib/client/tx';
 import { ShareScreen } from './ShareScreen';
@@ -43,9 +43,9 @@ export function MyDashes() {
     if (!publicKey) { setVisible(true); return; }
     setBusy(d.giftPubkey);
     try {
-      const key = keypairFromSeed(bs58.decode(d.seed));
+      const key = d.pin ? await pinKeypairAsync(bs58.decode(d.seed), d.pin) : keypairFromSeed(bs58.decode(d.seed));
       const plan = await reclaimPlan({ giftPubkey: d.giftPubkey, to: publicKey.toBase58() });
-      // TODO(core): confirm reclaim txs relay through /api/claim/submit (the contract names no /api/reclaim/submit).
+      // Reclaims relay through /api/claim/submit, which sends any signed tx (lib/api-contract.ts, "Gift link shape").
       await claimSubmit({ signedTxBase64: signWithKey(plan.txBase64, key) });
       patchDash(d.giftPubkey, { status: 'taken-back' });
       reload();
