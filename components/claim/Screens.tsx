@@ -1,0 +1,304 @@
+'use client';
+// Promise, price moved, progress, receipt, thank you, opened, bad link, nothing moved, demo result.
+import { useEffect, useState } from 'react';
+import type { Pick } from '@/lib/types';
+import type { ClaimPlanResponse } from '@/lib/api-contract';
+import { BackButton, BottomActions, Button, Caption, CheckIcon, ChatIcon, LinkButton, Note, Row, Screen, cx, inputCls } from '@/components/ui';
+import { Confetti } from '@/components/Confetti';
+import {
+  floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatQty, formatTimeWAT, formatDateWAT, nairaAria,
+} from '@/lib/client/format';
+import { qtyWords, words } from '@/lib/client/picks';
+import { whatsappShareUrl } from '@/lib/client/gift';
+
+export const QUOTE_LOCK_S = 30;
+
+export function expiresAtMs(plan: ClaimPlanResponse, receivedAt: number): number {
+  const e = plan.quoteExpiresAt;
+  if (Number.isFinite(e) && e > 0) {
+    const ms = e < 1e12 ? e * 1000 : e;
+    // Guard against clock skew: never more than the lock from when we got it.
+    return Math.min(ms, receivedAt + QUOTE_LOCK_S * 1000);
+  }
+  return receivedAt + QUOTE_LOCK_S * 1000;
+}
+
+function useSecondsLeft(until: number) {
+  const [left, setLeft] = useState(() => Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+  useEffect(() => {
+    const t = setInterval(() => setLeft(Math.max(0, Math.ceil((until - Date.now()) / 1000))), 250);
+    return () => clearInterval(t);
+  }, [until]);
+  return left;
+}
+
+export type KeptIn = 'link' | 'phantom' | 'bank';
+const keptLabel = (k: KeptIn, exchange?: string) => (k === 'link' ? 'This link' : k === 'phantom' ? 'Phantom' : exchange && exchange !== 'Other' ? exchange : 'Your cash-out app');
+
+function unitPriceNgn(plan: ClaimPlanResponse) {
+  return plan.expectedOutUi > 0 ? plan.expectedNgn / plan.expectedOutUi : null;
+}
+
+export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchange, onConfirm, onExpired, onBack, demo, busy }: {
+  from: string; giftNgn: number | null; pick: Pick; plan: ClaimPlanResponse; until: number; keptIn: KeptIn; exchange?: string;
+  onConfirm: () => void; onExpired: () => void; onBack: () => void; demo?: boolean; busy?: boolean;
+}) {
+  const left = useSecondsLeft(until);
+  const w = words(pick);
+  useEffect(() => { if (left === 0 && !busy) onExpired(); }, [left, busy, onExpired]);
+  return (
+    <Screen>
+      <div className="flex items-center justify-between">
+        <BackButton onClick={onBack} />
+        <span className={cx('tabular inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-sm font-semibold', left > 5 ? 'bg-secondary text-secondary-foreground' : 'bg-accent text-accent-foreground')} aria-live="off">
+          <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+          Price held · {left} s
+        </span>
+      </div>
+      <p className="mt-3 text-sm font-semibold uppercase tracking-wide text-gold-text">Our promise</p>
+      <h1 className="title mt-1">You&apos;ll get {formatMinimum(plan.floorNgn)} of {w.short}, or nothing happens.</h1>
+
+      <div className="mt-5 rounded-[20px] border border-border bg-card px-4 py-1.5">
+        <Row label={`Gift from ${from}`} value={formatNaira(giftNgn)} />
+        {pick.id !== 'usdc' ? <Row label={`${w.short} price now`} value={`${formatNairaPrice(unitPriceNgn(plan))} a ${w.one}`} /> : null}
+        <Row label="You get about" value={<>{formatNaira(plan.expectedNgn)} <span className="text-muted-foreground">({qtyWords(pick, formatQty(plan.expectedOutUi), plan.expectedOutUi)})</span></>} />
+        <Row label="At least" value={formatNaira(floorNaira100(plan.floorNgn))} strong />
+        <Row label="Kept in" value={keptLabel(keptIn, exchange)} />
+        <Row label="Cost to you" value="Free" />
+      </div>
+      <Caption className="mt-3">
+        If the price drops further before it lands, nothing moves and your {formatNaira(giftNgn)} stays safe{keptIn === 'link' ? ' in the link' : ''}. Price by CoinGecko at {formatTimeWAT(plan.priceTs)}.
+      </Caption>
+      <BottomActions>
+        <Button onClick={onConfirm} disabled={busy || left === 0}>{demo ? 'Run the check' : 'Confirm'}</Button>
+      </BottomActions>
+    </Screen>
+  );
+}
+
+export function PriceMovedSheet({ pick, wasNgn, nowNgn, floorNgn, onRefresh, onPickOther, busy }: {
+  pick: Pick; wasNgn: number | null; nowNgn: number | null; floorNgn: number | null; onRefresh: () => void; onPickOther: () => void; busy?: boolean;
+}) {
+  const w = words(pick);
+  const pct = wasNgn && nowNgn ? formatPct(((nowNgn - wasNgn) / wasNgn) * 100) : null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" role="dialog" aria-modal="true" aria-labelledby="moved-title">
+      <div className="sheet-in w-full max-w-[440px] rounded-t-[28px] bg-card px-5 pb-7 pt-3 text-card-foreground">
+        <div aria-hidden className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-border" />
+        <h2 id="moved-title" className="font-display text-[22px] font-bold leading-7">The price moved</h2>
+        <p className="mt-1 text-muted-foreground">{w.short} changed a little while you were deciding. Nothing has moved yet.</p>
+        {pick.id !== 'usdc' ? (
+          <div className="mt-4 rounded-[20px] border border-border px-4 py-1.5">
+            <Row label="Was" value={`${formatNairaPrice(wasNgn)} a ${w.one}`} />
+            <Row label="Now" value={<>{formatNairaPrice(nowNgn)} a {w.one} {pct ? <span className={cx('ml-1 text-[13px]', pct.dir === 'up' && 'text-up', pct.dir === 'down' && 'text-down')}>{pct.text}</span> : null}</>} />
+            {floorNgn ? <Row label="You still get" value={formatMinimum(floorNgn)} strong /> : null}
+          </div>
+        ) : null}
+        <div className="mt-6 flex flex-col gap-2">
+          <Button onClick={onRefresh} disabled={busy}>{busy ? 'Getting the new price…' : 'Tap to see the new price'}</Button>
+          <Button variant="link" onClick={onPickOther}>Pick something else</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Working({ pick, step }: { pick: Pick; step: 0 | 1 | 2 }) {
+  const steps = ['Checking the price', `Getting your ${words(pick).receipt}`, 'Done'];
+  return (
+    <Screen>
+      <div className="flex flex-1 flex-col justify-center" aria-live="polite">
+        <h1 className="title">Almost there</h1>
+        <div className="progress-line mt-6"><span style={{ width: `${((step + 1) / 3) * 100}%` }} /></div>
+        <ol className="mt-6 flex flex-col gap-3">
+          {steps.map((s, i) => (
+            <li key={s} className={cx('flex min-h-8 items-center gap-3', i > step && 'text-muted-foreground')}>
+              <span className={cx('flex h-6 w-6 items-center justify-center rounded-full text-xs', i < step || step === 2 ? 'bg-primary text-primary-foreground' : i === step ? 'border-2 border-primary' : 'border-2 border-border')}>
+                {i < step || step === 2 ? <CheckIcon size={14} /> : null}
+              </span>
+              {s}
+            </li>
+          ))}
+        </ol>
+        <Caption className="mt-8">Keep this page open. If anything goes wrong, nothing moves and your gift stays safe.</Caption>
+      </div>
+    </Screen>
+  );
+}
+
+export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, priceTs, keptIn, exchange, signature, keptLink, from, onNext, onSave }: {
+  pick: Pick; receivedNgn: number; receivedUi: number; floorNgn: number; priceTs: number; keptIn: KeptIn; exchange?: string;
+  signature?: string; keptLink?: string; from: string; onNext: () => void; onSave?: () => void;
+}) {
+  const w = words(pick);
+  return (
+    <Screen className="relative overflow-hidden">
+      <Confetti />
+      <div className="enter pt-10 text-center">
+        <span aria-hidden className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground"><CheckIcon size={28} /></span>
+        <p className="mt-4 text-lg text-muted-foreground">You got</p>
+        <p className="title-xl" aria-label={nairaAria(receivedNgn)}>{formatNairaReceived(receivedNgn)}</p>
+        <p className="text-lg font-[650]">of {w.receipt}</p>
+        <p className="mt-1 text-sm text-muted-foreground tabular">{qtyWords(pick, formatQty(receivedUi), receivedUi)}, at CoinGecko&apos;s price at {formatTimeWAT(priceTs)}</p>
+      </div>
+      <div className="enter-2 mt-6 rounded-[20px] border border-border bg-card px-4 py-1.5">
+        <Row label="We promised" value={formatMinimum(floorNgn)} />
+        <Row label="You received" value={<span className="text-up">{formatNairaReceived(receivedNgn)} ✓</span>} strong />
+        <Row label="Kept in" value={keptLabel(keptIn, exchange)} />
+        {signature ? <Row label="Proof" value={<a className="text-primary underline underline-offset-[3px]" href={`https://solscan.io/tx/${signature}`} target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>} /> : null}
+      </div>
+      <BottomActions>
+        {keptIn === 'link' && keptLink ? (
+          <>
+            <LinkButton variant="soft" href={whatsappShareUrl(`My Dash gift from ${from}. Keep this private, it's like cash: ${keptLink}`)} target="_blank" rel="noopener noreferrer" onClick={onSave}><ChatIcon />Save it to my WhatsApp</LinkButton>
+            <Caption className="text-center">Sends the link to your “Message yourself” chat. Keep it private.</Caption>
+          </>
+        ) : null}
+        <Button onClick={onNext}>Say thank you</Button>
+      </BottomActions>
+    </Screen>
+  );
+}
+
+export function ThankYou({ from, receivedNgn, pick }: { from: string; receivedNgn: number; pick: Pick }) {
+  const [words_, setWords] = useState('');
+  const w = words(pick);
+  const today = formatDateWAT(Date.now());
+  // The link's page carries the og:image receipt card (/api/og/receipt). No secrets in it: amount and pick name only.
+  const cardUrl = `${typeof window === 'undefined' ? '' : window.location.origin}/thanks?${new URLSearchParams({ n: String(Math.round(receivedNgn)), p: w.receipt })}`;
+  const text = `Thank you, ${from}. I got ${formatNairaReceived(receivedNgn)} of ${w.receipt} with Dash.${words_.trim() ? ` ${words_.trim()}` : ''} ${cardUrl}`;
+  return (
+    <Screen>
+      <h1 className="title pt-6">Tell {from} thank you</h1>
+      <p className="mt-2 text-muted-foreground">We&apos;ll put this card in your chat.</p>
+      <div className="mt-5 overflow-hidden rounded-[20px] border border-border bg-card">
+        <div className="bg-primary px-5 py-6 text-primary-foreground">
+          <p className="font-display text-2xl font-extrabold tracking-[-0.02em]">Thank you, {from}</p>
+          <p className="mt-1 tabular">I got {formatNairaReceived(receivedNgn)} of {w.short}</p>
+        </div>
+        <div className="flex justify-between px-5 py-3 text-[13px] text-muted-foreground"><span>dash<span className="text-gold-text">.</span></span><span>{today}</span></div>
+      </div>
+      <label htmlFor="ty-words" className="mt-5 text-sm font-medium text-muted-foreground">Add a few words</label>
+      <input id="ty-words" className={cx(inputCls, 'mt-1.5')} value={words_} onChange={(e) => setWords(e.target.value)} placeholder="God bless you" maxLength={140} />
+      <Caption className="mt-5">Pass the joy on. Send a Dash to someone, in naira, from this phone.</Caption>
+      <BottomActions>
+        <LinkButton href={whatsappShareUrl(text)} target="_blank" rel="noopener noreferrer"><ChatIcon />Say thank you</LinkButton>
+        <LinkButton variant="ghost" href="/?send=1">Send a Dash back</LinkButton>
+      </BottomActions>
+    </Screen>
+  );
+}
+
+export function Opened({ from, keptHref }: { from: string; keptHref?: string }) {
+  return (
+    <Screen>
+      <div className="flex flex-1 flex-col items-center justify-center text-center enter">
+        <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-secondary text-secondary-foreground"><CheckIcon size={30} /></span>
+        <h1 className="title mt-5">This gift has already been opened</h1>
+        <p className="mt-2 text-muted-foreground">{from}&apos;s Dash has been opened.</p>
+        <Note className="mt-5 text-left">If it wasn&apos;t you, ask {from}. Only someone with the link could open it.</Note>
+      </div>
+      <BottomActions>
+        {keptHref ? <LinkButton href={keptHref}>See my gift</LinkButton> : (
+          <LinkButton href={whatsappShareUrl(`Hi ${from}, about the Dash you sent me.`)} target="_blank" rel="noopener noreferrer"><ChatIcon />Message {from}</LinkButton>
+        )}
+        <LinkButton variant="ghost" href="/?send=1">Send your own Dash</LinkButton>
+      </BottomActions>
+    </Screen>
+  );
+}
+
+export function BadLink({ from }: { from: string }) {
+  return (
+    <Screen>
+      <div className="flex flex-1 flex-col items-center justify-center text-center enter">
+        <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-3xl text-accent-foreground">?</span>
+        <h1 className="title mt-5">This link is missing a piece</h1>
+        <p className="mt-2 text-muted-foreground">Open the whole link from the message. If it still doesn&apos;t work, ask {from} to send it again.</p>
+        <Caption className="mt-3">Nothing has moved. The gift is safe.</Caption>
+      </div>
+      <BottomActions>
+        <LinkButton href={whatsappShareUrl(`Hi ${from}, the Dash link didn't open. Can you send it again?`)} target="_blank" rel="noopener noreferrer"><ChatIcon />Message {from}</LinkButton>
+      </BottomActions>
+    </Screen>
+  );
+}
+
+export function NothingMoved({ message, onRetry, onPickOther }: { message?: string; onRetry: () => void; onPickOther: () => void }) {
+  return (
+    <Screen>
+      <div className="flex flex-1 flex-col items-center justify-center text-center enter">
+        <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-3xl text-accent-foreground">i</span>
+        <h1 className="title mt-5">Nothing moved. Your gift is safe.</h1>
+        <p className="mt-2 text-muted-foreground">{message ?? 'Something got in the way. You can try again now.'}</p>
+      </div>
+      <BottomActions>
+        <Button onClick={onRetry}>Try again</Button>
+        <Button variant="link" onClick={onPickOther}>Pick something else</Button>
+      </BottomActions>
+    </Screen>
+  );
+}
+
+export function DemoBanner({ onExit }: { onExit?: () => void }) {
+  return (
+    <div className="mb-2 flex min-h-12 items-center justify-between rounded-[14px] bg-accent px-3.5 text-sm font-semibold text-accent-foreground">
+      <span>Demo gift · no money moves</span>
+      {onExit ? <a href="/" onClick={onExit} className="min-h-12 content-center underline underline-offset-[3px]">Exit</a> : <a href="/" className="min-h-12 content-center underline underline-offset-[3px]">Exit</a>}
+    </div>
+  );
+}
+
+export function DemoResult({ pick, plan, onAnother }: { pick: Pick; plan: ClaimPlanResponse; onAnother: () => void }) {
+  const ok = plan.sim?.ok !== false;
+  const w = words(pick);
+  const unitNgn = plan.expectedOutUi > 0 ? plan.expectedNgn / plan.expectedOutUi : null;
+  const showcase = process.env.NEXT_PUBLIC_SHOWCASE_TX;
+  return (
+    <Screen>
+      <DemoBanner />
+      <div className="enter pt-4">
+        {ok ? (
+          <>
+            <h1 className="title">Simulated on Solana mainnet ✔</h1>
+            <p className="mt-2 text-lg">If this were your gift, you&apos;d get about <b className="tabular">{formatNairaReceived(plan.expectedNgn)}</b> of <b>{w.receipt}</b>.</p>
+          </>
+        ) : (
+          <>
+            <h1 className="title">The check said no, so nothing would move</h1>
+            <p className="mt-2 text-muted-foreground">{plan.sim?.code === 'PRICE_MOVED' ? 'The price moved past the promise. That is the guard working.' : 'The simulation did not pass this time.'}</p>
+          </>
+        )}
+      </div>
+      <ul className="enter-2 mt-5 flex flex-col rounded-[20px] border border-border bg-card px-4 py-1.5">
+        <DemoRow ok label="Price from CoinGecko" value={unitNgn ? `${formatNairaPrice(unitNgn)} a ${w.one}` : '--'} />
+        <DemoRow ok={!!plan.route} label="Route found (Jupiter)" value={plan.route || '--'} />
+        <DemoRow ok={ok} label="Promise check passed" value={`${formatQty(plan.expectedOutUi)} ≥ ${formatQty(plan.floorUi)}`} />
+        <DemoRow ok={ok} label="Gift empties to zero" value={ok ? '0 left' : '--'} />
+      </ul>
+      <details className="mt-4 rounded-[20px] border border-border bg-card p-4 text-[15px] leading-[22px]">
+        <summary className="min-h-8 cursor-pointer font-[650]">For the curious</summary>
+        <p className="mt-2 text-muted-foreground">
+          We built the real claim transaction for the showcase gift and ran it with <code className="font-mono text-[13px]">simulateTransaction</code> on mainnet.
+          A Lighthouse check inside it refuses any fill below the promise ({formatQty(plan.floorUi)} {pick.symbol}, worth at least {formatNaira(floorNaira100(plan.floorNgn))}).
+          {' '}{plan.sim?.unitsConsumed ? `Compute used: ${plan.sim.unitsConsumed.toLocaleString('en-US')}. ` : ''}Size: {plan.sizeBytes} of 1,232 bytes.
+        </p>
+        <p className="mt-2 text-muted-foreground">Run it yourself: <code className="font-mono text-[13px]">pnpm demo-claim --pick {pick.symbol}</code></p>
+      </details>
+      <BottomActions>
+        <Button onClick={onAnother}>Try another pick</Button>
+        {showcase ? <LinkButton variant="ghost" href={`https://solscan.io/tx/${showcase}`} target="_blank" rel="noopener noreferrer">See a real gift on Solscan ↗</LinkButton> : null}
+      </BottomActions>
+    </Screen>
+  );
+}
+
+function DemoRow({ ok, label, value }: { ok: boolean; label: string; value: string }) {
+  return (
+    <li className="flex min-h-12 items-center gap-3 border-b border-border py-2 last:border-0">
+      <span aria-hidden className={cx('flex h-6 w-6 flex-none items-center justify-center rounded-full', ok ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground')}>{ok ? <CheckIcon size={14} /> : '!'}</span>
+      <span className="flex-1 text-[15px]">{label}<span className="sr-only">{ok ? ': passed' : ': not passed'}</span></span>
+      <span className="tabular text-right text-[15px] font-semibold">{value}</span>
+    </li>
+  );
+}

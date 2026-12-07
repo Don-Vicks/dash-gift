@@ -1,0 +1,152 @@
+'use client';
+// "Where should we keep it?" Keep it in this link (default) / I already have Phantom / Cash out to my bank.
+import { useEffect, useState } from 'react';
+import { PublicKey } from '@solana/web3.js';
+import { useWallet } from '@solana/wallet-adapter-react';
+import { PhantomWalletName } from '@solana/wallet-adapter-phantom';
+import { BackButton, BottomActions, Button, Caption, CheckIcon, Note, Screen, cx, inputCls } from '@/components/ui';
+import { formatNaira } from '@/lib/client/format';
+import { whatsappShareUrl } from '@/lib/client/gift';
+
+export type WhereKind = 'link' | 'phantom' | 'bank';
+export const EXCHANGES = ['Yellow Card', 'Breet', 'Quidax', 'Other'] as const;
+
+function Option({ selected, onSelect, title, tag, children }: { selected: boolean; onSelect: () => void; title: string; tag?: string; children: React.ReactNode }) {
+  return (
+    <div
+      role="radio" aria-checked={selected} tabIndex={0} onClick={onSelect}
+      onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onSelect(); } }}
+      className={cx('flex min-h-16 cursor-pointer items-start gap-3.5 rounded-[20px] bg-card p-4 text-card-foreground', selected ? 'border-[2.5px] border-primary p-[14.5px]' : 'border-[1.5px] border-border')}
+    >
+      <span aria-hidden className={cx('mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full border-2', selected ? 'border-primary bg-primary text-primary-foreground' : 'border-input')}>{selected ? <CheckIcon size={14} /> : null}</span>
+      <span className="min-w-0">
+        <span className="flex flex-wrap items-center gap-2 font-[650]">{title}{tag ? <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">{tag}</span> : null}</span>
+        <span className="mt-0.5 block text-sm leading-5 text-muted-foreground">{children}</span>
+        {selected ? <span className="sr-only">Selected</span> : null}
+      </span>
+    </div>
+  );
+}
+
+export function Where({ pickName, giftNgn, streetNgn, where, setWhere, bankAddr, setBankAddr, exchange, setExchange, onNext, onBack, phantomAvailable }: {
+  pickName: string; giftNgn: number | null; streetNgn: number | null; where: WhereKind; setWhere: (w: WhereKind) => void;
+  bankAddr: string; setBankAddr: (s: string) => void; exchange: string; setExchange: (s: string) => void;
+  onNext: () => void; onBack: () => void; phantomAvailable: boolean;
+}) {
+  const [addrErr, setAddrErr] = useState<string | null>(null);
+  const next = () => {
+    if (where === 'bank') {
+      try { new PublicKey(bankAddr.trim()); } catch { setAddrErr("That address doesn't look right. Copy it again from your app."); return; }
+    }
+    setAddrErr(null);
+    onNext();
+  };
+  return (
+    <Screen>
+      <BackButton onClick={onBack} />
+      <p className="text-sm font-medium text-muted-foreground">{pickName} · {formatNaira(giftNgn)}</p>
+      <h1 className="title mt-1">Where should we keep it?</h1>
+      <p className="mt-2 text-muted-foreground">You can move it later.</p>
+
+      <div role="radiogroup" aria-label="Where to keep it" className="mt-5 flex flex-col gap-2.5">
+        <Option selected={where === 'link'} onSelect={() => setWhere('link')} title="Keep it in this link" tag="Easiest">
+          No app needed. We&apos;ll help you save the link to your own WhatsApp chat, so it&apos;s always there.
+        </Option>
+        {phantomAvailable ? (
+          <Option selected={where === 'phantom'} onSelect={() => setWhere('phantom')} title="I already have Phantom">
+            Send it to the Phantom app on this phone.
+          </Option>
+        ) : null}
+        <Option selected={where === 'bank'} onSelect={() => setWhere('bank')} title="Cash out to my bank">
+          Send it to Yellow Card, Breet or Quidax, then to your bank.{streetNgn ? ` About ${formatNaira(streetNgn)} at Luno's rate.` : ''}
+        </Option>
+      </div>
+
+      {where === 'bank' ? (
+        <div className="enter mt-4 flex flex-col gap-3">
+          <div role="radiogroup" aria-label="Your cash-out app" className="flex flex-wrap gap-2">
+            {EXCHANGES.map((x) => (
+              <button key={x} type="button" role="radio" aria-checked={exchange === x} onClick={() => setExchange(x)}
+                className={cx('min-h-12 rounded-full border-[1.5px] px-4 text-sm font-semibold', exchange === x ? 'border-primary bg-secondary text-secondary-foreground' : 'border-input')}>{x}</button>
+            ))}
+          </div>
+          <Note>
+            Cash out sends your gift as Dollars (digital), so {pickName === 'Dollars' ? 'nothing changes.' : `we won't change it into ${pickName}.`} In {exchange === 'Other' ? 'your app' : exchange}, tap Receive and choose <b>USDC</b> on <b>Solana</b>. Check both words before you copy the address.
+          </Note>
+          <label htmlFor="bank-addr" className="text-sm font-medium text-muted-foreground">Your {exchange === 'Other' ? 'app' : exchange} receive address</label>
+          <input id="bank-addr" className={cx(inputCls, 'font-mono text-sm')} value={bankAddr} onChange={(e) => setBankAddr(e.target.value)} placeholder="Paste it here" autoComplete="off" autoCapitalize="off" spellCheck={false} />
+          {addrErr ? <p role="alert" className="text-sm text-accent-foreground">{addrErr}</p> : null}
+        </div>
+      ) : null}
+
+      <BottomActions>
+        <Button onClick={next} disabled={where === 'bank' && !bankAddr.trim()}>Next</Button>
+      </BottomActions>
+    </Screen>
+  );
+}
+
+/** "Save first, then open": the new link goes to her own WhatsApp before anything moves. */
+export function SaveFirst({ link, saved, onSave, onNext, onBack, from }: { link: string; saved: boolean; onSave: () => void; onNext: () => void; onBack: () => void; from: string }) {
+  return (
+    <Screen>
+      <BackButton onClick={onBack} />
+      <h1 className="title">First, save your link</h1>
+      <p className="mt-2 text-muted-foreground">Your gift will live in a new link that only you have. Send it to yourself on WhatsApp so it&apos;s always there.</p>
+      <ol className="mt-5 flex flex-col gap-3 text-[15px] leading-[22px]">
+        <li className="flex gap-3"><span className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-secondary font-semibold text-secondary-foreground">1</span><span>Tap <b>Save to my WhatsApp</b>, then pick the chat with yourself (“Message yourself”).</span></li>
+        <li className="flex gap-3"><span className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-secondary font-semibold text-secondary-foreground">2</span><span>Press send in WhatsApp, then come back here.</span></li>
+      </ol>
+      <Note className="mt-5">Treat the link like cash in an envelope. Don&apos;t forward it to anyone, not even {from}.</Note>
+      <p className="mt-3 break-all rounded-[14px] bg-muted p-3 text-[13px] leading-[18px] text-muted-foreground" aria-label="Your new link">{link}</p>
+      <BottomActions>
+        <a href={whatsAppSelf(link, from)} target="_blank" rel="noopener noreferrer" onClick={onSave}
+          className={cx('inline-flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-[14px] px-[18px] font-[650]', saved ? 'border-[1.5px] border-input text-primary' : 'bg-primary text-primary-foreground shadow-[var(--primary-shadow)]')}>
+          {saved ? 'Saved. Send it again' : 'Save to my WhatsApp'}
+        </a>
+        <Button onClick={onNext} disabled={!saved} variant={saved ? 'primary' : 'soft'}>I saved it. Next</Button>
+      </BottomActions>
+    </Screen>
+  );
+}
+
+export function whatsAppSelf(link: string, from: string) {
+  return whatsappShareUrl(`My Dash gift from ${from}. Keep this private, it's like cash: ${link}`);
+}
+
+/** Connects Phantom only when the receiver chose it. Must sit inside <WalletProvider phantomOnly>. */
+export function PhantomConnect({ onKey, onBack, pageLink }: { onKey: (pubkey: string) => void; onBack: () => void; pageLink: string }) {
+  const { select, connect, publicKey, wallet, connecting } = useWallet();
+  const [err, setErr] = useState<string | null>(null);
+  const installed = typeof window !== 'undefined' && !!(window as unknown as { phantom?: { solana?: unknown } }).phantom?.solana;
+
+  useEffect(() => { if (!wallet) select(PhantomWalletName); }, [wallet, select]);
+  useEffect(() => { if (publicKey) onKey(publicKey.toBase58()); }, [publicKey, onKey]);
+
+  const go = async () => {
+    setErr(null);
+    try { await connect(); } catch { setErr("Phantom didn't connect. Open Phantom, then try again."); }
+  };
+
+  return (
+    <Screen>
+      <BackButton onClick={onBack} />
+      <h1 className="title">Open with Phantom</h1>
+      {installed ? (
+        <>
+          <p className="mt-2 text-muted-foreground">Phantom will ask you to connect. Your gift goes straight there.</p>
+          {err ? <Note className="mt-4">{err}</Note> : null}
+          <BottomActions><Button onClick={go} disabled={connecting}>{connecting ? 'Waiting for Phantom…' : 'Connect Phantom'}</Button></BottomActions>
+        </>
+      ) : (
+        <>
+          <p className="mt-2 text-muted-foreground">We can&apos;t see Phantom in this browser. Copy this link, open the Phantom app, and paste it into Phantom&apos;s own browser.</p>
+          <BottomActions>
+            <Button variant="ghost" onClick={() => void navigator.clipboard?.writeText(pageLink)}>Copy my gift link</Button>
+            <Button variant="link" onClick={onBack}>Keep it in this link instead</Button>
+          </BottomActions>
+        </>
+      )}
+    </Screen>
+  );
+}

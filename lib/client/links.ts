@@ -1,0 +1,49 @@
+// Link building on top of encodeLink. Public card data (sender's first name, message, ₦ amount) rides in the
+// query so the server can render the WhatsApp preview (og tags) without the secret. The seed stays in the #fragment.
+// CONTRACT NOTE: encodeLink in lib/solana/gift takes no card data; this wrapper adds ?f=&m=&n= to the path.
+import bs58 from 'bs58';
+import { encodeLink, whatsappShareUrl } from './gift';
+
+export interface CardMeta {
+  from?: string;     // sender's first name
+  message?: string;  // message on the card
+  ngn?: number;      // ₦ amount at send time (display only; the claim page reads the real amount on chain)
+}
+
+export function siteOrigin(): string {
+  if (typeof window !== 'undefined') return window.location.origin;
+  return process.env.NEXT_PUBLIC_SITE_URL ?? 'https://dashgift.vercel.app';
+}
+
+function withQuery(link: string, meta: CardMeta): string {
+  const [base, hash] = link.split('#');
+  const q = new URLSearchParams();
+  if (meta.from) q.set('f', meta.from.slice(0, 40));
+  if (meta.message) q.set('m', meta.message.slice(0, 120));
+  if (meta.ngn && Number.isFinite(meta.ngn)) q.set('n', String(Math.round(meta.ngn)));
+  const qs = q.toString();
+  return `${base}${qs ? `?${qs}` : ''}${hash !== undefined ? `#${hash}` : ''}`;
+}
+
+/** A gift link: /g/<pk>?f=Victor&m=...&n=20000#<seed> */
+export function giftLink(giftPubkey: string, seed: Uint8Array, meta: CardMeta = {}, origin = siteOrigin()): string {
+  return withQuery(encodeLink(origin, giftPubkey, seed), meta);
+}
+
+/** A "kept in this link" link: /k/<pk>#<seed>. Opens "Your gift since you got it". */
+export function keptLink(pubkey: string, seed: Uint8Array, meta: { from?: string; pick?: string } = {}, origin = siteOrigin()): string {
+  const q = new URLSearchParams();
+  if (meta.from) q.set('f', meta.from.slice(0, 40));
+  if (meta.pick) q.set('p', meta.pick);
+  const qs = q.toString();
+  return `${origin.replace(/\/$/, '')}/k/${pubkey}${qs ? `?${qs}` : ''}#${bs58.encode(seed)}`;
+}
+
+/** Text the sender shares on WhatsApp. */
+export function shareText(link: string, meta: CardMeta): string {
+  const amount = meta.ngn ? `₦${Math.round(meta.ngn).toLocaleString('en-US')}` : 'a gift';
+  const lead = meta.message ? `${meta.message}, ${amount} for you` : `${amount} for you`;
+  return `${lead} ${link}`;
+}
+
+export const shareOnWhatsApp = (text: string) => whatsappShareUrl(text);

@@ -1,0 +1,155 @@
+'use client';
+// "How do you want it?" Choice cards are a radiogroup. Badge lines show on the picked card.
+import { useState } from 'react';
+import { PublicKey } from '@solana/web3.js';
+import type { Pick, PickQuote } from '@/lib/types';
+import type { BadgeResponse } from '@/lib/api-contract';
+import { BottomActions, Button, Caption, CheckIcon, Screen, Skeleton, cx, inputCls } from '@/components/ui';
+import { Sparkline } from '@/components/Sparkline';
+import { formatNaira, formatNairaPrice, formatPct, formatTimeWAT, formatUsd } from '@/lib/client/format';
+import { FIRST_PICKS, findPick, perUnit, words } from '@/lib/client/picks';
+
+export function BadgeLines({ badge }: { badge?: BadgeResponse | null }) {
+  if (badge === undefined) return null;
+  if (badge === null) return <div className="mt-2 flex flex-col gap-1.5 border-t border-border pt-2.5"><Skeleton className="w-40" /><Skeleton className="w-52" /></div>;
+  return (
+    <div className="mt-2 border-t border-border pt-2.5 text-sm leading-[22px]">
+      {badge.verdict !== 'refused' ? <p className="mb-1 font-[650] text-gold-text">★ Safe to gift</p> : null}
+      <ul className="flex flex-col gap-0.5">
+        {badge.lines.slice(0, 3).map((l) => (
+          <li key={l.code} className="flex items-start gap-2">
+            <span aria-hidden className={cx('mt-[3px] flex h-4 w-4 flex-none items-center justify-center rounded-full text-[11px] font-bold', l.ok ? 'bg-secondary text-secondary-foreground' : 'bg-accent text-accent-foreground')}>{l.ok ? '✓' : 'i'}</span>
+            <span>{l.text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd }: {
+  pick: Pick; quote?: PickQuote; selected: boolean; onSelect: () => void; badge?: BadgeResponse | null; giftUsd: number | null;
+}) {
+  const w = words(pick);
+  const pct = formatPct(quote?.change7dPct);
+  return (
+    <div
+      role="radio"
+      aria-checked={selected}
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onSelect(); } }}
+      className={cx(
+        'grid min-h-[76px] cursor-pointer grid-cols-[44px_1fr_auto] items-center gap-x-3 gap-y-1 rounded-[20px] bg-card p-3.5 text-card-foreground transition-[border-color,box-shadow] duration-150',
+        selected ? 'border-[2.5px] border-primary p-[12.5px] shadow-[0_0_0_4px_rgb(15_107_69/0.10)]' : 'border-[1.5px] border-border',
+      )}
+    >
+      <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-full bg-muted font-display text-base font-extrabold">{w.mark}</span>
+      <span className="min-w-0">
+        <span className="block font-[650] leading-5">{w.card}</span>
+        <span className="tabular block text-sm text-muted-foreground">
+          {quote ? `${formatNairaPrice(quote.priceNgn)} ${perUnit(pick)}` : <Skeleton className="w-28" />}
+          {pick.id === 'usdc' && giftUsd ? <span className="sr-only"> (about {formatUsd(giftUsd)})</span> : null}
+        </span>
+      </span>
+      <span className="flex flex-col items-end gap-1 text-right">
+        {selected ? <span className="check-in flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground"><CheckIcon size={14} /><span className="sr-only">Selected</span></span> : <Sparkline points={quote?.sparkline7d} dir={pct.dir} />}
+        <span className={cx('tabular text-[13px] font-semibold', pct.dir === 'up' && 'text-up', pct.dir === 'down' && 'text-down')}>
+          {pct.text} <span className="font-normal text-muted-foreground">7 days</span>
+        </span>
+      </span>
+      {selected ? <div className="col-span-3"><BadgeLines badge={badge} /></div> : null}
+    </div>
+  );
+}
+
+export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSelect, badges, quoteTs, onNext, onPaste, pasteBusy, pasteError, nextLabel = 'Next: where to keep it', banner, onBack }: {
+  from: string; giftNgn: number | null; giftUsd: number | null; picks: Pick[]; quotes: Record<string, PickQuote>;
+  selectedId: string | null; onSelect: (p: Pick) => void; badges: Record<string, BadgeResponse | null>; quoteTs?: number;
+  onNext: () => void; onPaste: (mint: string) => void; pasteBusy: boolean; pasteError: string | null; nextLabel?: string;
+  banner?: React.ReactNode; onBack?: () => void;
+}) {
+  const [more, setMore] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [mint, setMint] = useState('');
+  const [mintErr, setMintErr] = useState<string | null>(null);
+
+  const first = picks.filter((p) => FIRST_PICKS.includes(p.id) || p.id === selectedId || !findPick(p.id));
+  const rest = picks.filter((p) => !first.includes(p));
+  const shown = more ? picks : first;
+
+  const check = () => {
+    const v = mint.trim();
+    try { new PublicKey(v); } catch { setMintErr("That doesn't look like a coin address. Check you copied all of it."); return; }
+    setMintErr(null);
+    onPaste(v);
+  };
+
+  return (
+    <Screen>
+      {banner}
+      {onBack ? <div className="-mb-2"><button type="button" onClick={onBack} className="min-h-12 text-sm font-medium text-primary underline underline-offset-[3px]">Back</button></div> : null}
+      <header className="enter pt-2">
+        <h1 className="title">{giftNgn == null ? <Skeleton className="h-7 w-32" /> : formatNaira(giftNgn)} from {from}. How do you want it?</h1>
+        <p className="mt-2 text-muted-foreground">Pick one. You can change your mind until you confirm.</p>
+      </header>
+
+      <div role="radiogroup" aria-label="How do you want your gift?" className="enter-2 mt-5 flex flex-col gap-2.5">
+        {shown.map((p) => (
+          <ChoiceCard key={p.id} pick={p} quote={quotes[p.id]} selected={selectedId === p.id} onSelect={() => onSelect(p)} badge={selectedId === p.id ? badges[p.mint] : undefined} giftUsd={giftUsd} />
+        ))}
+        {!more && rest.length > 0 ? (
+          <button type="button" onClick={() => setMore(true)} className="grid min-h-[64px] grid-cols-[44px_1fr_auto] items-center gap-3 rounded-[20px] border-[1.5px] border-dashed border-input bg-transparent p-3.5 text-left">
+            <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-full bg-muted text-xl font-bold">+</span>
+            <span className="font-[650]">{rest.filter((p) => p.shelf === 'stocks').length ? 'Tesla, Nvidia, S&P 500 shares' : 'More choices'}{rest.some((p) => p.shelf === 'gold') ? ', gold' : ''}</span>
+            <span className="text-sm text-muted-foreground">{rest.length} more</span>
+          </button>
+        ) : null}
+      </div>
+
+      <div className="mt-3 text-[13px] leading-[18px] text-muted-foreground">
+        Prices by CoinGecko{quoteTs ? `, ${formatTimeWAT(quoteTs)}` : ''} ·{' '}
+        <button type="button" onClick={() => setPasteOpen((v) => !v)} className="min-h-12 font-medium text-primary underline underline-offset-[3px]" aria-expanded={pasteOpen}>
+          Paste any other coin
+        </button>
+      </div>
+
+      {pasteOpen ? (
+        <div className="enter mt-1 flex flex-col gap-2">
+          <label htmlFor="paste-mint" className="text-sm font-medium text-muted-foreground">The coin&apos;s address</label>
+          <input id="paste-mint" className={cx(inputCls, 'font-mono text-sm')} value={mint} onChange={(e) => setMint(e.target.value)} placeholder="Paste it here" autoComplete="off" autoCapitalize="off" spellCheck={false} />
+          {mintErr || pasteError ? <p className="text-sm text-accent-foreground" role="alert">{mintErr ?? pasteError}</p> : null}
+          <Button variant="ghost" onClick={check} disabled={!mint.trim() || pasteBusy}>{pasteBusy ? 'Checking with CoinGecko…' : 'Check this coin'}</Button>
+          <Caption>We check every coin with CoinGecko&apos;s data before we let you pick it.</Caption>
+        </div>
+      ) : null}
+
+      <BottomActions>
+        <Button onClick={onNext} disabled={!selectedId}>{nextLabel}</Button>
+      </BottomActions>
+    </Screen>
+  );
+}
+
+export function Refused({ name, badge, giftNgn, onBack }: { name?: string; badge: BadgeResponse; giftNgn: number | null; onBack: () => void }) {
+  const bad = badge.lines.filter((l) => !l.ok);
+  return (
+    <Screen>
+      <div className="enter pt-10 text-center">
+        <span aria-hidden className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent text-3xl text-accent-foreground">!</span>
+        <h1 className="title mt-5">We won&apos;t send this one</h1>
+        <p className="mt-2 text-muted-foreground">{name ? <>It calls itself “{name}”, but we can&apos;t vouch for it.</> : <>We can&apos;t vouch for this coin.</>} It could be a copy of a real coin.</p>
+      </div>
+      <div className="enter-2 mt-6 rounded-[20px] border border-border bg-card p-4">
+        <p className="mb-2 font-[650]">What we found</p>
+        <ul className="flex flex-col gap-2 text-[15px] leading-[22px]">
+          {(bad.length ? bad : badge.lines).map((l) => (
+            <li key={l.code} className="flex gap-2"><span aria-hidden className="font-bold text-down">✕</span><span>{l.text}</span></li>
+          ))}
+        </ul>
+      </div>
+      <Caption className="mt-3">Checked with CoinGecko&apos;s coin data. Your {giftNgn == null ? 'gift' : formatNaira(giftNgn)} hasn&apos;t moved.</Caption>
+      <BottomActions><Button onClick={onBack}>Pick something else</Button></BottomActions>
+    </Screen>
+  );
+}

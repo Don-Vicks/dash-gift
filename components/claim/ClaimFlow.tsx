@@ -1,0 +1,343 @@
+'use client';
+// The receiver's flow. mode "real" = /g/[pk] (gift key from the #fragment); mode "demo" = /demo (stand_in simulation, no money).
+// Unwrap → Choose → (Refused) → Where → (Save first) → Promise → Working → Receipt → Thank you.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Keypair } from '@solana/web3.js';
+import bs58 from 'bs58';
+import type { Pick } from '@/lib/types';
+import type { BadgeResponse, ClaimPlanRequest, ClaimPlanResponse } from '@/lib/api-contract';
+import { ApiError, claimPlan, claimSubmit, getBadge, getGift, getQuotes, rawToUi } from '@/lib/client/api';
+import { decodeFragment, keypairFromSeed, newSeed } from '@/lib/client/gift';
+import { keptLink as buildKeptLink } from '@/lib/client/links';
+import { ALL_PICKS, findPick, words } from '@/lib/client/picks';
+import { findKept, listKept, upsertKept } from '@/lib/client/storage';
+import { signWithKey } from '@/lib/client/tx';
+import { useMarket } from '@/lib/client/useMarket';
+import { SHOWCASE_GIFT_PUBKEY, SIM_STANDIN_WALLET } from '@/lib/solana/constants';
+import { Screen, Skeleton } from '@/components/ui';
+import { Unwrap } from './Unwrap';
+import { Choose, Refused } from './Choose';
+import { PhantomConnect, SaveFirst, Where, type WhereKind } from './Where';
+import { BadLink, DemoBanner, DemoResult, NothingMoved, Opened, PriceMovedSheet, PromiseScreen, Receipt, ThankYou, Working, expiresAtMs } from './Screens';
+
+type Step =
+  | 'loading' | 'badlink' | 'opened' | 'unwrap' | 'choose' | 'refused' | 'where' | 'phantom' | 'save'
+  | 'planning' | 'promise' | 'working' | 'receipt' | 'thanks' | 'error' | 'demo-result';
+
+/** Demo gift size when no showcase gift is configured: about ₦20,000 at ₦1,355.63 per $1. */
+const DEMO_USDC_RAW = '14750000';
+
+function errorWords(e: unknown): { code?: string; text: string } {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (/PRICE_MOVED|0x1771|6001/i.test(msg)) return { code: 'PRICE_MOVED', text: 'The price moved before it landed, so we stopped it.' };
+  if (/EMPTY_GIFT|already|claimed/i.test(msg)) return { code: 'EMPTY_GIFT', text: 'This gift was opened somewhere else.' };
+  if (e instanceof ApiError && e.status >= 500) return { text: 'Our server had a problem. Try again in a minute.' };
+  if (/fetch|network/i.test(msg)) return { text: 'Your internet dropped for a moment. Try again.' };
+  return { text: 'Something got in the way. You can try again now.' };
+}
+
+export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', message, ngnHint, seed: seedProp, planner, onEmpty }: {
+  mode: 'real' | 'demo'; giftPubkey?: string; from?: string; message?: string; ngnHint?: number;
+  /** Spray: the share's seed, derived by the caller (the page's #fragment holds the envelope seed instead). */
+  seed?: Uint8Array;
+  /** Spray: plan through /api/spray/claim (adds the guest's name memo). Defaults to /api/claim/plan. */
+  planner?: (req: ClaimPlanRequest) => Promise<ClaimPlanResponse>;
+  /** Spray: called instead of the "already opened" screen when this key turns out empty (lost race → next share). */
+  onEmpty?: () => void;
+}) {
+  const demo = mode === 'demo';
+  const market = useMarket();
+  const [step, setStep] = useState<Step>('loading');
+  const [giftKey, setGiftKey] = useState<Keypair | null>(null);
+  const [giftLinkFull, setGiftLinkFull] = useState('');
+  const [usdcRaw, setUsdcRaw] = useState<string | null>(null);
+  const [customPicks, setCustomPicks] = useState<Pick[]>([]);
+  const [pick, setPick] = useState<Pick | null>(null);
+  const [badges, setBadges] = useState<Record<string, BadgeResponse | null>>({});
+  const [refused, setRefused] = useState<{ name?: string; badge: BadgeResponse } | null>(null);
+  const [pasteBusy, setPasteBusy] = useState(false);
+  const [pasteError, setPasteError] = useState<string | null>(null);
+  const [where, setWhere] = useState<WhereKind>('link');
+  const [bankAddr, setBankAddr] = useState('');
+  const [exchange, setExchange] = useState('Yellow Card');
+  const [phantomKey, setPhantomKey] = useState<string | null>(null);
+  const [newKey, setNewKey] = useState<{ seed: Uint8Array; kp: Keypair } | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [plan, setPlan] = useState<{ p: ClaimPlanResponse; until: number } | null>(null);
+  const [moved, setMoved] = useState<{ wasNgn: number | null; nowNgn: number | null } | null>(null);
+  const [replanning, setReplanning] = useState(false);
+  const [workStep, setWorkStep] = useState<0 | 1 | 2>(0);
+  const [result, setResult] = useState<{ signature?: string; receivedUi: number; receivedNgn: number } | null>(null);
+  const [err, setErr] = useState<string | undefined>();
+  const [keptHref, setKeptHref] = useState<string | undefined>();
+  const submitting = useRef(false);
+  const seedRef = useRef<{ seed: Uint8Array; full: string } | null>(null);
+  const [loadKey, setLoadKey] = useState(0);
+
+  const giftPubkey = demo ? (SHOWCASE_GIFT_PUBKEY || SIM_STANDIN_WALLET) : pathPubkey ?? '';
+
+  // ---- 1. Read the seed from the fragment, drop it from the address bar, read the gift on chain. ----
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      if (demo) {
+        if (SHOWCASE_GIFT_PUBKEY) {
+          try { const g = await getGift(SHOWCASE_GIFT_PUBKEY); if (live) setUsdcRaw(g.usdcRaw !== '0' ? g.usdcRaw : DEMO_USDC_RAW); }
+          catch { if (live) setUsdcRaw(DEMO_USDC_RAW); }
+        } else setUsdcRaw(DEMO_USDC_RAW);
+        if (live) setStep('unwrap');
+        return;
+      }
+      if (!seedRef.current && seedProp) seedRef.current = { seed: seedProp, full: window.location.href };
+      if (!seedRef.current) {
+        const s = decodeFragment(window.location.hash);
+        if (s) seedRef.current = { seed: s, full: window.location.href };
+      }
+      // Drop the secret from the address bar (and from history) as soon as we have it in memory.
+      if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
+      if (!seedRef.current) { setStep('badlink'); return; }
+      const { seed, full } = seedRef.current;
+      const kp = keypairFromSeed(seed);
+      if (kp.publicKey.toBase58() !== pathPubkey) { setStep('badlink'); return; }
+      setGiftKey(kp);
+      setGiftLinkFull(full);
+      const mine = listKept().find((k) => k.fromGift === pathPubkey);
+      if (mine) setKeptHref(mine.link);
+      try {
+        const g = await getGift(kp.publicKey.toBase58());
+        if (!live) return;
+        if (g.claimed || g.usdcRaw === '0') { if (onEmpty) onEmpty(); else setStep('opened'); return; }
+        setUsdcRaw(g.usdcRaw);
+        setStep('unwrap');
+      } catch (e) {
+        if (!live) return;
+        setErr(errorWords(e).text);
+        setStep('error');
+      }
+    })();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demo, pathPubkey, loadKey]);
+
+  const giftUsd = usdcRaw ? rawToUi(usdcRaw, 6) : null;
+  const ref = market.rates?.referenceNgnPerUsd;
+  // Demo without a showcase gift: size it to exactly ₦20,000 at today's CoinGecko reference rate.
+  useEffect(() => {
+    if (demo && !SHOWCASE_GIFT_PUBKEY && ref) setUsdcRaw(String(Math.round((20_000 / ref) * 1e6)));
+  }, [demo, ref]);
+  const giftNgn = giftUsd != null && ref ? giftUsd * ref : (ngnHint ?? null);
+  const streetNgn = giftUsd != null && market.rates?.streetNgnPerUsd ? giftUsd * market.rates.streetNgnPerUsd : null;
+  const picks = useMemo(() => [...ALL_PICKS, ...customPicks], [customPicks]);
+  const quoteTs = useMemo(() => Object.values(market.quotes).reduce((m, q) => Math.max(m, q.ts), 0) || undefined, [market.quotes]);
+
+  // ---- Badge for the picked card ----
+  const loadBadge = useCallback(async (mint: string) => {
+    if (badges[mint] !== undefined) return;
+    setBadges((b) => ({ ...b, [mint]: null }));
+    try { const r = await getBadge(mint); setBadges((b) => ({ ...b, [mint]: r })); }
+    catch { setBadges((b) => { const n = { ...b }; delete n[mint]; return n; }); }
+  }, [badges]);
+
+  const select = (p: Pick) => { setPick(p); void loadBadge(p.mint); };
+
+  // ---- Paste any token ----
+  const onPaste = async (mint: string) => {
+    setPasteBusy(true); setPasteError(null);
+    try {
+      const known = findPick(mint);
+      if (known) { select(known); return; }
+      const b = await getBadge(mint);
+      setBadges((x) => ({ ...x, [mint]: b }));
+      const name = b.pick?.label;
+      if (b.verdict === 'refused') { setRefused({ name, badge: b }); setStep('refused'); return; }
+      const p: Pick = b.pick ?? { id: mint, label: name ?? 'The coin you pasted', symbol: '', mint, decimals: 0, tokenProgram: 'spl', tier: b.tier, shelf: 'other' };
+      setCustomPicks((c) => (c.some((x) => x.mint === mint) ? c : [...c, p]));
+      try { const q = await getQuotes([p.id]); q.quotes.forEach(market.addQuote); } catch { /* card shows -- */ }
+      setPick(p);
+    } catch {
+      setPasteError("We couldn't check that coin right now. Try again, or pick one above.");
+    } finally {
+      setPasteBusy(false);
+    }
+  };
+
+  // ---- Receiver for the plan ----
+  const receiver = (): string | null => {
+    if (demo) return (newKey?.kp ?? Keypair.generate()).publicKey.toBase58();
+    if (where === 'link') return newKey?.kp.publicKey.toBase58() ?? null;
+    if (where === 'phantom') return phantomKey;
+    return bankAddr.trim() || null;
+  };
+  const planPick = (): Pick | null => (where === 'bank' && !demo ? findPick('usdc')! : pick);
+
+  const makePlan = async (): Promise<boolean> => {
+    const p = planPick();
+    const to = receiver();
+    if (!p || !to || !usdcRaw) return false;
+    const r = await (planner ?? claimPlan)({ giftPubkey, receiver: to, pickId: p.id, usdcRaw, simulate: true, ...(demo ? { stand_in: true } : {}) });
+    setPlan({ p: r, until: expiresAtMs(r, Date.now()) });
+    if (r.sim && !r.sim.ok && r.sim.code === 'PRICE_MOVED' && !demo) {
+      setMoved({ wasNgn: plan ? unitNgn(plan.p) : null, nowNgn: unitNgn(r) });
+    }
+    if (r.sim && !r.sim.ok && r.sim.code === 'EMPTY_GIFT' && !demo) { if (onEmpty) onEmpty(); else setStep('opened'); return false; }
+    return true;
+  };
+
+  const toPromise = async () => {
+    setStep('planning'); setErr(undefined);
+    try { if (await makePlan()) setStep('promise'); }
+    catch (e) {
+      const w = errorWords(e);
+      if (w.code === 'EMPTY_GIFT' && onEmpty) { onEmpty(); return; }
+      setErr(w.text); setStep('error');
+    }
+  };
+
+  // ---- Choose → Where (real) / Promise (demo) ----
+  const afterChoose = () => {
+    if (!pick) return;
+    if (demo) { setNewKey({ seed: newSeed(), kp: Keypair.generate() }); void toPromise(); return; }
+    setStep('where');
+  };
+
+  const afterWhere = () => {
+    if (where === 'link') {
+      if (!newKey) { const seed = newSeed(); setNewKey({ seed, kp: keypairFromSeed(seed) }); }
+      setStep('save');
+    } else if (where === 'phantom') {
+      if (phantomKey) void toPromise(); else setStep('phantom');
+    } else void toPromise();
+  };
+
+  const keptLinkStr = newKey && !demo ? buildKeptLink(newKey.kp.publicKey.toBase58(), newKey.seed, { from, pick: pick?.id }) : undefined;
+
+  const onSaved = () => {
+    if (!newKey || !keptLinkStr || !pick) return;
+    setSaved(true);
+    upsertKept({
+      pubkey: newKey.kp.publicKey.toBase58(), seed: bs58.encode(newKey.seed), link: keptLinkStr, pickId: pick.id, from,
+      fromGift: giftPubkey, claimedAt: Date.now(), saved: true,
+    });
+  };
+
+  // ---- Price moved ----
+  const unitNgn = (p: ClaimPlanResponse) => (p.expectedOutUi > 0 ? p.expectedNgn / p.expectedOutUi : null);
+  const onExpired = useCallback(() => {
+    setMoved((m) => m ?? { wasNgn: plan ? unitNgn(plan.p) : null, nowNgn: null });
+    const p = planPick();
+    if (p) getQuotes([p.id]).then((q) => {
+      const now = q.quotes[0]?.priceNgn ?? null;
+      setMoved((m) => (m ? { ...m, nowNgn: now } : m));
+    }).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan]);
+
+  const refreshPlan = async () => {
+    setReplanning(true);
+    try { if (await makePlan()) { setMoved(null); setStep('promise'); } }
+    catch (e) { setMoved(null); setErr(errorWords(e).text); setStep('error'); }
+    finally { setReplanning(false); }
+  };
+
+  // ---- Confirm: sign with the gift key in the browser, relay ----
+  const confirm = async () => {
+    if (!plan || submitting.current) return;
+    if (demo) { setStep('demo-result'); return; }
+    if (!giftKey) return;
+    if (plan.p.sim && !plan.p.sim.ok) { onExpired(); return; }
+    submitting.current = true;
+    setStep('working'); setWorkStep(0);
+    try {
+      const signed = signWithKey(plan.p.txBase64, giftKey);
+      setWorkStep(1);
+      const r = await claimSubmit({ signedTxBase64: signed });
+      setWorkStep(2);
+      const p = planPick()!;
+      const outRaw = Number(plan.p.expectedOutRaw) || 0;
+      // UI per raw from the plan (includes the scaled-UI multiplier for xStocks).
+      const uiPerRaw = outRaw > 0 ? plan.p.expectedOutUi / outRaw : 1 / 10 ** p.decimals;
+      const receivedUi = r.receivedRaw ? Number(r.receivedRaw) * uiPerRaw : plan.p.expectedOutUi;
+      const ngnPerUi = plan.p.expectedOutUi > 0 ? plan.p.expectedNgn / plan.p.expectedOutUi : 0;
+      const receivedNgn = receivedUi * ngnPerUi;
+      setResult({ signature: r.signature, receivedUi, receivedNgn });
+      if (where === 'link' && newKey) {
+        const k = findKept(newKey.kp.publicKey.toBase58());
+        if (k) upsertKept({ ...k, ngnAtClaim: receivedNgn, qtyUi: receivedUi, pickId: p.id });
+      }
+      setTimeout(() => setStep('receipt'), 500);
+    } catch (e) {
+      const w = errorWords(e);
+      if (w.code === 'PRICE_MOVED') { setStep('promise'); onExpired(); }
+      else if (w.code === 'EMPTY_GIFT') { if (onEmpty) onEmpty(); else setStep('opened'); }
+      else { setErr(w.text); setStep('error'); }
+    } finally {
+      submitting.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (step === 'phantom' && phantomKey) void toPromise();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, phantomKey]);
+
+  // ---- Render ----
+  const banner = demo ? <DemoBanner /> : undefined;
+  const p = planPick();
+
+  switch (step) {
+    case 'loading':
+    case 'planning':
+      return (
+        <Screen>
+          {banner}
+          <div className="flex flex-1 flex-col items-center justify-center gap-3" aria-live="polite">
+            <Skeleton className="h-12 w-48" /><Skeleton className="w-32" />
+            <p className="text-sm text-muted-foreground">{step === 'planning' ? 'Checking the price' : 'Opening your gift'}</p>
+          </div>
+        </Screen>
+      );
+    case 'badlink': return <BadLink from={from} />;
+    case 'opened': return <Opened from={from} keptHref={keptHref} />;
+    case 'unwrap': return <Unwrap from={from} message={message} ngn={giftNgn} onNext={() => setStep('choose')} banner={banner} />;
+    case 'choose':
+      return (
+        <Choose from={from} giftNgn={giftNgn} giftUsd={giftUsd} picks={picks} quotes={market.quotes} selectedId={pick?.id ?? null}
+          onSelect={select} badges={badges} quoteTs={quoteTs} onNext={afterChoose} onPaste={onPaste} pasteBusy={pasteBusy} pasteError={pasteError}
+          nextLabel={demo ? 'Next: see the promise' : 'Next: where to keep it'} banner={banner} />
+      );
+    case 'refused':
+      return refused ? <Refused name={refused.name} badge={refused.badge} giftNgn={giftNgn} onBack={() => { setRefused(null); setStep('choose'); }} /> : null;
+    case 'where':
+      return (
+        <Where pickName={pick ? words(pick).short : ''} giftNgn={giftNgn} streetNgn={streetNgn} where={where} setWhere={setWhere}
+          bankAddr={bankAddr} setBankAddr={setBankAddr} exchange={exchange} setExchange={setExchange}
+          onNext={afterWhere} onBack={() => setStep('choose')} phantomAvailable={!demo} />
+      );
+    case 'phantom':
+      return <PhantomConnect pageLink={giftLinkFull} onBack={() => { setWhere('link'); setStep('where'); }} onKey={setPhantomKey} />;
+    case 'save':
+      return keptLinkStr ? <SaveFirst link={keptLinkStr} saved={saved} onSave={onSaved} onNext={() => void toPromise()} onBack={() => setStep('where')} from={from} /> : null;
+    case 'promise':
+      return plan && p ? (
+        <>
+          <PromiseScreen from={from} giftNgn={giftNgn} pick={p} plan={plan.p} until={plan.until} keptIn={demo ? 'link' : where} exchange={exchange}
+            onConfirm={() => void confirm()} onExpired={onExpired} onBack={() => setStep(demo ? 'choose' : 'where')} demo={demo} busy={!!moved} />
+          {moved ? (
+            <PriceMovedSheet pick={p} wasNgn={moved.wasNgn} nowNgn={moved.nowNgn} floorNgn={null} busy={replanning}
+              onRefresh={() => void refreshPlan()} onPickOther={() => { setMoved(null); setPlan(null); setStep('choose'); }} />
+          ) : null}
+        </>
+      ) : null;
+    case 'working': return p ? <Working pick={p} step={workStep} /> : null;
+    case 'receipt':
+      return p && plan && result ? (
+        <Receipt pick={p} receivedNgn={result.receivedNgn} receivedUi={result.receivedUi} floorNgn={plan.p.floorNgn} priceTs={plan.p.priceTs}
+          keptIn={where} exchange={exchange} signature={result.signature} keptLink={keptLinkStr} from={from} onNext={() => setStep('thanks')} />
+      ) : null;
+    case 'thanks': return p && result ? <ThankYou from={from} receivedNgn={result.receivedNgn} pick={p} /> : null;
+    case 'demo-result':
+      return p && plan ? <DemoResult pick={p} plan={plan.p} onAnother={() => { setPlan(null); setStep('choose'); }} /> : null;
+    case 'error':
+      return <NothingMoved message={err} onRetry={() => { if (usdcRaw && pick) void toPromise(); else { setStep('loading'); setLoadKey((k) => k + 1); } }} onPickOther={() => { if (usdcRaw) setStep('choose'); else { setStep('loading'); setLoadKey((k) => k + 1); } }} />;
+  }
+}
