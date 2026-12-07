@@ -1,12 +1,13 @@
 'use client';
 // "How do you want it?" Choice cards are a radiogroup. Badge lines show on the picked card.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
 import type { Pick, PickQuote } from '@/lib/types';
-import type { BadgeResponse } from '@/lib/api-contract';
+import type { BadgeResponse, HistoryResponse } from '@/lib/api-contract';
+import { getHistory } from '@/lib/client/api';
 import { BottomActions, Button, Caption, CheckIcon, Screen, Skeleton, cx, inputCls } from '@/components/ui';
 import { Sparkline } from '@/components/Sparkline';
-import { formatNaira, formatNairaPrice, formatPct, formatTimeWAT, formatUsd } from '@/lib/client/format';
+import { formatNaira, formatNairaPrice, formatPct, formatTimeWAT, formatUsd, sixMonthValue } from '@/lib/client/format';
 import { FIRST_PICKS, findPick, perUnit, words } from '@/lib/client/picks';
 
 export function BadgeLines({ badge }: { badge?: BadgeResponse | null }) {
@@ -27,8 +28,41 @@ export function BadgeLines({ badge }: { badge?: BadgeResponse | null }) {
   );
 }
 
-function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd }: {
-  pick: Pick; quote?: PickQuote; selected: boolean; onSelect: () => void; badge?: BadgeResponse | null; giftUsd: number | null;
+// ---- 6-month naira history (Tier 2) ----
+// One request per pick per page load, only once the card scrolls into view. Any failure hides the line.
+const historyCache = new Map<string, Promise<HistoryResponse | null>>();
+const loadHistory = (id: string) => {
+  let p = historyCache.get(id);
+  if (!p) { p = getHistory(id, 180).catch(() => null); historyCache.set(id, p); }
+  return p;
+};
+function HistoryLine({ pickId, amountNgn, nowPriceNgn }: { pickId: string; amountNgn: number; nowPriceNgn?: number }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [hist, setHist] = useState<HistoryResponse | null | undefined>(undefined);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let live = true;
+    const go = () => { void loadHistory(pickId).then((h) => { if (live) setHist(h); }); };
+    if (typeof IntersectionObserver === 'undefined') { go(); return () => { live = false; }; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); go(); } }, { rootMargin: '200px' });
+    io.observe(el);
+    return () => { live = false; io.disconnect(); };
+  }, [pickId]);
+  const v = hist ? sixMonthValue(hist.points, amountNgn, nowPriceNgn) : null;
+  if (hist === null || (hist && v == null)) return null;
+  const up = v != null && v >= amountNgn;
+  return (
+    <p ref={ref} className="col-span-3 min-h-5 text-[13px] leading-5 text-muted-foreground">
+      {v == null ? '\u00a0' : (
+        <>{formatNaira(amountNgn)} of this 6 months ago would be <span className={cx('tabular font-semibold', up ? 'text-up' : 'text-down')}>{formatNaira(Math.round(v / 10) * 10)}</span> today</>
+      )}
+    </p>
+  );
+}
+
+function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd, giftNgn }: {
+  pick: Pick; quote?: PickQuote; selected: boolean; onSelect: () => void; badge?: BadgeResponse | null; giftUsd: number | null; giftNgn: number | null;
 }) {
   const w = words(pick);
   const pct = formatPct(quote?.change7dPct);
@@ -58,6 +92,7 @@ function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd }: {
           {pct.text} <span className="font-normal text-muted-foreground">7 days</span>
         </span>
       </span>
+      {findPick(pick.id) ? <HistoryLine pickId={pick.id} amountNgn={giftNgn && giftNgn > 0 ? Math.round(giftNgn / 100) * 100 : 20_000} nowPriceNgn={quote?.priceNgn} /> : null}
       {selected ? <div className="col-span-3"><BadgeLines badge={badge} /></div> : null}
     </div>
   );
@@ -96,7 +131,7 @@ export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSe
 
       <div role="radiogroup" aria-label="How do you want your gift?" className="enter-2 mt-5 flex flex-col gap-2.5">
         {shown.map((p) => (
-          <ChoiceCard key={p.id} pick={p} quote={quotes[p.id]} selected={selectedId === p.id} onSelect={() => onSelect(p)} badge={selectedId === p.id ? badges[p.mint] : undefined} giftUsd={giftUsd} />
+          <ChoiceCard key={p.id} pick={p} quote={quotes[p.id]} selected={selectedId === p.id} onSelect={() => onSelect(p)} badge={selectedId === p.id ? badges[p.mint] : undefined} giftUsd={giftUsd} giftNgn={giftNgn} />
         ))}
         {!more && rest.length > 0 ? (
           <button type="button" onClick={() => setMore(true)} className="grid min-h-[64px] grid-cols-[44px_1fr_auto] items-center gap-3 rounded-[20px] border-[1.5px] border-dashed border-input bg-transparent p-3.5 text-left">

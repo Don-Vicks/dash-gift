@@ -111,3 +111,17 @@ export function priceNgnAt(points: Array<{ ts: number; priceNgn: number }>, ts: 
   for (const p of points) if (!best || Math.abs(p.ts - ts) < Math.abs(best.ts - ts)) best = p;
   return best && Math.abs(best.ts - ts) <= maxGapS && best.priceNgn > 0 ? best.priceNgn : null;
 }
+
+const SIX_MONTHS_S = 150 * 86_400;   // the series must reach back at least ~5 months to say "6 months ago"
+
+/** "₦20,000 of this 6 months ago would be ₦X today". Null when the history is missing or too short. */
+export function sixMonthValue(points: Array<{ ts: number; priceNgn: number }> | undefined, amountNgn: number, nowPriceNgn?: number): number | null {
+  if (!points || points.length < 2) return null;
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (last.ts - first.ts < SIX_MONTHS_S || !(first.priceNgn > 0)) return null;
+  const now = nowPriceNgn && nowPriceNgn > 0 ? nowPriceNgn : last.priceNgn;
+  const v = (amountNgn * now) / first.priceNgn;
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+

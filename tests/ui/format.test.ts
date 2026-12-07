@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatQty, formatRate } from '@/lib/client/format';
+import { floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatQty, formatRate, sixMonthValue } from '@/lib/client/format';
 
 describe('formatNaira', () => {
   it('prefixes ₦ with comma thousands and no kobo', () => {
@@ -39,5 +39,19 @@ describe('prices, rates, percents, quantities', () => {
     expect(formatQty(0.040612)).toBe('0.0406');
     expect(formatQty(0.000001234)).toBe('0.000001');
     expect(formatQty(186.95)).toBe('187');
+  });
+});
+
+describe('sixMonthValue', () => {
+  const day = 86_400;
+  const pts = (first: number, last: number, spanDays = 180) => [{ ts: 0, priceNgn: first }, { ts: spanDays * day, priceNgn: last }];
+  it('scales the amount by the price change', () => {
+    expect(sixMonthValue(pts(100, 150), 20_000)).toBe(30_000);
+    expect(sixMonthValue(pts(100, 150), 20_000, 120)).toBe(24_000);
+  });
+  it('hides when the series is short or broken', () => {
+    expect(sixMonthValue(pts(100, 150, 30), 20_000)).toBeNull();
+    expect(sixMonthValue(pts(0, 150), 20_000)).toBeNull();
+    expect(sixMonthValue(undefined, 20_000)).toBeNull();
   });
 });
