@@ -1,0 +1,16 @@
+{
+ "fetchedAt": 1796679326,
+ "data": {
+  "tickers": [
+   {
+    "base": "USDT",
+    "target": "NGN",
+    "last": 1465.51,
+    "market": {
+     "identifier": "luno"
+    },
+    "timestamp": "2026-12-07T21:31:19+00:00"
+   }
+  ]
+ }
+}

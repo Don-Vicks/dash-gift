@@ -1,0 +1,108 @@
+// "Safe to gift" badge. Two tiers (see dash-spec "Safe to gift badge"):
+//   Tier A: mint is on the hard-coded allowlist (PRESETS / SHELF_EXTRAS) AND CoinGecko confirms it
+//           (gt_verified or a coingecko_coin_id). Live mint/freeze authority is expected and explained.
+//   Tier B: anything else. Refused if any hard check fails.
+// Lines are plain English for a receiver who has never used crypto (brand.md plain-words table).
+import type { BadgeLine, SafetyBadge } from '@/lib/types';
+import { ALL_PICKS, getTokenInfo, getTokenPools, isAllowlisted, topPool, type PoolAttrs, type TokenInfoAttrs } from './tokens';
+import type { Source } from './client';
+
+export const THRESHOLDS = { gtScoreMin: 50, top10MaxPct: 50, poolMinAgeHours: 72, liquidityMinUsd: 50_000, holdersMin: 100 } as const;
+
+const line = (ok: boolean, code: string, good: string, bad: string): BadgeLine => ({ ok, code, text: ok ? good : bad });
+
+export async function getBadge(mint: string): Promise<SafetyBadge> {
+  const allow = isAllowlisted(mint);
+
+  let attrs: TokenInfoAttrs | undefined;
+  let source: Source = 'fixture';
+  try {
+    const info = await getTokenInfo(mint);
+    attrs = info.data.data?.attributes;
+    source = info.source;
+  } catch {
+    attrs = undefined;
+  }
+  if (!attrs) {
+    return {
+      mint, tier: allow ? 'A' : 'B', verdict: 'refused', source,
+      lines: [{ ok: false, code: 'TOKEN_NOT_FOUND', text: "We can't vouch for this. CoinGecko has no record of it." }],
+      reasonCodes: ['TOKEN_NOT_FOUND'],
+    };
+  }
+
+  let pool: PoolAttrs | undefined;
+  try {
+    const p = await getTokenPools(mint);
+    pool = topPool(p.data);
+    if (p.source === 'fixture') source = 'fixture';
+  } catch {
+    pool = undefined;
+  }
+
+  const mintLive = attrs.mint_authority === 'yes';
+  const freezeLive = attrs.freeze_authority === 'yes';
+  const confirmed = attrs.gt_verified === true || Boolean(attrs.coingecko_coin_id);
+
+  // ---- Tier A ----
+  if (allow && confirmed) {
+    const lines: BadgeLine[] = [
+      { ok: true, code: 'CG_CONFIRMED', text: 'A real, well-known asset. CoinGecko lists and verifies it.' },
+    ];
+    const reasonCodes: string[] = [];
+    if (mintLive) reasonCodes.push('MINT_AUTHORITY_LIVE');
+    if (freezeLive) reasonCodes.push('FREEZE_AUTHORITY_LIVE');
+    if (mintLive) lines.push({ ok: true, code: 'MINT_AUTHORITY_LIVE', text: 'The issuer can create more of it when people buy, like a bank can.' });
+    if (freezeLive) lines.push({ ok: true, code: 'FREEZE_AUTHORITY_LIVE', text: 'The issuer can freeze this, like a bank can.' });
+    if (!mintLive && !freezeLive) lines.push({ ok: true, code: 'NO_ISSUER_POWERS', text: 'No one can create more of it or freeze it.' });
+    const liq = Number(pool?.reserve_in_usd);
+    if (liq >= THRESHOLDS.liquidityMinUsd) lines.push({ ok: true, code: 'LIQUIDITY_OK', text: 'Plenty of people buy and sell it.' });
+    return { mint, tier: 'A', verdict: mintLive || freezeLive ? 'explained' : 'safe', lines, reasonCodes, source };
+  }
+
+  // ---- Tier B (also: allowlisted but CoinGecko could not confirm it) ----
+  const lines: BadgeLine[] = [];
+  const reasonCodes: string[] = [];
+  const check = (failed: boolean, code: string, good: string, bad: string) => {
+    lines.push(line(!failed, code, good, bad));
+    if (failed) reasonCodes.push(code);
+  };
+
+  const unknownAuth = (v: string | null | undefined) => v !== 'yes' && v !== 'no';
+  check(
+    mintLive || unknownAuth(attrs.mint_authority), mintLive ? 'MINT_AUTHORITY_LIVE' : 'MINT_AUTHORITY_UNKNOWN',
+    'No one can create more of it.',
+    mintLive ? 'Someone can still create more of this coin whenever they like.' : "We can't tell who can create more of this coin.",
+  );
+  check(
+    freezeLive || unknownAuth(attrs.freeze_authority), freezeLive ? 'FREEZE_AUTHORITY_LIVE' : 'FREEZE_AUTHORITY_UNKNOWN',
+    'No one can freeze it.',
+    freezeLive ? 'Someone can freeze this coin in your hands.' : "We can't tell if this coin can be frozen.",
+  );
+  check(
+    !(typeof attrs.gt_score === 'number') || attrs.gt_score < THRESHOLDS.gtScoreMin, 'LOW_TRUST_SCORE',
+    'It has a solid track record.',
+    "We can't vouch for this one. It has a weak track record.",
+  );
+  const top10 = Number(attrs.holders?.distribution_percentage?.top_10);
+  if (Number.isFinite(top10) && attrs.holders?.distribution_percentage?.top_10 != null) {
+    check(top10 > THRESHOLDS.top10MaxPct, 'TOP10_OVER_50', 'Many different people hold it.', 'A few people own almost all of it.');
+  } else {
+    check(true, 'HOLDERS_UNKNOWN', '', "We can't see who holds this coin.");
+  }
+  const holders = attrs.holders?.count;
+  if (typeof holders === 'number') {
+    check(holders < THRESHOLDS.holdersMin, 'FEW_HOLDERS', 'Lots of people hold it.', 'Hardly anyone holds this coin.');
+  }
+  const copycat = ALL_PICKS.some((p) => p.mint !== mint && p.symbol.toLowerCase() === (attrs.symbol ?? '').toLowerCase());
+  if (copycat) check(true, 'LOOKALIKE_OF_LISTED_COIN', '', 'It has the same name as a real coin, but it is a copy.');
+  const created = pool?.pool_created_at ? Date.parse(pool.pool_created_at) : NaN;
+  const ageH = (Date.now() - created) / 3_600_000;
+  check(!(ageH >= THRESHOLDS.poolMinAgeHours), 'POOL_TOO_NEW', 'It has been trading for a while.', 'It only started trading a few days ago.');
+  const liq = Number(pool?.reserve_in_usd);
+  check(!(liq >= THRESHOLDS.liquidityMinUsd), 'LOW_LIQUIDITY', 'Plenty of people buy and sell it.', 'Not enough people buy and sell it.');
+  const hasPrice = Number(pool?.token_price_usd) > 0;
+  check(!attrs.coingecko_coin_id && !hasPrice, 'NOT_ON_COINGECKO', 'CoinGecko lists it.', 'It looks like a copy of a real coin. CoinGecko has no listing for it.');
+
+  return { mint, tier: 'B', verdict: reasonCodes.length ? 'refused' : 'safe', lines, reasonCodes, source };
+}

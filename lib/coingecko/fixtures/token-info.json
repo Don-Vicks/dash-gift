@@ -1,0 +1,215 @@
+{
+ "fetchedAt": 1796679542,
+ "data": {
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": {
+   "data": {
+    "attributes": {
+     "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+     "name": "USD Coin",
+     "symbol": "USDC",
+     "coingecko_coin_id": "usd-coin",
+     "gt_score": 79.22077922077922,
+     "gt_verified": true,
+     "holders": {
+      "count": 9682503,
+      "distribution_percentage": {
+       "top_10": "40.2925"
+      }
+     },
+     "mint_authority": "yes",
+     "freeze_authority": "yes",
+     "is_honeypot": "unknown"
+    }
+   }
+  },
+  "So11111111111111111111111111111111111111112": {
+   "data": {
+    "attributes": {
+     "address": "So11111111111111111111111111111111111111112",
+     "name": "Wrapped SOL",
+     "symbol": "SOL",
+     "coingecko_coin_id": "wrapped-solana",
+     "gt_score": 89.6103896103896,
+     "gt_verified": true,
+     "holders": {
+      "count": 4364677,
+      "distribution_percentage": {
+       "top_10": "59.4688"
+      }
+     },
+     "mint_authority": "no",
+     "freeze_authority": "no",
+     "is_honeypot": "unknown"
+    }
+   }
+  },
+  "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp": {
+   "data": {
+    "attributes": {
+     "address": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+     "name": "Apple xStock",
+     "symbol": "AAPLx",
+     "coingecko_coin_id": "apple-xstock",
+     "gt_score": 65.2987012987013,
+     "gt_verified": true,
+     "holders": {
+      "count": 54759,
+      "distribution_percentage": {
+       "top_10": "94.14"
+      }
+     },
+     "mint_authority": "yes",
+     "freeze_authority": "yes",
+     "is_honeypot": "unknown"
+    }
+   }
+  },
+  "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB": {
+   "data": {
+    "attributes": {
+     "address": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+     "name": "Tesla xStock",
+     "symbol": "TSLAx",
+     "coingecko_coin_id": "tesla-xstock",
+     "gt_score": 79.22077922077922,
+     "gt_verified": true,
+     "holders": {
+      "count": 70703,
+      "distribution_percentage": {
+       "top_10": "66.2797"
+      }
+     },
+     "mint_authority": "yes",
+     "freeze_authority": "yes",
+     "is_honeypot": "unknown"
+    }
+   }
+  },
+  "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh": {
+   "data": {
+    "attributes": {
+     "address": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+     "name": "NVIDIA xStock",
+     "symbol": "NVDAx",
+     "coingecko_coin_id": "nvidia-xstock",
+     "gt_score": 79.22077922077922,
+     "gt_verified": true,
+     "holders": {
+      "count": 235498,
+      "distribution_percentage": {
+       "top_10": "66.5237"
+      }
+     },
+     "mint_authority": "yes",
+     "freeze_authority": "yes",
+     "is_honeypot": "unknown"
+    }
+   }
+  },
+  "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W": {
+   "data": {
+    "attributes": {
+     "address": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+     "name": "SP500 xStock",
+     "symbol": "SPYx",
+     "coingecko_coin_id": "sp500-xstock",
+     "gt_score": 79.22077922077922,
+     "gt_verified": true,
+     "holders": {
+      "count": 86129,
+      "distribution_percentage": {
+       "top_10": "64.8743"
+      }
+     },
+     "mint_authority": null,
+     "freeze_authority": null,
+     "is_honeypot": "unknown"
+    }
+   }
+  },
+  "Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re": {
+   "data": {
+    "attributes": {
+     "address": "Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re",
+     "name": "Gold xStock",
+     "symbol": "GLDx",
+     "coingecko_coin_id": "gold-xstock",
+     "gt_score": 75.06493506493506,
+     "gt_verified": true,
+     "holders": {
+      "count": 45492,
+      "distribution_percentage": {
+       "top_10": "95.012"
+      }
+     },
+     "mint_authority": null,
+     "freeze_authority": null,
+     "is_honeypot": "unknown"
+    }
+   }
+  },
+  "5GgRAEmv8ZxF2PR5hY72Qs5x1bnQ6UK2RbTPoqJ3wSwW": {
+   "data": {
+    "attributes": {
+     "address": "5GgRAEmv8ZxF2PR5hY72Qs5x1bnQ6UK2RbTPoqJ3wSwW",
+     "name": "PAX Gold",
+     "symbol": "PAXG",
+     "coingecko_coin_id": "pax-gold",
+     "gt_score": 61.55844155844156,
+     "gt_verified": true,
+     "holders": {
+      "count": 1702,
+      "distribution_percentage": {
+       "top_10": "93.1427"
+      }
+     },
+     "mint_authority": null,
+     "freeze_authority": null,
+     "is_honeypot": "unknown"
+    }
+   }
+  },
+  "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6": {
+   "data": {
+    "attributes": {
+     "address": "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6",
+     "name": "Ondo US Dollar Yield",
+     "symbol": "USDY",
+     "coingecko_coin_id": "ondo-us-dollar-yield",
+     "gt_score": 65.5064935064935,
+     "gt_verified": true,
+     "holders": {
+      "count": 8824,
+      "distribution_percentage": {
+       "top_10": "70.028"
+      }
+     },
+     "mint_authority": "yes",
+     "freeze_authority": "yes",
+     "is_honeypot": "unknown"
+    }
+   }
+  },
+  "8C9eVFUMvLQNFx3m9S9Fn5fHSMFjsyX17mawN7AWXegs": {
+   "data": {
+    "attributes": {
+     "address": "8C9eVFUMvLQNFx3m9S9Fn5fHSMFjsyX17mawN7AWXegs",
+     "name": "PAXG",
+     "symbol": "PAXG",
+     "coingecko_coin_id": null,
+     "gt_score": 58.02597402597402,
+     "gt_verified": false,
+     "holders": {
+      "count": 17,
+      "distribution_percentage": {
+       "top_10": "99.9999"
+      }
+     },
+     "mint_authority": null,
+     "freeze_authority": null,
+     "is_honeypot": "unknown"
+    }
+   }
+  }
+ }
+}

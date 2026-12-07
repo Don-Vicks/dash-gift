@@ -1,0 +1,381 @@
+{
+ "fetchedAt": 1796679542,
+ "data": {
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": {
+   "data": [
+    {
+     "attributes": {
+      "address": "6nZfZE76wXYCSnRwmpQs1Dvz9QqyYNEzffDRUccHKvQy",
+      "name": "MONERO / USDC",
+      "pool_created_at": "2026-12-05T05:48:22Z",
+      "token_price_usd": "1.0011912399766148238106144191085890257565344",
+      "reserve_in_usd": "5953704837.7107",
+      "volume_usd": {
+       "h24": "762997.306906088"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "87nZScxSU4ZDrWBpztvv3UaUnJzNxigHzAmFgBUXm5qh",
+      "name": "STELLAR / USDC",
+      "pool_created_at": "2026-12-07T01:05:59Z",
+      "token_price_usd": "1.0021763574608938164542553497988335744831734",
+      "reserve_in_usd": "1156640809.5476",
+      "volume_usd": {
+       "h24": "2359922.67473847"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "27d39pGpojuUEVaV25YNdr2uJQymWyBDy1JSy9gs6a2L",
+      "name": "MONERO / USDC",
+      "pool_created_at": "2026-12-07T00:43:47Z",
+      "token_price_usd": "0.998489073661707144927984270002896349162687",
+      "reserve_in_usd": "795659796.2356",
+      "volume_usd": {
+       "h24": "2734189.97539064"
+      }
+     }
+    }
+   ]
+  },
+  "So11111111111111111111111111111111111111112": {
+   "data": [
+    {
+     "attributes": {
+      "address": "9yHGU79kpoPjjtWhrbdtNNyyDj2nzBQYsVezh4q4G1Si",
+      "name": "MONERO / SOL",
+      "pool_created_at": "2026-12-06T22:39:32Z",
+      "token_price_usd": "59.565361321757987309120962591",
+      "reserve_in_usd": "1898539505.0064",
+      "volume_usd": {
+       "h24": "3345609.2994395"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "8fs3ZBWNetJYwjccPkJUHWcNAKBxJvVW4rvHPGdyqws7",
+      "name": "MONERO / SOL",
+      "pool_created_at": "2026-12-07T16:06:00Z",
+      "token_price_usd": "59.549243590477479813904531621",
+      "reserve_in_usd": "1839158683.9401",
+      "volume_usd": {
+       "h24": "3426585.96909708"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "HWwd82pM8UbLybbBMfCnBKJNikThREAF8nHTh9Jp9g8c",
+      "name": "MONERO / SOL",
+      "pool_created_at": "2026-12-05T21:51:01Z",
+      "token_price_usd": "59.4901084912936",
+      "reserve_in_usd": "1898536416.8279",
+      "volume_usd": {
+       "h24": "3273327.56192221"
+      }
+     }
+    }
+   ]
+  },
+  "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp": {
+   "data": [
+    {
+     "attributes": {
+      "address": "CKwJZwm7oj3nu4653N1EpDrqXbXAYXoPFiPeEnLouF8y",
+      "name": "AAPLx / USDC",
+      "pool_created_at": "2025-06-27T14:22:00Z",
+      "token_price_usd": "351.1025453814",
+      "reserve_in_usd": "298691.0082",
+      "volume_usd": {
+       "h24": "131241.037302359"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "ApniVWuZbZoruTAJdyJcLBA4AVw4DKGdV5fHxo6qrAZT",
+      "name": "AAPLx / USDC",
+      "pool_created_at": "2026-09-11T06:20:23Z",
+      "token_price_usd": "350.3570779173",
+      "reserve_in_usd": "260730.0659",
+      "volume_usd": {
+       "h24": "70578.8743540245"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "Djdm88bGU5NLHvMEWCZqsbLGd28vL8KeS2mxejTnPzoW",
+      "name": "AAPLx / USDC",
+      "pool_created_at": "2026-10-14T20:25:01Z",
+      "token_price_usd": "348.5406485421",
+      "reserve_in_usd": "13520.4571",
+      "volume_usd": {
+       "h24": "98737.3312204753"
+      }
+     }
+    }
+   ]
+  },
+  "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB": {
+   "data": [
+    {
+     "attributes": {
+      "address": "8aDaBQkTrS6HVMjyc6EZebgdiaXhLYGriDWKWWp1NpFF",
+      "name": "TSLAx / USDC",
+      "pool_created_at": "2026-02-11T11:43:11Z",
+      "token_price_usd": "367.6504714312",
+      "reserve_in_usd": "1914944.7472",
+      "volume_usd": {
+       "h24": "5349851.82924442"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "HHQUnUbmWLrYzkscDY1C3deEFbGtiGBGoHjpANogmvum",
+      "name": "TSLAx / USDC",
+      "pool_created_at": "2025-06-27T12:59:33Z",
+      "token_price_usd": "366.8954734649",
+      "reserve_in_usd": "315391.5703",
+      "volume_usd": {
+       "h24": "487206.722670989"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "8k2c9Kiavx5pbWc2dmzhL7vFp11sLgMcKFfSueq8haAh",
+      "name": "TSLA / TSLAx",
+      "pool_created_at": "2026-10-28T03:25:27Z",
+      "token_price_usd": "366.96894415113015729203482614342041374255039861367526498747744",
+      "reserve_in_usd": "65788.1913",
+      "volume_usd": {
+       "h24": "762424.302567682"
+      }
+     }
+    }
+   ]
+  },
+  "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh": {
+   "data": [
+    {
+     "attributes": {
+      "address": "49iMatQtoyabsYAQc8GafVq6aeBFVDxSRH44oiatyyw6",
+      "name": "NVDAx / USDC",
+      "pool_created_at": "2026-05-01T00:00:33Z",
+      "token_price_usd": "130.4827188143",
+      "reserve_in_usd": "2251277.2321",
+      "volume_usd": {
+       "h24": "3026521.63951337"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "38rXq2BuwdNcfnwydw6S2srpNK9N4gVzf39f69suPMsF",
+      "name": "NVDAx / SOL",
+      "pool_created_at": "2026-05-01T00:03:53Z",
+      "token_price_usd": "130.4993829691",
+      "reserve_in_usd": "313473.4299",
+      "volume_usd": {
+       "h24": "836531.498155853"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "8Xx3VeN92DsZksHs2nXMiJUcR5JBofqmbXqacoeUTj2g",
+      "name": "NVDAx / USDC",
+      "pool_created_at": "2026-02-18T16:52:39Z",
+      "token_price_usd": "130.4937172045",
+      "reserve_in_usd": "84378.5811",
+      "volume_usd": {
+       "h24": "1363209.07723153"
+      }
+     }
+    }
+   ]
+  },
+  "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W": {
+   "data": [
+    {
+     "attributes": {
+      "address": "6truu3rZuiB9rKQg4VYC3Dt3QwV7DgwGqXrYUcrvnDDE",
+      "name": "SPYx / USDC",
+      "pool_created_at": "2026-02-11T11:14:22Z",
+      "token_price_usd": "724.4213890866",
+      "reserve_in_usd": "1931788.9702",
+      "volume_usd": {
+       "h24": "396308.056979102"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "4pCZCVEiYyT4efNdXUdL2tJF8VGMgiMXrZWq6FiNXhRw",
+      "name": "SPYx / USDC",
+      "pool_created_at": "2026-06-15T12:47:40Z",
+      "token_price_usd": "728.4543226184",
+      "reserve_in_usd": "204611.0435",
+      "volume_usd": {
+       "h24": "2657541.01157227"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "27x6aSxcAm6SoazoxmmTtFg6fWMQuNmdKJmHagq1DUZy",
+      "name": "SPYx / USDC",
+      "pool_created_at": "2026-05-01T00:10:04Z",
+      "token_price_usd": "727.9419240315",
+      "reserve_in_usd": "207680.1672",
+      "volume_usd": {
+       "h24": "1307048.01584403"
+      }
+     }
+    }
+   ]
+  },
+  "Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re": {
+   "data": [
+    {
+     "attributes": {
+      "address": "78ReVNMLGRWmjtf2HmBoHUe2pRcsctXTTbxJnbhchyze",
+      "name": "GLDx / USDC",
+      "pool_created_at": "2026-05-01T00:46:07Z",
+      "token_price_usd": "344.7318799507",
+      "reserve_in_usd": "617173.0675",
+      "volume_usd": {
+       "h24": "495510.006331332"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "5tGLudhm9pHtqbtfymvdarbD59AyMyYimXXwbFfzETV9",
+      "name": "GLDx / USDC",
+      "pool_created_at": "2026-09-23T23:08:48Z",
+      "token_price_usd": "347.1200442761",
+      "reserve_in_usd": "112758.654",
+      "volume_usd": {
+       "h24": "952489.314606182"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "7WQcQi2dDgZDnpJKwoY7F9cALk3QEUG4kAyhtjZVkVa1",
+      "name": "XAUt0 / GLDx",
+      "pool_created_at": "2026-02-06T12:14:00Z",
+      "token_price_usd": "346.64066994643703359860927281528888030141965",
+      "reserve_in_usd": "437597.3626",
+      "volume_usd": {
+       "h24": "61251.0556604049"
+      }
+     }
+    }
+   ]
+  },
+  "5GgRAEmv8ZxF2PR5hY72Qs5x1bnQ6UK2RbTPoqJ3wSwW": {
+   "data": [
+    {
+     "attributes": {
+      "address": "2yfN16vb3Fmmj7uFYPbfzyvYNAvSxEtNyd1dtXzzPvEx",
+      "name": "PAXG / USDC",
+      "pool_created_at": "2026-06-25T13:27:33Z",
+      "token_price_usd": "3739.5863032653",
+      "reserve_in_usd": "103311.879",
+      "volume_usd": {
+       "h24": "264852.698914376"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "FVPtVD8MxN3bU9f8rFyMeyACrYNx31gagRRHKDLwQ2i9",
+      "name": "PAXG / GLDx",
+      "pool_created_at": "2026-10-09T10:47:53Z",
+      "token_price_usd": "3768.9901053214",
+      "reserve_in_usd": "41500.611",
+      "volume_usd": {
+       "h24": "241650.578773645"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "J24aSiPSxLgVpDoegcbkxw1Jcaq69qj7rMsdEnYva3k",
+      "name": "PAXG / XAUt0",
+      "pool_created_at": "2026-07-11T00:31:21Z",
+      "token_price_usd": "3757.1709100403",
+      "reserve_in_usd": "106396.2228",
+      "volume_usd": {
+       "h24": "66877.2067695808"
+      }
+     }
+    }
+   ]
+  },
+  "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6": {
+   "data": [
+    {
+     "attributes": {
+      "address": "AGXrswVDRoUf62UX9voTXv6TCGw6fBUEwDpyUd9YdZfD",
+      "name": "USDY / USDC",
+      "pool_created_at": "2026-03-28T05:23:14Z",
+      "token_price_usd": "1.1508914843",
+      "reserve_in_usd": "2926239.6915",
+      "volume_usd": {
+       "h24": "11968.5968535757"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "9cAwQoDuGFnzRYamnfcWYYCNuUxEBVKcs9JWuuudiQCN",
+      "name": "USDY / TQQQx",
+      "pool_created_at": "2026-05-29T19:18:52Z",
+      "token_price_usd": "1.1655294164",
+      "reserve_in_usd": "5059.2596",
+      "volume_usd": {
+       "h24": "58.5426345446"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "address": "DauJvXRsc5YUtabDd2jGTcSvTn63qpmteGcVGkRcjBGa",
+      "name": "USDY / SPYx",
+      "pool_created_at": "2026-05-29T19:22:00Z",
+      "token_price_usd": "1.1529583194",
+      "reserve_in_usd": "4966.5774",
+      "volume_usd": {
+       "h24": "6.4068685311"
+      }
+     }
+    }
+   ]
+  },
+  "8C9eVFUMvLQNFx3m9S9Fn5fHSMFjsyX17mawN7AWXegs": {
+   "data": [
+    {
+     "attributes": {
+      "address": "Gs8Vyw7UtsoD1yU8jQ36z7QF7rdme15zdXHPthnS17ss",
+      "name": "PAXG / USDC",
+      "pool_created_at": "2026-07-06T04:27:54Z",
+      "token_price_usd": "4146.0159039486",
+      "reserve_in_usd": "409156343.0069",
+      "volume_usd": {
+       "h24": "171063.863938237"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

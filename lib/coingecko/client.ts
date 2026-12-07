@@ -1,0 +1,111 @@
+// Server-only CoinGecko fetch wrapper. Import from route handlers and server code only:
+// it reads COINGECKO_API_KEY, which must never reach the browser bundle.
+//
+// Modes
+//   key + COINGECKO_PLAN=pro   -> pro-api.coingecko.com, header x-cg-pro-api-key (default plan: demo)
+//   key + COINGECKO_PLAN=demo  -> api.coingecko.com,     header x-cg-demo-api-key
+//   no key                     -> committed fixtures for /simple, /coins; onchain calls try
+//                                 GeckoTerminal's public API, then fall back to fixtures.
+//   COINGECKO_OFFLINE=1        -> fixtures only, never touches the network.
+// Any live failure (network, 429, 5xx) falls back to the fixture when one exists.
+import simplePrice from './fixtures/simple-price.json';
+import markets from './fixtures/markets.json';
+import tickersLuno from './fixtures/tickers-luno.json';
+import tokenInfo from './fixtures/token-info.json';
+import tokenPools from './fixtures/token-pools.json';
+import tokenPrices from './fixtures/token-prices.json';
+import history from './fixtures/history.json';
+
+export type Source = 'coingecko' | 'fixture';
+export interface Fetched<T> { data: T; source: Source; ts: number }
+
+export const TTL = { rates: 60_000, prices: 15_000, info: 600_000, history: 3_600_000 } as const;
+
+const PRO_BASE = 'https://pro-api.coingecko.com/api/v3';
+const DEMO_BASE = 'https://api.coingecko.com/api/v3';
+export const GECKOTERMINAL_BASE = 'https://api.geckoterminal.com/api/v2';
+
+/** Where a request goes: 'cg' = CoinGecko v3 path; 'onchain' = path under /onchain (GeckoTerminal shape). */
+export type Kind = 'cg' | 'onchain';
+
+export interface FixtureFiles {
+  simplePrice: typeof simplePrice;
+  markets: typeof markets;
+  tickersLuno: typeof tickersLuno;
+  tokenInfo: typeof tokenInfo;
+  tokenPools: typeof tokenPools;
+  tokenPrices: typeof tokenPrices;
+  history: typeof history;
+}
+export const fixtures: FixtureFiles = { simplePrice, markets, tickersLuno, tokenInfo, tokenPools, tokenPrices, history };
+
+export function hasKey(): boolean {
+  return Boolean(process.env.COINGECKO_API_KEY);
+}
+export function isOffline(): boolean {
+  return process.env.COINGECKO_OFFLINE === '1';
+}
+
+interface Target { url: string; headers: Record<string, string>; keyed: boolean }
+
+function target(kind: Kind, path: string): Target {
+  const key = process.env.COINGECKO_API_KEY;
+  const rel = kind === 'onchain' ? `/onchain${path}` : path;
+  if (key) {
+    const pro = (process.env.COINGECKO_PLAN ?? 'demo').toLowerCase() === 'pro';
+    return {
+      url: (pro ? PRO_BASE : DEMO_BASE) + rel,
+      headers: { accept: 'application/json', [pro ? 'x-cg-pro-api-key' : 'x-cg-demo-api-key']: key },
+      keyed: true,
+    };
+  }
+  return { url: GECKOTERMINAL_BASE + path, headers: { accept: 'application/json;version=20230302' }, keyed: false };
+}
+
+const cache = new Map<string, { exp: number; value: Fetched<unknown> }>();
+export function clearCache(): void { cache.clear(); }
+
+export interface GetOpts<T> {
+  kind: Kind;
+  path: string;                 // e.g. '/simple/price?ids=usd-coin&vs_currencies=ngn' or '/networks/solana/tokens/<addr>/info'
+  ttlMs: number;
+  /** Fixture lookup. Return undefined when there is none. fetchedAt is unix seconds. */
+  fixture?: () => { data: T; fetchedAt: number } | undefined;
+}
+
+/** Cached GET with fixture fallback. Throws only when live fails and no fixture exists. */
+export async function cgGet<T>(opts: GetOpts<T>): Promise<Fetched<T>> {
+  const ck = `${opts.kind}:${process.env.COINGECKO_API_KEY ? 'k' : 'n'}:${opts.path}`;
+  const hit = cache.get(ck);
+  if (hit && hit.exp > Date.now()) return hit.value as Fetched<T>;
+
+  const fx = (): Fetched<T> | undefined => {
+    const f = opts.fixture?.();
+    return f ? { data: f.data, source: 'fixture', ts: f.fetchedAt } : undefined;
+  };
+  const remember = (v: Fetched<T>) => { cache.set(ck, { exp: Date.now() + opts.ttlMs, value: v }); return v; };
+
+  // CoinGecko v3 (non-onchain) endpoints need a key; keyless or offline serves fixtures.
+  const live = !isOffline() && (opts.kind === 'onchain' || hasKey());
+  if (!live) {
+    const f = fx();
+    if (f) return remember(f);
+    throw new Error(`No fixture for ${opts.path}`);
+  }
+
+  try {
+    const t = target(opts.kind, opts.path);
+    const res = await fetch(t.url, { headers: t.headers, signal: AbortSignal.timeout(6000), cache: 'no-store' });
+    if (!res.ok) throw new Error(`CoinGecko ${res.status}`);
+    const data = (await res.json()) as T;
+    return remember({ data, source: 'coingecko', ts: Math.floor(Date.now() / 1000) });
+  } catch (err) {
+    const f = fx();
+    if (f) {
+      // Short-lived so we retry live soon, but don't hammer a failing API.
+      cache.set(ck, { exp: Date.now() + Math.min(opts.ttlMs, 10_000), value: f });
+      return f;
+    }
+    throw err;
+  }
+}
