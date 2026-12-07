@@ -1,0 +1,191 @@
+'use client';
+// "Your gift since you got it": opened from her saved link (/k/<pk>#<seed>), days later.
+// Live value: GET /api/holding/<pk> (what the link holds on chain, priced in naira by CoinGecko).
+// Send it on: a new link key gets everything (POST /api/holding/send mode "link"); Cash out: swap to USDC into an
+// exchange's USDC deposit address (mode "exchange", Lighthouse floor at CoinGecko's price). The kept key signs here.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PublicKey } from '@solana/web3.js';
+import bs58 from 'bs58';
+import { BackButton, BottomActions, Button, Caption, Field, LinkButton, Note, Screen, Skeleton, Wordmark, cx, inputCls } from '@/components/ui';
+import { Sparkline } from '@/components/Sparkline';
+import { decodeFragment, keypairFromSeed, newSeed, whatsappShareUrl } from '@/lib/client/gift';
+import { formatDateWAT, formatNaira, formatPct, formatTimeWAT, nairaAria } from '@/lib/client/format';
+import { keptLink } from '@/lib/client/links';
+import { findPick, words } from '@/lib/client/picks';
+import { findKept, upsertKept, type KeptGift as Kept } from '@/lib/client/storage';
+import { claimSubmit, getHolding, getQuotes, holdingSend } from '@/lib/client/api';
+import { signWithKey } from '@/lib/client/tx';
+import type { HoldingResponse } from '@/lib/api-contract';
+import type { PickQuote } from '@/lib/types';
+import { EXCHANGES } from './Where';
+
+type Mode = 'view' | 'cashout' | 'busy' | 'sent-on' | 'cashed' | 'error';
+
+export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pickId?: string }) {
+  const [state, setState] = useState<'loading' | 'bad' | 'ok'>('loading');
+  const [kept, setKept] = useState<Kept | null>(null);
+  const [quote, setQuote] = useState<PickQuote | null>(null);
+  const [holding, setHolding] = useState<HoldingResponse | null>(null);
+  const [mode, setMode] = useState<Mode>('view');
+  const [addr, setAddr] = useState('');
+  const [exchange, setExchange] = useState<string>(EXCHANGES[0]);
+  const [newLink, setNewLink] = useState('');
+  const [msg, setMsg] = useState('');
+  const seen = useRef(false);
+
+  useEffect(() => {
+    if (seen.current) return;
+    seen.current = true;
+    const seed = decodeFragment(window.location.hash);
+    if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
+    if (!seed || keypairFromSeed(seed).publicKey.toBase58() !== pk) { setState('bad'); return; }
+    let k = findKept(pk);
+    if (!k) {
+      // Opened on a new phone: remember it here too. Amount at claim time is unknown on this device.
+      k = { pubkey: pk, seed: bs58.encode(seed), link: `${window.location.origin}/k/${pk}${window.location.search}#${bs58.encode(seed)}`, pickId: pickId ?? 'usdc', from, claimedAt: Date.now(), saved: true };
+      upsertKept(k);
+    }
+    setKept(k);
+    setState('ok');
+  }, [pk, from, pickId]);
+
+  const pick = useMemo(() => (kept ? findPick(kept.pickId) : undefined), [kept]);
+  useEffect(() => {
+    if (!pick) return;
+    getQuotes([pick.id]).then((q) => setQuote(q.quotes[0] ?? null)).catch(() => setQuote(null));
+  }, [pick]);
+
+  const loadHolding = useCallback(() => getHolding(pk).then(setHolding).catch(() => undefined), [pk]);
+  useEffect(() => {
+    if (state !== 'ok') return;
+    void loadHolding();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void loadHolding(); }, 30_000);
+    return () => clearInterval(t);
+  }, [state, loadHolding]);
+
+  const move = async (to: string, how: 'link' | 'exchange') => {
+    if (!kept) return false;
+    setMode('busy'); setMsg('');
+    try {
+      const plan = await holdingSend({ from: pk, to, mode: how });
+      if (plan.sim && !plan.sim.ok) throw new Error(plan.sim.err ?? 'The network said no. Nothing moved.');
+      await claimSubmit({ signedTxBase64: signWithKey(plan.txBase64, keypairFromSeed(bs58.decode(kept.seed))) });
+      void loadHolding();
+      return true;
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMode('error');
+      return false;
+    }
+  };
+
+  const sendOn = async () => {
+    if (!kept) return;
+    const seed = newSeed();
+    const to = keypairFromSeed(seed).publicKey.toBase58();
+    const link = keptLink(to, seed, { pick: kept.pickId });
+    // Keep the new seed on this phone BEFORE anything moves, so a closed tab can't lose the gift.
+    upsertKept({ pubkey: to, seed: bs58.encode(seed), link, pickId: kept.pickId, fromGift: pk, claimedAt: Date.now(), saved: false });
+    setNewLink(link);
+    if (await move(to, 'link')) setMode('sent-on');
+  };
+
+  const cashOut = async () => {
+    try { new PublicKey(addr.trim()); } catch { setMsg("That address doesn't look right. Copy it again from your app."); return; }
+    if (await move(addr.trim(), 'exchange')) setMode('cashed');
+  };
+
+  if (state === 'loading') return <Screen><Skeleton className="mt-20 h-12 w-48" /></Screen>;
+  if (state === 'bad' || !kept || !pick) {
+    return (
+      <Screen>
+        <div className="flex flex-1 flex-col justify-center text-center">
+          <h1 className="title">This link is missing a piece</h1>
+          <p className="mt-2 text-muted-foreground">Open the whole link from your WhatsApp chat with yourself.</p>
+        </div>
+      </Screen>
+    );
+  }
+
+  const w = words(pick);
+  // Live value from chain + CoinGecko; before it loads, the quantity recorded on this phone at claim time.
+  const giftNgn = holding ? holding.tokens.reduce((s, t) => s + (t.valueNgn ?? 0), 0) : null;
+  const nowNgn = holding ? (giftNgn || holding.totalNgn) : (kept.qtyUi != null && quote ? kept.qtyUi * quote.priceNgn : null);
+  const pct = nowNgn != null && kept.ngnAtClaim ? formatPct(((nowNgn - kept.ngnAtClaim) / kept.ngnAtClaim) * 100) : null;
+  const empty = holding != null && holding.lamports === 0 && holding.tokens.every((t) => t.amountRaw === '0');
+
+  if (mode === 'sent-on') {
+    return (
+      <Screen>
+        <Wordmark />
+        <h1 className="title mt-8">Sent on</h1>
+        <p className="mt-2 text-muted-foreground">Share the new link. Whoever opens it gets the whole gift. This link is now empty.</p>
+        <BottomActions>
+          <LinkButton href={whatsappShareUrl('A gift for you', newLink)}>Share on WhatsApp</LinkButton>
+          <LinkButton variant="ghost" href="/">Done</LinkButton>
+        </BottomActions>
+      </Screen>
+    );
+  }
+  if (mode === 'cashed') {
+    return (
+      <Screen>
+        <Wordmark />
+        <h1 className="title mt-8">On its way to {exchange}</h1>
+        <p className="mt-2 text-muted-foreground">It arrives as dollars (USDC). Sell it for naira in the {exchange} app.</p>
+        <BottomActions><LinkButton href="/">Done</LinkButton></BottomActions>
+      </Screen>
+    );
+  }
+  if (mode === 'cashout' || (mode === 'error' && addr)) {
+    return (
+      <Screen>
+        <BackButton onClick={() => { setMode('view'); setMsg(''); }} />
+        <h1 className="title mt-1">Cash out to my bank</h1>
+        <p className="mt-2 text-muted-foreground">Paste your {exchange} USDC (Solana) deposit address. We change it to dollars first, at CoinGecko&apos;s price or better, or nothing moves.</p>
+        <div className="mt-5 flex flex-col gap-4">
+          <div className="flex flex-wrap gap-2">
+            {EXCHANGES.map((x) => (
+              <button key={x} type="button" onClick={() => setExchange(x)} className={cx('min-h-12 rounded-full border-[1.5px] px-4 text-sm font-semibold', exchange === x ? 'border-primary bg-secondary' : 'border-input')}>{x}</button>
+            ))}
+          </div>
+          <Field label="USDC (Solana) deposit address" htmlFor="cash-addr">
+            <input id="cash-addr" className={inputCls} value={addr} onChange={(e) => setAddr(e.target.value)} autoComplete="off" spellCheck={false} />
+          </Field>
+          {msg ? <Note>{msg}</Note> : null}
+        </div>
+        <BottomActions><Button onClick={() => void cashOut()} disabled={!addr.trim()}>Cash out {formatNaira(nowNgn)}</Button></BottomActions>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <Wordmark><span className="text-sm text-muted-foreground">From {kept.from ?? from ?? 'a friend'} · {formatDateWAT(kept.claimedAt)}</span></Wordmark>
+      <div className="enter pt-8">
+        <p className="text-lg text-muted-foreground">{empty ? 'This link is empty now' : `Your ${w.short} gift is now worth`}</p>
+        <p className="title-xl mt-1" aria-label={nairaAria(nowNgn)}>{nowNgn == null ? <Skeleton className="h-12 w-48" /> : formatNaira(nowNgn)}</p>
+        {pct && !empty ? (
+          <p className={cx('tabular mt-1 font-semibold', pct.dir === 'up' && 'text-up', pct.dir === 'down' && 'text-down')}>
+            {pct.text} <span className="font-normal text-muted-foreground">since you got it ({formatNaira(kept.ngnAtClaim)})</span>
+          </p>
+        ) : null}
+      </div>
+      <div className="enter-2 mt-6 rounded-[20px] border border-border bg-card p-4">
+        <Sparkline points={quote?.sparkline7d} dir={formatPct(quote?.change7dPct).dir} width={320} height={80} />
+        <div className="mt-2 flex justify-between text-[13px] text-muted-foreground"><span>7 days ago</span><span>Today</span></div>
+      </div>
+      {/* TODO(tier2): "since you got it" line from /api/cg/history (claim time from the memo) instead of the 7-day line. */}
+      <Caption className="mt-3">Prices go up and down. Prices by CoinGecko{holding ? `, ${formatTimeWAT(holding.ts)}` : quote ? `, ${formatTimeWAT(quote.ts)}` : ''}.</Caption>
+      <Note className="mt-4">This link holds your gift. Keep it private, like cash in an envelope.</Note>
+      {mode === 'error' && msg ? <Note className="mt-3">{msg}</Note> : null}
+      <BottomActions>
+        <Button onClick={() => void sendOn()} disabled={mode === 'busy' || empty || !holding}>{mode === 'busy' ? 'Moving it…' : 'Send it on'}</Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="ghost" onClick={() => { setMsg(''); setMode('cashout'); }} disabled={mode === 'busy' || empty || !holding}>Cash out</Button>
+          <LinkButton variant="ghost" href="/">Keep it</LinkButton>
+        </div>
+      </BottomActions>
+    </Screen>
+  );
+}
