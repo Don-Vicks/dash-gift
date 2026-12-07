@@ -1,0 +1,166 @@
+# Dash: send ₦20,000 of anything as a link
+
+The receiver picks dollars, SOL, Apple stock or a safe token, priced live in naira by CoinGecko. A Lighthouse assertion inside the claim transaction makes the chain refuse any fill below that value. They get the full amount of what they pick, or nothing moves.
+
+"Dash" is Nigerian slang for a gift or tip. Hackathon prototype for the CoinGecko x Superteam "Long Tail" hackathon, Consumer Apps track.
+
+**Try it in 60 seconds, no wallet or money:** https://dashgift.vercel.app/demo
+Pick Apple, then watch the real mainnet simulation pass.
+
+**Run it locally, no keys:**
+
+```bash
+pnpm i && pnpm demo-claim --pick aaplx && pnpm attack all
+```
+
+**Proof:** [Claims to commands](#claims-to-commands) · [Status table](#status) · [PILOT.md](PILOT.md) (real people using it) · [How CoinGecko is used](#how-coingecko-is-used) · [How Solana is used](#how-solana-is-used)
+
+Live app: https://dashgift.vercel.app
+
+| Unwrap | Choose | Promise | Simulated on mainnet |
+|---|---|---|---|
+| ![Unwrap](docs/screens/01-unwrap.jpg) | ![Choose](docs/screens/02-choose.jpg) | ![Promise](docs/screens/03-promise.jpg) | ![Simulated](docs/screens/04-simulated.jpg) |
+
+## Who it is for
+
+Senders are people who already hold dollars on Solana: diaspora senders, crypto-paid freelancers. Receivers are people who don't.
+
+The receiver is the hero. They need no app, no wallet and no crypto words. They get a WhatsApp link, see the amount in naira, tap what they want, and see a receipt in naira. A bank transfer can't let Mum choose Apple shares.
+
+## How it works
+
+1. **Send.** The sender enters an amount in naira and a message. The browser makes a 32-byte seed. The sender's wallet signs one transaction that funds a gift key with USDC and about 0.006 SOL for fees.
+2. **Share.** The link is `/g/<giftPublicKey>#<seed>`. The share text goes to WhatsApp with a preview card that shows the amount and message.
+3. **Unwrap.** The receiver opens the link. The page derives the key from the seed, reads the gift on chain and shows "₦20,000 from Victor".
+4. **Choose.** Cards for Dollars, Solana coin, Apple, Tesla, Nvidia, S&P 500, gold and T-bills, each priced in naira with a 7-day chart. A pasted token is checked by the "Safe to gift" badge first.
+5. **Promise.** The app simulates the claim and shows "You'll get at least X, or nothing happens". If the price moved, it says so and asks for a refresh.
+6. **Claim.** One transaction, signed in the browser by the gift key: swap through Jupiter, Lighthouse check, sweep, memo.
+7. **Keep it.** Default is "keep it in this link": a new link that the receiver saves to their own WhatsApp first. Or send to Phantom, or cash out by pasting a USDC (Solana) deposit address from an exchange. The receipt shows naira promised and naira received.
+8. **Spray.** One link, many shares. A red envelope for a group chat or a party screen. One transaction funds the shares; each guest claims the next free one; a TV view at `/s/<key>` shows who caught what.
+
+## Claims to commands
+
+Every row is a command that needs no keys and no funds. They read mainnet and simulate; nothing is submitted. Results below were run on 7 Dec 2026 against the public RPC, without a CoinGecko key (so prices came from the dated fixtures).
+
+| Claim | Command | Expected | Result (7 Dec 2026) |
+|---|---|---|---|
+| A judge can see a real claim with no funds | `pnpm demo-claim --pick aaplx` | Mainnet simulation succeeds; received ≥ floor | Pass: 14.2 USDC to AAPLx, 911 / 1232 bytes, simulated receive 0.04067 AAPLx ≥ floor 0.03988 |
+| A short fill can't land | `pnpm attack short-fill` | Floor +5%: simulation reverts with the Lighthouse error | Pass: reverted by Lighthouse 0x1771, nothing moved |
+| Fake tokens are refused, real ones explained | `pnpm attack rug-token` | Fake PAXG refused with reason codes; USDC and AAPLx pass as Tier A | Pass: fake PAXG refused (TOP10_OVER_50, FEW_HOLDERS, LOOKALIKE_OF_LISTED_COIN and more); USDC and AAPLx explained |
+| A gift can't be claimed twice | `pnpm attack double-claim` | Second claim fails: empty gift | Pass: EMPTY_GIFT from the builder and from the mainnet simulation |
+| A tampered link gets nothing | `pnpm attack bad-link` | Wrong key finds no funds | Pass: random seed holds 0 USDC and 0 lamports; tampered fragment derives a different key |
+| Two guests can't take the same Spray share | `pnpm attack spray-race` | Loser fails cleanly and retries the next share | Pass: share 0 EMPTY_GIFT, retry share 1 |
+| A kept link can't send what it doesn't hold | `pnpm attack holding-empty` | Refused | Pass: EMPTY_GIFT |
+| A leaked PIN link is useless | `pnpm attack wrong-pin` | Wrong PIN derives an empty key | In progress (not in this build yet) |
+| A real claim obeyed its promise | `pnpm verify-claim <signature>` | Decodes the Lighthouse instruction bytes, recomputes the floor from the memo price and the multiplier, checks CoinGecko history within a band, checks the balance change ≥ floor | Needs a real claim signature; not run yet (see Status) |
+
+`pnpm attack all` runs every attack in the suite. `pnpm test` runs the unit tests (floor maths with the scaled-UI multiplier, the badge, Lighthouse encoders, tx size, link and WhatsApp encoding, spray).
+
+If the public RPC rate-limits you, wait a minute and run again, or set `SOLANA_RPC_URL`.
+
+## Status
+
+Hackathon prototype. No legal or licensing work has been done.
+
+| Item | State |
+|---|---|
+| Web app (Send, Claim, Spray, kept links, reclaim, thank-you) | Deployed at https://dashgift.vercel.app |
+| Claim transaction on mainnet, in simulation | Works: real Jupiter routes, real prices, real Lighthouse program (table above) |
+| Claim transaction on mainnet, live with real money | Not done yet. First real-money claim is pending |
+| `pnpm verify-claim` | Code and unit tests exist. Needs a real claim signature, so not yet run on a live claim |
+| Real gifts claimed by real people | Pending. See [PILOT.md](PILOT.md); filled in only when it happens |
+| CoinGecko live data | Works on the Demo plan. The Analyst key is optional. Without a key, dated fixtures are used |
+| PIN-locked links (`attack wrong-pin`) | In progress |
+| Claim Blink (`/api/actions/claim/[pk]`, `/actions.json`) | Works in mainnet simulation for the public showcase gift (Apple shares 1,042 B, SOL 785 B, Dollars 329 B; 7 Dec 2026). Registration in the Dialect registry pending. See [lib/blink/README.md](lib/blink/README.md) |
+| SOL pick (checked with the receiver's lamport balance) | Built; verify with `pnpm demo-claim --pick sol` |
+| Not planned: Ask / chip-in, embed widget, WebSocket quotes | Cut on purpose |
+
+Known limits:
+
+- xStock pools can be thin outside US market hours. A fill can fall under the floor; the claim then reverts, nothing is lost, and the app asks the receiver to refresh.
+- Each gift carries about 0.006 SOL for fees. That is a visible share of a small gift, and the app shows it up front.
+- Jupiter's keyless lite-api is not actively maintained. A V2 path with a key is the fallback.
+
+## How CoinGecko is used
+
+Every price, rate and safety line comes from CoinGecko. The browser never calls CoinGecko: the app's `/api/cg/*` routes do, so the key stays on the server. Full table and badge rules: [lib/coingecko/README.md](lib/coingecko/README.md).
+
+| Endpoint | Screen | File |
+|---|---|---|
+| `/simple/price?ids=usd-coin&vs_currencies=ngn` | "CoinGecko reference rate" on Send, Promise, Receipt; every naira price | `lib/coingecko/rates.ts` |
+| `/coins/tether/tickers?exchange_ids=luno` | "Street rate (Luno)" beside the reference rate; cash-out estimate | `lib/coingecko/rates.ts` |
+| `/coins/markets?...&sparkline=true` | Choice cards: price, 7-day change, chart. Also the price the claim floor is built from | `lib/coingecko/quotes.ts` |
+| `/onchain/simple/networks/solana/token_price/{addrs}` | Prices for xStocks and pasted tokens | `lib/coingecko/quotes.ts` |
+| `/onchain/networks/solana/tokens/{addr}/pools` | Pool in the claim memo; pool age and liquidity for the badge | `lib/coingecko/tokens.ts`, `badge.ts` |
+| `/onchain/networks/solana/tokens/{addr}/info` | "Safe to gift" badge: verified flag, coin id, trust score, holders, authorities | `lib/coingecko/badge.ts` |
+| `/coins/{id}/market_chart?vs_currency=ngn&days=180` | 6-month naira history on choice cards | `lib/coingecko/history.ts` |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/day` | Sparkline and history for xStocks | `quotes.ts`, `history.ts` |
+
+- **The promise comes from CoinGecko.** `floor = USDC amount / CoinGecko price x (1 - 1.5%)`, in raw units. The price and time go in the on-chain memo, so anyone can recompute the floor later.
+- **Plans.** `COINGECKO_PLAN=demo` works. `pro` uses the Analyst key. No endpoint here needs Analyst.
+- **Keyless.** With no key, `/simple` and `/coins` calls are served from dated fixtures (`source: "fixture"`). Onchain calls try GeckoTerminal's public API, then fall back to fixtures. `COINGECKO_OFFLINE=1` forces fixtures.
+- **Safe to gift badge.** Issuer-backed assets (USDC, xStocks) always have live mint and freeze authority, so a blanket refusal would refuse Dollars. Tier A allowlisted mints confirmed by CoinGecko are explained, not refused. Everything else (Tier B) is refused for any of: live authority, trust score under 50, top 10 holders over 50%, pool under 72 hours, liquidity under $50k, no CoinGecko coin id, fewer than 100 holders, or a lookalike of a listed coin.
+
+## How Solana is used
+
+| Piece | What it does | File |
+|---|---|---|
+| Link wallets | The gift key is made from a 32-byte seed in the browser. The link is the account. No database | `lib/solana/gift.ts` |
+| Jupiter | Swaps USDC into the pick, with the receiver's token account as destination | `lib/solana/jupiter.ts` |
+| Lighthouse | Program `L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95`, upgrade authority None. The claim writes the receiver balance to memory, swaps, asserts the balance rose by at least the floor, then closes memory. Below the floor, the whole transaction reverts (error 0x1771). Instructions are hand-built | `lib/solana/lighthouse.ts`, `claim.ts` |
+| Token-2022 xStocks | AAPLx, TSLAx, NVDAx, SPYx are Token-2022 mints. The claim creates the receiver account under the right program | `lib/solana/claim.ts`, `picks.ts` |
+| Scaled-UI multiplier | xStocks show balance = raw x multiplier. The floor is asserted in raw units, divided by the active multiplier | `lib/solana/floor.ts` |
+| Memo | `dash:v1:<gift>:<floorRaw>:<cgPriceUsd>:<cgTs>:<pool>` on every claim, so `verify-claim` can recompute the promise | `lib/solana/claim.ts`, `verify.ts` |
+| Spray | One transaction funds N share keys derived from the seed and an index | `lib/solana/spray*.ts` |
+
+Transaction sizes from the pre-flight on mainnet (limit 1,232 bytes, delta check): AAPLx 834 B, TSLAx 927 B, SPYx 930 B, BONK 1,133 B at 28 max accounts. Compute use measured 86k to 198k units; the limit is set to 300k. If a route is too big, the builder retries with fewer accounts, then uses the absolute assertion.
+
+## Security model
+
+- **The link is cash.** Anyone with the full link can claim. Say so when you send it. The sender can reclaim an unclaimed gift from "My Dashes".
+- **The seed lives in the URL fragment.** The fragment is never sent to a server or to WhatsApp's preview fetcher. The path carries only the public key. The page removes the fragment from the address bar after reading it.
+- **Strict CSP** on `/g`, `/k` and `/s`: no third-party scripts, `no-referrer`, `noindex`, no framing. See `next.config.ts`.
+- **Share text encodes `#` as `%23`.** Without that, WhatsApp cuts the seed off. This is tested (`tests/ui/whatsapp.test.ts`).
+- **Optional PIN.** The gift key is derived from the seed plus a 4-digit PIN with scrypt, so a leaked link alone is useless. The PIN goes by voice or SMS. Attack test in progress.
+- **The chain enforces the promise,** not the app. A buggy or malicious front end still can't get a fill below the floor past Lighthouse.
+- **Keep-in-link saves first.** The new link is shown and saved before the claim runs, so a closed tab can't lose the money.
+
+## Architecture
+
+```
+app/                     Next.js 15 App Router
+  g/[pk]/                 gift link (claim)          k/[pk]/  kept link
+  s/[pk]/                 spray party view           demo/    zero-funds demo
+  api/cg/*                CoinGecko proxy routes     api/og/* preview and receipt cards
+  api/claim, send, spray, holding, reclaim, gift   build and submit transactions
+  api/actions/claim/[pk], actions.json            Claim Blink (Solana Actions)
+components/               send/ claim/ spray/ UI
+lib/coingecko/            rates, quotes, badge, history, fixtures
+lib/solana/               gift, claim, lighthouse, jupiter, floor, verify, spray, holding
+lib/blink/                Blink GET/POST handlers and CORS headers
+scripts/                  demo-claim, attack, verify-claim
+tests/                    vitest: coingecko, solana, og, ui, blink
+```
+
+Stack: Next.js 15, React 19, TypeScript, Tailwind 4, `@solana/web3.js` 1, Wallet Adapter. No database.
+
+## Local setup
+
+```bash
+pnpm i
+cp .env.example .env.local   # optional: every value can stay empty
+pnpm dev                      # http://localhost:3000
+pnpm typecheck && pnpm test && pnpm build
+```
+
+`.env.example` variables: `COINGECKO_API_KEY` and `COINGECKO_PLAN` (empty key uses fixtures), `JUPITER_API_KEY` (empty uses the keyless lite-api), `SOLANA_RPC_URL` and `NEXT_PUBLIC_SOLANA_RPC_URL` (empty uses public RPCs), `NEXT_PUBLIC_SITE_URL`.
+
+CI (`.github/workflows/ci.yml`) runs typecheck, tests and build, then a non-blocking mainnet simulation job (public RPCs rate-limit).
+
+## Notes
+
+- Libraries are listed in `package.json`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

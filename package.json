@@ -11,8 +11,7 @@
     "typecheck": "tsc --noEmit",
     "demo-claim": "tsx scripts/demo-claim.ts",
     "attack": "tsx scripts/attack.ts",
-    "verify-claim": "tsx scripts/verify-claim.ts",
-    "verify-rate": "tsx scripts/verify-rate.ts"
+    "verify-claim": "tsx scripts/verify-claim.ts"
   },
   "dependencies": {
     "next": "15.5.29",
