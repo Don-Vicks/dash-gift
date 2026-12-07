@@ -1,0 +1,4 @@
+{
+  "note": "CoinGecko price bands recorded by `pnpm verify-claim <sig> --record`, keyed <mint>:<hour start, unix s>. Used when CoinGecko is offline (CI).",
+  "bands": {}
+}

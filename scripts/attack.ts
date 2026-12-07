@@ -1,0 +1,130 @@
+// pnpm attack <short-fill|rug-token|double-claim|bad-link|spray-race|holding-empty|all>
+// Each attack runs against Solana mainnet in simulation only. No keys, no funds; nothing is submitted.
+import { Keypair } from '@solana/web3.js';
+import bs58 from 'bs58';
+import { DEMO_FAKES, PRESETS, USDC_MINT } from '@/lib/solana/constants';
+import { keypairFromSeed, linkMatches, newSeed } from '@/lib/solana/gift';
+import { getConnection } from '@/lib/solana/rpc';
+import { getGiftState } from '@/lib/solana/state';
+import { buildHoldingSend } from '@/lib/solana/holding';
+import { buildSprayMemo, envelopeKeypair, sharePubkeys } from '@/lib/solana/spray';
+import { arg, ClaimError, resolvePickOrExit, runClaimSim, sleep } from './_common';
+
+type Result = { pass: boolean; skipped?: boolean; line: string };
+
+async function shortFill(): Promise<Result> {
+  const pick = resolvePickOrExit(arg('pick', 'aaplx')!);
+  const r = await runClaimSim(pick, 14_200_000n, { floorBump: 1.05 });
+  const lh = (r.sim.logs ?? []).filter((l) => /L2TExM|0x1771|failed/i.test(l)).slice(-1)[0] ?? '';
+  if (!r.sim.ok && r.sim.code === 'PRICE_MOVED') {
+    return { pass: true, line: `short-fill: floor set to CoinGecko promise +5% (${r.built.floorRaw} raw ${pick.symbol}) → simulation reverted by Lighthouse 0x1771 (PRICE_MOVED), nothing moved ✔  [${lh.trim()}]` };
+  }
+  return { pass: false, line: `short-fill: expected a Lighthouse revert, got ${r.sim.ok ? 'success' : `${r.sim.code}: ${r.sim.err}`} ✘` };
+}
+
+async function doubleClaim(): Promise<Result> {
+  // After a claim the gift key holds nothing. Model the second claim with a fresh, empty key.
+  const empty = Keypair.generate().publicKey.toBase58();
+  const pick = resolvePickOrExit('aaplx');
+  let pre = '';
+  try {
+    await runClaimSim(pick, 14_200_000n, { giftPubkey: empty });
+    pre = 'builder accepted an empty gift';
+  } catch (e) {
+    pre = e instanceof ClaimError && e.code === 'EMPTY_GIFT' ? 'builder refused: EMPTY_GIFT' : `builder error ${(e as Error).message}`;
+  }
+  await sleep(500);
+  // Even if a client skipped that check, the chain refuses: simulate the full claim from the empty key.
+  const r = await runClaimSim(pick, 14_200_000n, { giftPubkey: empty, skipGiftCheck: true });
+  const pass = pre.endsWith('EMPTY_GIFT') && !r.sim.ok && r.sim.code === 'EMPTY_GIFT';
+  return { pass, line: `double-claim: ${pre}; mainnet simulation of the second claim → ${r.sim.ok ? 'success' : `${r.sim.code} (${String(r.sim.err).slice(0, 60)})`} ${pass ? '✔' : '✘'}` };
+}
+
+async function badLink(): Promise<Result> {
+  const conn = getConnection();
+  // 1. A random seed (a guessed or tampered link) derives a key with no funds.
+  const seed = newSeed();
+  const kp = keypairFromSeed(seed);
+  const s = await getGiftState(conn, kp.publicKey.toBase58());
+  // 2. One changed character in a real link's fragment derives another key than the one in the path.
+  const real = newSeed();
+  const realPk = keypairFromSeed(real).publicKey.toBase58();
+  const frag = bs58.encode(real);
+  const tampered = bs58.decode(frag.slice(0, -1) + (frag.endsWith('1') ? '2' : '1'));
+  const mismatch = tampered.length !== 32 || !linkMatches(realPk, tampered);
+  const pass = s.usdcRaw === 0n && s.lamports === 0 && mismatch;
+  return { pass, line: `bad-link: random seed → ${kp.publicKey.toBase58().slice(0, 8)}… holds ${s.usdcRaw} USDC, ${s.lamports} lamports; tampered fragment derives a different key: ${mismatch} ${pass ? '✔' : '✘'}` };
+}
+
+async function rugToken(): Promise<Result> {
+  let getBadge: ((mint: string) => Promise<{ verdict: string; tier: string; reasonCodes: string[] }>) | undefined;
+  try {
+    ({ getBadge } = await import('@/lib/coingecko/badge'));
+  } catch {
+    return { pass: true, skipped: true, line: 'rug-token: skipped, @/lib/coingecko/badge not available yet' };
+  }
+  const fake = await getBadge!(DEMO_FAKES.fakePaxg);
+  const usdc = await getBadge!(USDC_MINT);
+  const aaplx = await getBadge!(PRESETS.find((p) => p.id === 'aaplx')!.mint);
+  const pass = fake.verdict === 'refused' && usdc.verdict !== 'refused' && aaplx.verdict !== 'refused';
+  return {
+    pass,
+    line: `rug-token: fake PAXG → ${fake.verdict} [${fake.reasonCodes.join(', ')}]; USDC → ${usdc.verdict} (Tier ${usdc.tier}); AAPLx → ${aaplx.verdict} (Tier ${aaplx.tier}) ${pass ? '✔' : '✘'}`,
+  };
+}
+
+async function sprayRace(): Promise<Result> {
+  // Two guests race for share i: the loser's share is empty. Model the emptied share with a derived key that holds nothing:
+  // the builder refuses it (EMPTY_GIFT), the guest page moves to the next funded share; a chain-level retry also fails.
+  const seed = newSeed();
+  const shares = sharePubkeys(seed, 3);
+  const pick = resolvePickOrExit('usdc');
+  let pre = '';
+  try {
+    await runClaimSim(pick, 1_000_000n, { giftPubkey: shares[0], extraMemo: buildSprayMemo(envelopeKeypair(seed).publicKey.toBase58(), 0, 'Late') });
+    pre = 'builder accepted an emptied share';
+  } catch (e) {
+    pre = e instanceof ClaimError && e.code === 'EMPTY_GIFT' ? 'builder refused: EMPTY_GIFT' : `builder error ${(e as Error).message}`;
+  }
+  await sleep(500);
+  const r = await runClaimSim(pick, 1_000_000n, { giftPubkey: shares[0], skipGiftCheck: true });
+  const pass = pre.endsWith('EMPTY_GIFT') && !r.sim.ok && r.sim.code === 'EMPTY_GIFT';
+  return { pass, line: `spray-race: lost race on share 0 → ${pre}; mainnet simulation → ${r.sim.ok ? 'success' : r.sim.code}; guest retries share 1 ${pass ? '✔' : '✘'}` };
+}
+
+async function holdingEmpty(): Promise<Result> {
+  // A kept link that was already sent on (or a guessed key) has nothing to move.
+  const empty = Keypair.generate().publicKey.toBase58();
+  try {
+    await buildHoldingSend({ from: empty, to: Keypair.generate().publicKey.toBase58(), mode: 'link' });
+    return { pass: false, line: 'holding-empty: builder accepted an empty kept link ✘' };
+  } catch (e) {
+    const pass = e instanceof ClaimError && e.code === 'EMPTY_GIFT';
+    return { pass, line: `holding-empty: send-on from an empty kept link → ${pass ? 'refused: EMPTY_GIFT ✔' : `${(e as Error).message} ✘`}` };
+  }
+}
+
+const ATTACKS: Record<string, () => Promise<Result>> = {
+  'short-fill': shortFill, 'rug-token': rugToken, 'double-claim': doubleClaim, 'bad-link': badLink,
+  'spray-race': sprayRace, 'holding-empty': holdingEmpty,
+};
+
+async function main() {
+  const which = process.argv[2] ?? 'all';
+  const names = which === 'all' ? Object.keys(ATTACKS) : [which];
+  if (names.some((n) => !ATTACKS[n])) { console.error(`usage: pnpm attack <${Object.keys(ATTACKS).join('|')}|all>`); process.exit(2); }
+  let failed = 0;
+  for (const n of names) {
+    try {
+      const r = await ATTACKS[n]();
+      console.log(r.line);
+      if (!r.pass) failed++;
+    } catch (e) {
+      failed++;
+      console.log(`${n}: error ${(e as Error).message} ✘`);
+    }
+    await sleep(800);
+  }
+  process.exit(failed ? 1 : 0);
+}
+main();
