@@ -1,6 +1,6 @@
 'use client';
 // Promise, price moved, progress, receipt, thank you, opened, bad link, nothing moved, demo result.
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { Pick } from '@/lib/types';
 import type { ClaimPlanResponse } from '@/lib/api-contract';
 import { BackButton, BottomActions, Button, Caption, CheckIcon, ChatIcon, LinkButton, Note, Row, Screen, cx, inputCls } from '@/components/ui';
@@ -311,6 +311,21 @@ export function DemoResult({ pick, plan, onAnother }: { pick: Pick; plan: ClaimP
           A Lighthouse check inside it refuses any fill below the promise ({formatQty(plan.floorUi)} {pick.symbol}, worth at least {formatNaira(floorNaira100(plan.floorNgn))}).
           {' '}{plan.sim?.unitsConsumed ? `Compute used: ${plan.sim.unitsConsumed.toLocaleString('en-US')}. ` : ''}Size: {plan.sizeBytes} of 1,232 bytes.
         </p>
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[12.5px] leading-[18px]">
+          {[
+            ['route', plan.route || '--'],
+            ['tx size', `${plan.sizeBytes} / 1232 bytes`],
+            ['lighthouse floor', `${plan.floorRaw} raw ${pick.symbol} (assertAccountDelta, at least)`],
+            ['expected out', `${plan.expectedOutRaw} raw ${pick.symbol} (Jupiter quote)`],
+            ['decimals', String(pick.decimals)],
+            ['mint', pick.mint],
+            ['cg price', `$${plan.priceUsd} at ${plan.priceTs} (unix s)`],
+            ['compute', plan.sim?.unitsConsumed != null ? `${plan.sim.unitsConsumed} CU` : '--'],
+            ['memo', plan.memo],
+          ].map(([k, v]) => (
+            <Fragment key={k}><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-all">{v}</dd></Fragment>
+          ))}
+        </dl>
         <p className="mt-2 text-muted-foreground">Run it yourself: <code className="font-mono text-[13px]">pnpm demo-claim --pick {pick.symbol}</code></p>
       </details>
       <BottomActions>
