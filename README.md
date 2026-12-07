@@ -51,7 +51,7 @@ Every row is a command that needs no keys and no funds. They read mainnet and si
 | A tampered link gets nothing | `pnpm attack bad-link` | Wrong key finds no funds | Pass: random seed holds 0 USDC and 0 lamports; tampered fragment derives a different key |
 | Two guests can't take the same Spray share | `pnpm attack spray-race` | Loser fails cleanly and retries the next share | Pass: share 0 EMPTY_GIFT, retry share 1 |
 | A kept link can't send what it doesn't hold | `pnpm attack holding-empty` | Refused | Pass: EMPTY_GIFT |
-| A leaked PIN link is useless | `pnpm attack wrong-pin` | Wrong PIN derives an empty key | In progress (not in this build yet) |
+| A wrong PIN opens nothing | `pnpm attack wrong-pin` | Wrong PIN derives an empty key; the claim builder refuses with EMPTY_GIFT | Pass, 8 Dec 2026 |
 | A real claim obeyed its promise | `pnpm verify-claim <signature>` | Decodes the Lighthouse instruction bytes, recomputes the floor from the memo price and the multiplier, checks CoinGecko history within a band, checks the balance change ≥ floor | Needs a real claim signature; not run yet (see Status) |
 
 `pnpm attack all` runs every attack in the suite. `pnpm test` runs the unit tests (floor maths with the scaled-UI multiplier, the badge, Lighthouse encoders, tx size, link and WhatsApp encoding, spray).
@@ -70,7 +70,7 @@ Hackathon prototype. No legal or licensing work has been done.
 | `pnpm verify-claim` | Code and unit tests exist. Needs a real claim signature, so not yet run on a live claim |
 | Real gifts claimed by real people | Pending. See [PILOT.md](PILOT.md); filled in only when it happens |
 | CoinGecko live data | Works on the Demo plan. The Analyst key is optional. Without a key, dated fixtures are used |
-| PIN-locked links (`attack wrong-pin`) | In progress |
+| PIN-locked links (`attack wrong-pin`) | Works: wrong PIN shows "That PIN doesn't open this gift" |
 | Claim Blink (`/api/actions/claim/[pk]`, `/actions.json`) | Works in mainnet simulation for the public showcase gift (Apple shares 1,042 B, SOL 785 B, Dollars 329 B; 7 Dec 2026). Registration in the Dialect registry pending. See [lib/blink/README.md](lib/blink/README.md) |
 | SOL pick (checked with the receiver's lamport balance) | Built; verify with `pnpm demo-claim --pick sol` |
 | Not planned: Ask / chip-in, embed widget, WebSocket quotes | Cut on purpose |
@@ -121,7 +121,7 @@ Transaction sizes from the pre-flight on mainnet (limit 1,232 bytes, delta check
 - **The seed lives in the URL fragment.** The fragment is never sent to a server or to WhatsApp's preview fetcher. The path carries only the public key. The page removes the fragment from the address bar after reading it.
 - **Strict CSP** on `/g`, `/k` and `/s`: no third-party scripts, `no-referrer`, `noindex`, no framing. See `next.config.ts`.
 - **Share text encodes `#` as `%23`.** Without that, WhatsApp cuts the seed off. This is tested (`tests/ui/whatsapp.test.ts`).
-- **Optional PIN.** The gift key is derived from the seed plus a 4-digit PIN with scrypt, so a leaked link alone is useless. The PIN goes by voice or SMS. Attack test in progress.
+- **Optional PIN.** The gift key is derived from the seed plus a 4-digit PIN with scrypt, so a leaked link alone opens nothing. The PIN goes by voice or SMS. Limit: a 4-digit PIN can be brute-forced offline (10,000 tries, minutes on a laptop), so it slows a thief, it does not stop a determined one.
 - **The chain enforces the promise,** not the app. A buggy or malicious front end still can't get a fill below the floor past Lighthouse.
 - **Keep-in-link saves first.** The new link is shown and saved before the claim runs, so a closed tab can't lose the money.
 
