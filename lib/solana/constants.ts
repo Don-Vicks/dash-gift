@@ -1,0 +1,55 @@
+// Single source of truth for addresses. Checked on mainnet 7 Dec 2026.
+import type { Pick } from '@/lib/types';
+
+export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'; // classic SPL, 6 decimals
+export const WSOL_MINT = 'So11111111111111111111111111111111111111112';
+export const LIGHTHOUSE_PROGRAM = 'L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95'; // upgrade authority None
+export const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+export const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
+
+/** Lamports sent with each gift: ATA rent (Token-2022), memory PDA, priority fee. */
+export const GIFT_SOL_LAMPORTS = 6_000_000; // 0.006 SOL
+/** Rent-exempt minimum for a 0-data system account (checked 7 Dec 2026). */
+export const RENT_EXEMPT_SYSTEM_MIN = 650_240;
+export const CU_LIMIT = 300_000;
+export const DEFAULT_TOLERANCE_PCT = 1.5;
+export const TX_SIZE_LIMIT = 1232;
+
+/** Showcase gift for the zero-funds judge path. Public key only; Victor holds the key. Fill in once funded. */
+export const SHOWCASE_GIFT_PUBKEY = process.env.NEXT_PUBLIC_SHOWCASE_GIFT ?? '';
+/** SOL-rich wallet used only as a simulation stand-in when no showcase gift is set (sigVerify:false). */
+export const SIM_STANDIN_WALLET = 'H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS';
+
+export const PUBLIC_RPCS = ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com'];
+
+/** Tier A presets (issuer-backed allowlist). Gold and T-bills are Tier 2 shelves. */
+export const PRESETS: Pick[] = [
+  { id: 'usdc', label: 'Dollars', symbol: 'USDC', mint: USDC_MINT, decimals: 6, tokenProgram: 'spl', coingeckoId: 'usd-coin', tier: 'A', shelf: 'dollars' },
+  { id: 'sol', label: 'Solana coin', symbol: 'SOL', mint: WSOL_MINT, decimals: 9, tokenProgram: 'spl', coingeckoId: 'solana', tier: 'A', shelf: 'coins' },
+  { id: 'aaplx', label: 'Apple shares (digital)', symbol: 'AAPLx', mint: 'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp', decimals: 8, tokenProgram: 'token-2022', tier: 'A', shelf: 'stocks' },
+  { id: 'tslax', label: 'Tesla shares (digital)', symbol: 'TSLAx', mint: 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB', decimals: 8, tokenProgram: 'token-2022', tier: 'A', shelf: 'stocks' },
+  { id: 'nvdax', label: 'Nvidia shares (digital)', symbol: 'NVDAx', mint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh', decimals: 8, tokenProgram: 'token-2022', tier: 'A', shelf: 'stocks' },
+  { id: 'spyx', label: 'S&P 500 (digital)', symbol: 'SPYx', mint: 'XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W', decimals: 8, tokenProgram: 'token-2022', tier: 'A', shelf: 'stocks' },
+];
+
+// Decimals and owning programs checked on chain 7 Dec 2026: GLDx 8 / Token-2022, PAXG 6 / Token-2022, USDY 6 / SPL.
+export const SHELF_EXTRAS: Pick[] = [
+  { id: 'gldx', label: 'Gold (digital)', symbol: 'GLDx', mint: 'Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re', decimals: 8, tokenProgram: 'token-2022', tier: 'A', shelf: 'gold' },
+  { id: 'paxg', label: 'Gold, PAX Gold', symbol: 'PAXG', mint: '5GgRAEmv8ZxF2PR5hY72Qs5x1bnQ6UK2RbTPoqJ3wSwW', decimals: 6, tokenProgram: 'token-2022', coingeckoId: 'pax-gold', tier: 'A', shelf: 'gold' },
+  { id: 'usdy', label: 'US Treasury bills (USDY)', symbol: 'USDY', mint: 'A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6', decimals: 6, tokenProgram: 'spl', coingeckoId: 'ondo-us-dollar-yield', tier: 'A', shelf: 'tbills' },
+];
+
+/** Known fakes for the refusal demo. */
+export const DEMO_FAKES = {
+  fakePaxg: '8C9eVFUMvLQNFx3m9S9Fn5fHSMFjsyX17mawN7AWXegs',
+};
+
+// ---- Appended by the Solana core builder ----
+/** Priority fee for claim/reclaim txs (micro-lamports per CU). 300k CU x 20k = 6,000 lamports. */
+export const CU_PRICE_MICROLAMPORTS = 20_000;
+/** Rent for a 165-byte SPL token account (USDC ATA, wSOL ATA). */
+export const TOKEN_ACCOUNT_RENT = 2_039_280;
+/** Lighthouse custom error for a failed assertion (0x1771). */
+export const LIGHTHOUSE_ASSERTION_FAILED = 6001;
+/** Seconds a claim quote stays valid in the UI. */
+export const QUOTE_LOCK_SECONDS = 30;
