@@ -1,11 +1,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GET as gift } from '@/app/api/og/gift/route';
 import { GET as receipt } from '@/app/api/og/receipt/route';
 import Site from '@/app/opengraph-image';
 import { cleanText, parseNaira } from '@/app/api/og/_lib/card';
 
-const OUT = '/private/tmp/claude-501/s/744857969193/scratchpad/og';
+// PNGs land in the OS temp folder (OG_OUT to override) so you can eyeball them.
+const OUT = process.env.OG_OUT || join(tmpdir(), 'dash-og');
 const u = (p: string) => new Request(`http://localhost${p}`);
 async function png(res: Response, name: string) {
   const buf = Buffer.from(await res.arrayBuffer());
