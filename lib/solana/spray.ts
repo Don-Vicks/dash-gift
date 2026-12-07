@@ -1,0 +1,79 @@
+// Spray (red envelope): one link, N shares. Browser-safe: no Node-only imports.
+//
+// Link:      <site>/s/<envelopePubkey>?f=<host>&m=<message>&n=<₦ total>&c=<N>#<seed base58>
+// Envelope:  envelopePubkey = Keypair.fromSeed(seed).publicKey. It never holds funds; it is the spray's public id.
+//            The funding tx carries it as a read-only "reference" key (Solana Pay style), so the server can find the
+//            funding tx(s) from the envelope alone (getSignaturesForAddress) and read the share keys and amounts from them.
+// Share i:   Keypair.fromSeed(sha256(seed ‖ u8 i)), i = 0..N-1. Each share is a normal gift key: USDC + SOL for claim costs.
+// Claim:     the normal claim tx from the share key, plus a second memo `dash:spray:<envelope>:<i>:<name ≤16>`.
+import { Keypair } from '@solana/web3.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+
+export const SPRAY_MAX_SHARES = 10;
+export const SPRAY_NAME_MAX = 16;
+/** Smallest share, in naira (CoinGecko reference rate). */
+export const SPRAY_MIN_SHARE_NGN = 1_000;
+
+export function envelopeKeypair(seed: Uint8Array): Keypair {
+  if (seed.length !== 32) throw new Error('seed must be 32 bytes');
+  return Keypair.fromSeed(seed);
+}
+
+/** 32-byte seed of share i: sha256(seed ‖ u8 i). */
+export function shareSeed(seed: Uint8Array, i: number): Uint8Array {
+  if (seed.length !== 32) throw new Error('seed must be 32 bytes');
+  if (!Number.isInteger(i) || i < 0 || i > 255) throw new Error('share index must be 0..255');
+  const buf = new Uint8Array(33);
+  buf.set(seed, 0);
+  buf[32] = i;
+  return sha256(buf);
+}
+
+export const shareKeypair = (seed: Uint8Array, i: number): Keypair => Keypair.fromSeed(shareSeed(seed, i));
+export const sharePubkeys = (seed: Uint8Array, n: number): string[] =>
+  Array.from({ length: n }, (_, i) => shareKeypair(seed, i).publicKey.toBase58());
+
+/** Guest names go on chain: keep letters, digits, spaces and a few marks; no ':' (the memo separator). */
+export function cleanName(name: string): string {
+  return name.normalize('NFC').replace(/[^\p{L}\p{N} .'_-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, SPRAY_NAME_MAX);
+}
+
+export const buildSprayMemo = (envelope: string, i: number, name: string) => `dash:spray:${envelope}:${i}:${cleanName(name)}`;
+export function parseSprayMemo(memo: string): { envelope: string; index: number; name: string } | null {
+  const m = memo.match(/^dash:spray:([1-9A-HJ-NP-Za-km-z]{32,44}):(\d{1,3}):([^:]{0,64})$/);
+  return m ? { envelope: m[1], index: Number(m[2]), name: m[3] } : null;
+}
+
+/** Funding memo, one per funding tx: `dash:spray-fund:<first share index>:<N>`. */
+export const buildFundMemo = (start: number, n: number) => `dash:spray-fund:${start}:${n}`;
+export function parseFundMemo(memo: string): { start: number; n: number } | null {
+  const m = memo.match(/^dash:spray-fund:(\d{1,3}):(\d{1,3})$/);
+  return m ? { start: Number(m[1]), n: Number(m[2]) } : null;
+}
+
+/**
+ * Split totalRaw into n shares, every share ≥ minRaw, summing exactly to totalRaw.
+ * equal: the remainder goes one raw unit at a time to the first shares.
+ * lucky: each share gets minRaw, the rest is split by random weights (rand() in [0,1), injectable for tests).
+ */
+export function splitAmounts(totalRaw: bigint, n: number, mode: 'equal' | 'lucky', minRaw: bigint, rand: () => number = Math.random): bigint[] {
+  if (!Number.isInteger(n) || n < 1 || n > SPRAY_MAX_SHARES) throw new Error(`shares must be 1..${SPRAY_MAX_SHARES}`);
+  const N = BigInt(n);
+  if (totalRaw < minRaw * N) throw new Error(`total too small: each of ${n} shares needs at least ${minRaw} raw`);
+  if (mode === 'equal') {
+    const base = totalRaw / N;
+    const rem = totalRaw % N;
+    return Array.from({ length: n }, (_, i) => base + (BigInt(i) < rem ? 1n : 0n));
+  }
+  const spare = totalRaw - minRaw * N;
+  const w = Array.from({ length: n }, () => 0.15 + rand()); // floor on weights keeps every share a little lucky
+  const sum = w.reduce((a, b) => a + b, 0);
+  const SCALE = 1_000_000n;
+  const out = w.map((x) => minRaw + (spare * BigInt(Math.floor((x / sum) * 1_000_000))) / SCALE);
+  const given = out.reduce((a, b) => a + b, 0n);
+  out[out.indexOf(out.reduce((a, b) => (b > a ? b : a)))] += totalRaw - given; // rounding dust to the biggest share
+  return out;
+}
+
+/** Least USDC raw worth ₦1,000 at the reference rate (rounded up). */
+export const minShareRaw = (ngnPerUsd: number, minNgn = SPRAY_MIN_SHARE_NGN): bigint => BigInt(Math.ceil((minNgn / ngnPerUsd) * 1e6));

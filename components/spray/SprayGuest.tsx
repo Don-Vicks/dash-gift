@@ -1,0 +1,104 @@
+'use client';
+// A guest catching a Spray share (/s/<envelope>#<seed>): name → next funded share (derived from the seed) → the normal
+// claim flow from that share key, with the name in a memo for the party screen. A lost race (share emptied by someone
+// else first) moves on to the next funded share. One share per device (soft limit, stored on this phone).
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BottomActions, Button, Caption, Field, Note, Screen, Skeleton, Wordmark, inputCls } from '@/components/ui';
+import { ClaimFlow } from '@/components/claim/ClaimFlow';
+import type { ClaimPlanRequest } from '@/lib/api-contract';
+import { getSpray, sprayClaim } from '@/lib/client/api';
+import { decodeFragment } from '@/lib/client/gift';
+import { formatNaira } from '@/lib/client/format';
+import { SPRAY_NAME_MAX, caughtHere, cleanName, envelopeKeypair, getGuestName, markCaught, setGuestName, shareKeypair, shareSeed } from '@/lib/client/spray';
+
+type Step = 'loading' | 'bad' | 'already' | 'name' | 'finding' | 'filling' | 'gone' | 'claim';
+
+export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }: { pk: string; host?: string; message?: string; ngn?: number; shares?: number }) {
+  const [step, setStep] = useState<Step>('loading');
+  const [seed, setSeed] = useState<Uint8Array | null>(null);
+  const [name, setName] = useState('');
+  const [share, setShare] = useState<{ index: number; pubkey: string; usdcRaw: string; ngn: number | null } | null>(null);
+  const tried = useRef(new Set<number>());
+  const seen = useRef(false);
+
+  useEffect(() => {
+    if (seen.current) return;
+    seen.current = true;
+    const s = decodeFragment(window.location.hash);
+    if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
+    if (!s || envelopeKeypair(s).publicKey.toBase58() !== pk) { setStep('bad'); return; }
+    setSeed(s);
+    setName(getGuestName());
+    setStep(caughtHere(pk) !== undefined ? 'already' : 'name');
+  }, [pk]);
+
+  const findNext = useCallback(async () => {
+    if (!seed) return;
+    setStep('finding');
+    try {
+      const st = await getSpray(pk, shares);
+      if (!st.found) { setStep('filling'); return; }
+      const next = st.shares.filter((s) => s.status === 'funded' && !tried.current.has(s.index)).sort((a, b) => a.index - b.index)[0];
+      if (!next) { setStep('gone'); return; }
+      // The chain's share list must match what this seed derives (a tampered seed derives other keys).
+      if (shareKeypair(seed, next.index).publicKey.toBase58() !== next.pubkey) { setStep('bad'); return; }
+      setShare({ index: next.index, pubkey: next.pubkey, usdcRaw: next.usdcRaw, ngn: st.ngnPerUsd ? (Number(next.usdcRaw) / 1e6) * st.ngnPerUsd : null });
+      setStep('claim');
+    } catch {
+      setStep('filling');
+    }
+  }, [pk, seed, shares]);
+
+  const onEmpty = useCallback(() => {
+    if (share) tried.current.add(share.index);
+    void findNext();
+  }, [share, findNext]);
+
+  const planner = useCallback(async (req: ClaimPlanRequest) => {
+    if (!share) throw new Error('no share');
+    markCaught(pk, share.index);
+    return sprayClaim({ ...req, envelope: pk, index: share.index, sharePubkey: share.pubkey, name: cleanName(name) });
+  }, [pk, share, name]);
+
+  const wrap = (children: React.ReactNode) => (
+    <Screen>
+      <Wordmark><span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-foreground">Spray</span></Wordmark>
+      {children}
+    </Screen>
+  );
+
+  switch (step) {
+    case 'loading':
+    case 'finding':
+      return wrap(<div className="flex flex-1 flex-col items-center justify-center gap-3" aria-live="polite"><Skeleton className="h-12 w-48" /><p className="text-sm text-muted-foreground">{step === 'finding' ? 'Catching a share' : 'Opening'}</p></div>);
+    case 'bad':
+      return wrap(<div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">This link is missing a piece</h1><p className="mt-2 text-muted-foreground">Scan the code on the party screen again.</p></div>);
+    case 'already':
+      return wrap(<div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">You caught one already</h1><p className="mt-2 text-muted-foreground">One share per phone, so everyone gets a turn.</p></div>);
+    case 'filling':
+      return wrap(<>
+        <div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">The envelope is still filling</h1><p className="mt-2 text-muted-foreground">Give it a few seconds.</p></div>
+        <BottomActions><Button onClick={() => void findNext()}>Try again</Button></BottomActions>
+      </>);
+    case 'gone':
+      return wrap(<div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">All caught!</h1><p className="mt-2 text-muted-foreground">Every share has been caught. Next time, be quick.</p></div>);
+    case 'name':
+      return wrap(<>
+        <h1 className="title mt-6">{message ?? `${host} is spraying`}</h1>
+        <p className="mt-2 text-muted-foreground">{host} is spraying {formatNaira(ngn ?? null)}. First come, first served.</p>
+        <form className="mt-6 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (cleanName(name)) { setGuestName(cleanName(name)); void findNext(); } }}>
+          <Field label="Your name (on the party screen)" htmlFor="guest-name">
+            <input id="guest-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={SPRAY_NAME_MAX} autoComplete="given-name" placeholder="Ada" />
+          </Field>
+          <Caption>Your name goes on the screen and on the public record of this catch.</Caption>
+          <Note>Anyone with this link can catch a share, like cash thrown at a party.</Note>
+          <BottomActions><Button type="submit" disabled={!cleanName(name)}>Catch a share</Button></BottomActions>
+        </form>
+      </>);
+    case 'claim':
+      return share && seed ? (
+        <ClaimFlow key={share.index} mode="real" giftPubkey={share.pubkey} seed={shareSeed(seed, share.index)} from={host}
+          message={message} ngnHint={share.ngn ?? undefined} planner={planner} onEmpty={onEmpty} />
+      ) : null;
+  }
+}

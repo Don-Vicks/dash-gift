@@ -51,3 +51,75 @@ export type ClaimSubmitResponse = { signature: string; confirmed: boolean; recei
 /** POST /api/reclaim/plan — sender takes back an unclaimed gift (gift key signs; same keep-in-link machinery) */
 export type ReclaimPlanRequest = { giftPubkey: string; to: string };
 export type ReclaimPlanResponse = { txBase64: string };
+
+// ---- Spray and kept links (Solana builder; app/api/spray/*, app/api/holding/*) ----
+// Spray link: /s/<envelopePubkey>?f=<host>&m=<message>&n=<₦ total>&c=<shares>#<seed base58>  (add &tv=1 for the party screen)
+// envelopePubkey = Keypair.fromSeed(seed).publicKey (holds nothing; the funding txs carry it as a read-only reference key).
+// Share i key = Keypair.fromSeed(sha256(seed ‖ u8 i)), i = 0..c-1 (lib/solana/spray.ts).
+
+/** POST /api/spray/build — sender's wallet signs every tx (N ≤ 10 shares; split into 2 txs when 1 doesn't fit) */
+export type SprayBuildRequest = {
+  sender: string;
+  envelopePubkey: string;
+  sharePubkeys: string[];          // derived in the browser from the seed, in index order
+  usdcTotalRaw: string;
+  split: 'equal' | 'lucky';
+  lean?: boolean;                  // less SOL per share (enough when guests keep it in a link); default false
+};
+export type SprayBuildResponse = {
+  txsBase64: string[];             // sign all, submit in order
+  amountsRaw: string[];            // USDC raw per share, index order
+  minShareRaw: string;             // ₦1,000 at the CoinGecko reference rate
+  lamportsPerShare: number;
+  feeLamports: number;
+  sizes: number[];
+};
+
+/** GET /api/spray/<envelopePubkey>?n=<shares> — party screen and guest page, poll every 3 s */
+export type SprayShareStatus = 'funded' | 'caught' | 'reclaimed' | 'empty';
+export type SprayStateResponse = {
+  envelope: string;
+  n: number;
+  found: boolean;                  // false until the funding tx is confirmed
+  fundedAt?: number;
+  totalRaw: string;
+  leftRaw: string;                 // USDC still in funded shares
+  ngnPerUsd?: number;              // CoinGecko reference rate, for ₦ display
+  shares: Array<{ index: number; pubkey: string; usdcRaw: string; status: SprayShareStatus; name?: string; signature?: string; caughtAt?: number }>;
+};
+
+/** POST /api/spray/claim — the normal claim plan for one share, plus the guest's name memo. Guest signs with the share key. */
+export type SprayClaimRequest = Omit<ClaimPlanRequest, 'giftPubkey'> & {
+  envelope: string;
+  index: number;
+  sharePubkey?: string;            // required unless stand_in
+  name: string;                    // ≤ 16 chars, shown on the party screen
+};
+export type SprayClaimResponse = ClaimPlanResponse & { sprayMemo?: string };
+
+/** GET /api/holding/<pk> — what a kept-link key holds, in naira (CoinGecko) */
+export type HoldingResponse = {
+  pubkey: string;
+  lamports: number;
+  solNgn?: number;
+  tokens: Array<{ mint: string; pickId?: string; symbol?: string; label?: string; amountRaw: string; decimals: number; uiAmount: number; priceUsd?: number; priceNgn?: number; valueNgn?: number }>;
+  totalNgn: number;
+  priceSource: 'coingecko' | 'fixture' | 'none';
+  ts: number;
+};
+
+/** POST /api/holding/send — unsigned tx moving everything out of a kept-link key (the kept key signs and pays) */
+export type HoldingSendRequest = {
+  from: string;                    // kept-link pubkey
+  to: string;                      // wallet, exchange USDC deposit address, or a new link key ("send it on")
+  mode: 'wallet' | 'link' | 'exchange';  // exchange: swapped to USDC first (Lighthouse floor at the CoinGecko price)
+  simulate?: boolean;              // default true
+};
+export type HoldingSendResponse = {
+  txBase64: string;
+  sizeBytes: number;
+  sweepLamports: number;
+  moved: Array<{ mint: string; amountRaw: string }>;
+  swap?: { mint: string; inRaw: string; floorUsdcRaw: string; expectedUsdcRaw: string; route: string };
+  sim?: { ok: boolean; err?: string; unitsConsumed?: number };
+};
