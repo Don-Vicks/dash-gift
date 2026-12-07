@@ -1,5 +1,5 @@
 // /g loads no third-party scripts. Strict CSP as a <meta> (React 19 hoists it into <head>).
-// TODO(config): the spec wants this as a response header too; add it in next.config.ts `headers()` (not a UI-owned file).
+// The same CSP is also sent as a response header for /g, /k and /s (next.config.ts headers()).
 import type { ReactNode } from 'react';
 import { PUBLIC_RPCS } from '@/lib/solana/constants';
 
