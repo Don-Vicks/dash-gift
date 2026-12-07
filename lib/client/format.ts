@@ -104,3 +104,10 @@ export function nairaAria(n: number | null | undefined): string {
 export function shortAddr(a: string): string {
   return a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a;
 }
+
+/** The history point closest to `ts` (unix s), if one is within `maxGapS`. Points are per UI token. */
+export function priceNgnAt(points: Array<{ ts: number; priceNgn: number }>, ts: number, maxGapS = 2 * 86_400): number | null {
+  let best: { ts: number; priceNgn: number } | null = null;
+  for (const p of points) if (!best || Math.abs(p.ts - ts) < Math.abs(best.ts - ts)) best = p;
+  return best && Math.abs(best.ts - ts) <= maxGapS && best.priceNgn > 0 ? best.priceNgn : null;
+}

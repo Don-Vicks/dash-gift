@@ -9,11 +9,11 @@ import bs58 from 'bs58';
 import { BackButton, BottomActions, Button, Caption, Field, LinkButton, Note, Screen, Skeleton, Wordmark, cx, inputCls } from '@/components/ui';
 import { Sparkline } from '@/components/Sparkline';
 import { decodeFragment, keypairFromSeed, newSeed, whatsappShareUrl } from '@/lib/client/gift';
-import { formatDateWAT, formatNaira, formatPct, formatTimeWAT, nairaAria } from '@/lib/client/format';
+import { formatDateWAT, formatNaira, formatPct, formatTimeWAT, nairaAria, priceNgnAt } from '@/lib/client/format';
 import { keptLink } from '@/lib/client/links';
 import { findPick, words } from '@/lib/client/picks';
 import { findKept, upsertKept, type KeptGift as Kept } from '@/lib/client/storage';
-import { claimSubmit, getHolding, getQuotes, holdingSend } from '@/lib/client/api';
+import { claimSubmit, getHistory, getHolding, getHoldingSince, getQuotes, holdingSend } from '@/lib/client/api';
 import { signWithKey } from '@/lib/client/tx';
 import type { HoldingResponse } from '@/lib/api-contract';
 import type { PickQuote } from '@/lib/types';
@@ -56,6 +56,31 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
   }, [pick]);
 
   const loadHolding = useCallback(() => getHolding(pk).then(setHolding).catch(() => undefined), [pk]);
+  // Claim-time naira price per token. This phone recorded ngnAtClaim when it claimed; on another phone, read the
+  // CoinGecko price time from the claim memo and look up that day's naira price in /api/cg/history.
+  const [claimUnitNgn, setClaimUnitNgn] = useState<number | null>(null);
+  const sinceTried = useRef(false);
+  useEffect(() => {
+    if (state !== 'ok' || !kept || kept.ngnAtClaim || sinceTried.current) return;
+    sinceTried.current = true;
+    (async () => {
+      const h = await getHoldingSince(pk);
+      setHolding(h);
+      if (!h.since) return;
+      const tok = h.tokens.find((t) => t.pickId === kept.pickId) ?? h.tokens.find((t) => t.amountRaw !== '0');
+      const id = tok?.pickId ?? kept.pickId;
+      const days = Math.max(7, Math.ceil((Date.now() / 1000 - h.since.priceTs) / 86_400) + 2);
+      const hist = await getHistory(id, days);
+      const unit = priceNgnAt(hist.points, h.since.priceTs);
+      if (!unit) return;
+      setClaimUnitNgn(unit);
+      if (tok && tok.uiAmount > 0) {
+        const nk = { ...kept, ngnAtClaim: tok.uiAmount * unit, qtyUi: kept.qtyUi ?? tok.uiAmount, claimedAt: (h.since.blockTime ?? h.since.priceTs) * 1000 };
+        upsertKept(nk);
+        setKept(nk);
+      }
+    })().catch(() => undefined);
+  }, [state, kept, pk]);
   useEffect(() => {
     if (state !== 'ok') return;
     void loadHolding();
@@ -111,7 +136,9 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
   // Live value from chain + CoinGecko; before it loads, the quantity recorded on this phone at claim time.
   const giftNgn = holding ? holding.tokens.reduce((s, t) => s + (t.valueNgn ?? 0), 0) : null;
   const nowNgn = holding ? (giftNgn || holding.totalNgn) : (kept.qtyUi != null && quote ? kept.qtyUi * quote.priceNgn : null);
-  const pct = nowNgn != null && kept.ngnAtClaim ? formatPct(((nowNgn - kept.ngnAtClaim) / kept.ngnAtClaim) * 100) : null;
+  const heldQty = holding?.tokens.find((t) => t.pickId === kept.pickId)?.uiAmount ?? kept.qtyUi;
+  const thenNgn = kept.ngnAtClaim ?? (claimUnitNgn != null && heldQty ? heldQty * claimUnitNgn : null);
+  const pct = nowNgn != null && thenNgn ? formatPct(((nowNgn - thenNgn) / thenNgn) * 100) : null;
   const empty = holding != null && holding.lamports === 0 && holding.tokens.every((t) => t.amountRaw === '0');
 
   if (mode === 'sent-on') {
@@ -167,7 +194,7 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
         <p className="title-xl mt-1" aria-label={nairaAria(nowNgn)}>{nowNgn == null ? <Skeleton className="h-12 w-48" /> : formatNaira(nowNgn)}</p>
         {pct && !empty ? (
           <p className={cx('tabular mt-1 font-semibold', pct.dir === 'up' && 'text-up', pct.dir === 'down' && 'text-down')}>
-            {pct.text} <span className="font-normal text-muted-foreground">since you got it ({formatNaira(kept.ngnAtClaim)})</span>
+            {pct.text} <span className="font-normal text-muted-foreground">since you got it ({formatNaira(thenNgn)})</span>
           </p>
         ) : null}
       </div>
@@ -175,7 +202,6 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
         <Sparkline points={quote?.sparkline7d} dir={formatPct(quote?.change7dPct).dir} width={320} height={80} />
         <div className="mt-2 flex justify-between text-[13px] text-muted-foreground"><span>7 days ago</span><span>Today</span></div>
       </div>
-      {/* TODO(tier2): "since you got it" line from /api/cg/history (claim time from the memo) instead of the 7-day line. */}
       <Caption className="mt-3">Prices go up and down. Prices by CoinGecko{holding ? `, ${formatTimeWAT(holding.ts)}` : quote ? `, ${formatTimeWAT(quote.ts)}` : ''}.</Caption>
       <Note className="mt-4">This link holds your gift. Keep it private, like cash in an envelope.</Note>
       {mode === 'error' && msg ? <Note className="mt-3">{msg}</Note> : null}

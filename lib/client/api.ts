@@ -4,7 +4,7 @@ import type {
   SendBuildRequest, SendBuildResponse, ClaimPlanRequest, ClaimPlanResponse,
   ClaimSubmitRequest, ClaimSubmitResponse, ReclaimPlanRequest, ReclaimPlanResponse,
   SprayBuildRequest, SprayBuildResponse, SprayStateResponse, SprayClaimRequest, SprayClaimResponse,
-  HoldingResponse, HoldingSendRequest, HoldingSendResponse,
+  HoldingResponse, HoldingSendRequest, HoldingSendResponse, HoldingWithSinceResponse,
 } from '@/lib/api-contract';
 
 export class ApiError extends Error {
@@ -72,4 +72,6 @@ export const sprayBuild = (req: SprayBuildRequest) => call<SprayBuildResponse>('
 export const getSpray = (envelope: string, n?: number) => call<SprayStateResponse>(`/api/spray/${enc(envelope)}${n ? `?n=${n}` : ''}`);
 export const sprayClaim = (req: SprayClaimRequest) => call<SprayClaimResponse>('/api/spray/claim', { method: 'POST', json: req });
 export const getHolding = (pubkey: string) => call<HoldingResponse>(`/api/holding/${enc(pubkey)}`);
+/** Holding plus the claim memo that filled the key (for "since you got it" on a phone that didn't claim). */
+export const getHoldingSince = (pubkey: string) => call<HoldingWithSinceResponse>(`/api/holding/${enc(pubkey)}?since=1`);
 export const holdingSend = (req: HoldingSendRequest) => call<HoldingSendResponse>('/api/holding/send', { method: 'POST', json: req });

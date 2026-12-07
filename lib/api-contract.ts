@@ -123,3 +123,8 @@ export type HoldingSendResponse = {
   swap?: { mint: string; inRaw: string; floorUsdcRaw: string; expectedUsdcRaw: string; route: string };
   sim?: { ok: boolean; err?: string; unitsConsumed?: number };
 };
+
+/** GET /api/holding/<pk>?since=1 — HoldingResponse plus the claim that filled this kept key (from its dash:v1 memo).
+ *  The UI prices "since you got it" with /api/cg/history at priceTs. Absent when no claim memo is found (e.g. a sent-on link). */
+export type HoldingSince = { signature: string; giftPubkey: string; priceUsd: number; priceTs: number; blockTime?: number };
+export type HoldingWithSinceResponse = HoldingResponse & { since?: HoldingSince | null };
