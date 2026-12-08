@@ -43,7 +43,13 @@ export type ClaimPlanResponse = {
   expectedOutRaw: string; expectedOutUi: number; expectedNgn: number;
   route: string; sizeBytes: number; memo: string; txBase64: string;
   priceUsd: number; priceTs: number; quoteExpiresAt: number;   // 30 s lock
-  sim?: { ok: boolean; code?: 'PRICE_MOVED' | 'EMPTY_GIFT' | 'OVERSIZE' | 'OTHER'; err?: string; unitsConsumed?: number };
+  sim?: {
+    ok: boolean; code?: 'PRICE_MOVED' | 'EMPTY_GIFT' | 'OVERSIZE' | 'OTHER'; err?: string; unitsConsumed?: number;
+    receivedRaw?: string; receivedUi?: number;           // measured in the simulation (receiver's balance change)
+    giftLeftLamports?: number; giftLeftUsdcRaw?: string; // measured on the gift key after the simulated claim
+  };
+  standIn?: boolean;                                       // demo ran on the public stand-in wallet, not a real gift
+  priceSource?: 'coingecko' | 'fixture';                   // where priceUsd came from
 };
 
 /** POST /api/claim/submit — browser sends the gift-key-signed tx; server relays and confirms */

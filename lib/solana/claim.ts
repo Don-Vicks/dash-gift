@@ -310,9 +310,12 @@ export function programIdsOf(tx: VersionedTransaction): PublicKey[] {
 }
 
 export async function simulateClaim(built: Pick<BuiltClaim, 'tx' | 'watch'>, conn: Connection = getConnection()): Promise<SimResult> {
+  // The gift key pays the fee, so it is the first static key. Watch account stays at index 0.
+  const gift = built.tx.message.staticAccountKeys[0];
+  const giftUsdcAta = getAssociatedTokenAddressSync(USDC, gift, true);
   const r = await conn.simulateTransaction(built.tx, {
     sigVerify: false, replaceRecentBlockhash: true,
-    accounts: { encoding: 'base64', addresses: [built.watch.account.toBase58()] },
+    accounts: { encoding: 'base64', addresses: [built.watch.account.toBase58(), gift.toBase58(), giftUsdcAta.toBase58()] },
   });
   const v = r.value;
   const logs = v.logs ?? [];
@@ -325,5 +328,12 @@ export async function simulateClaim(built: Pick<BuiltClaim, 'tx' | 'watch'>, con
       ? BigInt(post.lamports)
       : (tokenAmountFromData(Buffer.from(post.data[0], 'base64')) ?? 0n);
   }
-  return { ok: true, unitsConsumed: v.unitsConsumed, receivedRaw: postRaw - built.watch.preRaw, logs };
+  // What the simulation says is left on the gift key afterwards. A closed account comes back null: that is 0.
+  const giftPost = v.accounts?.[1];
+  const giftUsdcPost = v.accounts?.[2];
+  return {
+    ok: true, unitsConsumed: v.unitsConsumed, receivedRaw: postRaw - built.watch.preRaw, logs,
+    giftPostLamports: giftPost ? giftPost.lamports : 0,
+    giftPostUsdcRaw: giftUsdcPost ? (tokenAmountFromData(Buffer.from(giftUsdcPost.data[0], 'base64')) ?? 0n) : 0n,
+  };
 }

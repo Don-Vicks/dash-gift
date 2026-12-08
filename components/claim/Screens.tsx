@@ -12,6 +12,7 @@ import {
 import { capFirst, greet, isNamed } from '@/lib/client/sender';
 import { SHOWCASE_GIFT_PUBKEY } from '@/lib/solana/constants';
 import { qtyWords, words } from '@/lib/client/picks';
+import { demoRows, type DemoRowData } from '@/lib/client/demo-rows';
 import { whatsappShareUrl } from '@/lib/client/gift';
 import { BANK_LABEL } from './BankPayout';
 
@@ -326,9 +327,8 @@ export function DemoResult({ pick, plan, giftPubkey, onAnother, onContinue }: {
   /** Walk on through the rest of the receiver's screens (demo versions: no wallet, no money). */
   onContinue?: () => void;
 }) {
-  const ok = plan.sim?.ok !== false;
+  const ok = plan.sim?.ok === true;
   const w = words(pick);
-  const unitNgn = plan.expectedOutUi > 0 ? plan.expectedNgn / plan.expectedOutUi : null;
   const showcase = process.env.NEXT_PUBLIC_SHOWCASE_TX;
   const unit = pick.symbol || 'tokens';
   return (
@@ -343,15 +343,12 @@ export function DemoResult({ pick, plan, giftPubkey, onAnother, onContinue }: {
         ) : (
           <>
             <h1 className="title">The check said no, so nothing would move</h1>
-            <p className="mt-2 text-muted-foreground">{plan.sim?.code === 'PRICE_MOVED' ? 'The price moved past the promise. That is the guard working.' : 'The simulation did not pass this time.'}</p>
+            <p className="mt-2 text-muted-foreground">{!plan.sim ? 'Not simulated this time, so there is no result to show.' : plan.sim.code === 'PRICE_MOVED' ? 'The price moved past the promise. That is the guard working.' : 'The simulation did not pass this time.'}</p>
           </>
         )}
       </div>
       <ul className="enter-2 mt-5 flex flex-col rounded-[20px] border border-border bg-card px-4 py-1.5">
-        <DemoRow ok label="Price from CoinGecko" value={unitNgn ? `${formatNairaPrice(unitNgn)} a ${w.one}` : '--'} />
-        <DemoRow ok={!!plan.route} label="Route found (Jupiter)" value={plan.route || '--'} />
-        <DemoRow ok={ok} label="Promise check passed" value={`${formatQty(plan.expectedOutUi)} ${unit} ≥ ${formatQty(plan.floorUi)} ${unit}`} />
-        <DemoRow ok={ok} label="Gift empties to zero" value={ok ? '0 left' : '--'} />
+        {demoRows(pick, plan).map((r) => <DemoRow key={r.label} {...r} />)}
       </ul>
       <details className="mt-4 rounded-[20px] border border-border bg-card p-4 text-[15px] leading-[22px]">
         <summary className="min-h-8 cursor-pointer font-[650]">For the curious</summary>
@@ -369,9 +366,10 @@ export function DemoResult({ pick, plan, giftPubkey, onAnother, onContinue }: {
             ['tx size', `${plan.sizeBytes} / 1232 bytes`],
             ['lighthouse floor', `${plan.floorRaw} raw ${pick.symbol} (assertAccountDelta, at least)`],
             ['expected out', `${plan.expectedOutRaw} raw ${pick.symbol} (Jupiter quote)`],
+            ['simulated in', plan.sim?.receivedRaw != null ? `${plan.sim.receivedRaw} raw ${pick.symbol} (receiver balance change)` : '--'],
             ['decimals', String(pick.decimals)],
             ['mint', pick.mint],
-            ['cg price', `$${plan.priceUsd} at ${plan.priceTs} (unix s)`],
+            ['price', `$${plan.priceUsd} at ${plan.priceTs} (unix s, ${plan.priceSource ?? 'source unknown'})`],
             ['compute', plan.sim?.unitsConsumed != null ? `${plan.sim.unitsConsumed} CU` : '--'],
             ['memo', plan.memo],
           ].map(([k, v]) => (
@@ -393,11 +391,14 @@ export function DemoResult({ pick, plan, giftPubkey, onAnother, onContinue }: {
   );
 }
 
-function DemoRow({ ok, label, value }: { ok: boolean; label: string; value: string }) {
+function DemoRow({ state, label, value }: DemoRowData) {
   return (
     <li className="flex min-h-12 items-center gap-3 border-b border-border py-2 last:border-0">
-      <span aria-hidden className={cx('flex h-6 w-6 flex-none items-center justify-center rounded-full', ok ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground')}>{ok ? <CheckIcon size={14} /> : '!'}</span>
-      <span className="flex-1 text-[15px]">{label}<span className="sr-only">{ok ? ': passed' : ': not passed'}</span></span>
+      <span aria-hidden className={cx('flex h-6 w-6 flex-none items-center justify-center rounded-full',
+        state === 'ok' ? 'bg-primary text-primary-foreground' : state === 'no' ? 'bg-accent text-accent-foreground' : 'border border-border text-muted-foreground')}>
+        {state === 'ok' ? <CheckIcon size={14} /> : state === 'no' ? '!' : '–'}
+      </span>
+      <span className="min-w-[8.5rem] flex-1 text-[15px]">{label}<span className="sr-only">{state === 'ok' ? ': passed' : state === 'no' ? ': not passed' : ': not checked'}</span></span>
       <span className="tabular text-right text-[15px] font-semibold">{value}</span>
     </li>
   );

@@ -89,5 +89,9 @@ export interface SimResult {
   code?: 'PRICE_MOVED' | 'EMPTY_GIFT' | 'OVERSIZE' | 'OTHER';
   unitsConsumed?: number;
   receivedRaw?: bigint;
+  /** Gift key's lamports after the simulated claim (0 when the account is gone). */
+  giftPostLamports?: number;
+  /** Gift key's USDC after the simulated claim (0 when its USDC account was closed). */
+  giftPostUsdcRaw?: bigint;
   logs?: string[];
 }

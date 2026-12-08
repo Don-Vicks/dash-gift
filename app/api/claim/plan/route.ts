@@ -58,7 +58,13 @@ export async function POST(req: Request) {
       expectedOutRaw: built.expectedOutRaw.toString(), expectedOutUi, expectedNgn: expectedOutUi * quote.priceNgn,
       route: built.route, sizeBytes: built.sizeBytes, memo: built.memo, txBase64: built.txBase64,
       priceUsd: quote.priceUsd, priceTs: quote.ts, quoteExpiresAt: Math.floor(Date.now() / 1000) + QUOTE_LOCK_SECONDS,
-      sim: sim && { ok: sim.ok, code: sim.code, err: sim.err, unitsConsumed: sim.unitsConsumed },
+      sim: sim && {
+        ok: sim.ok, code: sim.code, err: sim.err, unitsConsumed: sim.unitsConsumed,
+        receivedRaw: sim.receivedRaw?.toString(),
+        receivedUi: sim.receivedRaw != null ? rawToUi(sim.receivedRaw, built.decimals, built.multiplier) : undefined,
+        giftLeftLamports: sim.giftPostLamports, giftLeftUsdcRaw: sim.giftPostUsdcRaw?.toString(),
+      },
+      standIn, priceSource: quote.source,
     });
   } catch (e) {
     return fail(e);
