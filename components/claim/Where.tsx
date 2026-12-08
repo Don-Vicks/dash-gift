@@ -129,7 +129,7 @@ export function Where({ pickName, dollars, giftNgn, giftUsd, streetNgn, where, s
             </>
           ) : (<>
           <Note>
-            {dollars ? 'Your gift goes as digital dollars.' : `Cashing out skips ${pickName}: your gift goes as digital dollars.`} In {exchange === 'Other' ? 'your app' : exchange}, tap Receive and choose <b>USDC</b> on <b>Solana</b>. Check both words before you copy the address.
+            {dollars ? 'Your gift goes as digital dollars, called USDC.' : `Cashing out skips ${pickName}: your gift goes as digital dollars, called USDC.`} In {exchange === 'Other' ? 'your app' : exchange}, tap Receive and choose <b>USDC</b> on <b>Solana</b>. Check both words before you copy the address.
           </Note>
           <label htmlFor="bank-addr" className="text-sm font-medium text-muted-foreground">Your {exchange === 'Other' ? 'app' : exchange} receive address</label>
           <input id="bank-addr" className={cx(inputCls, 'font-mono text-sm')} value={bankAddr} onChange={(e) => setBankAddr(e.target.value)} placeholder="Paste it here" autoComplete="off" autoCapitalize="off" spellCheck={false} />
