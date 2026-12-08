@@ -5,6 +5,7 @@
 // and a PASS/FAIL/SKIP table pointing at the line that proves each row. A failed step is recorded as failed: no reruns.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { PUBLIC_RPCS } from '@/lib/solana/constants';
 import { US_MARKET_PICKS, usMarketOpen } from '@/lib/client/picks';
@@ -33,7 +34,9 @@ function run(args: string[]): Promise<{ code: number; out: string }> {
     const take = (b: Buffer) => { const s = b.toString(); out += s; process.stdout.write(s); };
     child.stdout.on('data', take);
     child.stderr.on('data', take);
-    child.on('close', (code) => resolve({ code: code ?? 1, out: stripAnsi(out) }));
+    // proof.txt is committed: show this checkout as "." and the home folder as "~", not the local user's paths.
+    const local = (t: string) => t.split(process.cwd()).join('.').split(homedir()).join('~');
+    child.on('close', (code) => resolve({ code: code ?? 1, out: local(stripAnsi(out)) }));
   });
 }
 
@@ -84,7 +87,7 @@ async function main() {
     `Git commit:    ${git('rev-parse', '--short', 'HEAD') || 'unknown'}${dirty}`,
     `Node / pnpm:   ${process.version} / ${cmd('pnpm', '--version') || '?'}`,
     `Solana RPC:    ${rpcLabel(process.env.SOLANA_RPC_URL, PUBLIC_RPCS)}`,
-    `CoinGecko key: ${process.env.COINGECKO_API_KEY ? `yes (${process.env.COINGECKO_PLAN ?? 'plan not set'})` : 'none (keyless: live onchain USD prices, dated naira fixtures)'}`,
+    `CoinGecko key: ${process.env.COINGECKO_API_KEY ? `yes (${process.env.COINGECKO_PLAN ?? 'plan not set'})` : 'none (keyless: each pick\'s price source is listed below)'}`,
     `US market:     ${marketOpen ? 'open' : 'closed'} at run time`,
     'Price sources (from each demo-claim):',
     ...prices,

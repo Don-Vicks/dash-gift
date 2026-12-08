@@ -72,7 +72,7 @@ Full output, with a line number for each result: [evidence/2026-12-08/proof.txt]
 
 If the public RPC rate-limits you, wait a minute and run again, or set `SOLANA_RPC_URL`.
 
-Every script prints `bigint: Failed to load bindings, pure JS will be used`. It is harmless: `bigint-buffer` (pulled in by `@solana/spl-token`) falls back to plain JavaScript.
+The `demo-claim`, `attack`, `verify-claim` and `proof` scripts print `bigint: Failed to load bindings, pure JS will be used`. It is harmless: `bigint-buffer` (pulled in by `@solana/spl-token`) falls back to plain JavaScript.
 
 ## Status
 

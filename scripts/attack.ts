@@ -81,7 +81,7 @@ async function badLink(): Promise<Result> {
   const tampered = bs58.decode(frag.slice(0, -1) + (frag.endsWith('1') ? '2' : '1'));
   const mismatch = tampered.length !== 32 || !linkMatches(realPk, tampered);
   const pass = s.usdcRaw === 0n && s.lamports === 0 && mismatch;
-  return { pass, brief: 'tampered link finds 0 USDC, 0 SOL', line: `bad-link: random seed → ${kp.publicKey.toBase58().slice(0, 8)}… holds ${s.usdcRaw} USDC, ${s.lamports} lamports; tampered fragment derives a different key: ${mismatch} ${pass ? '✔' : '✘'}` };
+  return { pass, brief: 'random or tampered link opens no gift', line: `bad-link: random seed → ${kp.publicKey.toBase58().slice(0, 8)}… holds ${s.usdcRaw} USDC, ${s.lamports} lamports; tampered fragment derives a different key: ${mismatch} ${pass ? '✔' : '✘'}` };
 }
 
 async function wrongPin(): Promise<Result> {
@@ -280,7 +280,7 @@ async function fakePreview(): Promise<Result> {
   const fmt = (n?: number) => (n === undefined ? 'no amount' : `₦${n.toLocaleString('en-NG')}`);
   return {
     pass,
-    brief: "any wallet's preview shows no amount",
+    brief: 'non-Dash wallet link shows no gift amount',
     line: `fake-preview: /g/${target.slice(0, 8)}… holds ${fmt(old)} of USDC and ${state.lamports} lamports → card shows ${fmt(shown)} ${shown === undefined ? '✔' : '✘'}; control, real gift → ${fmt(control)} ${control !== undefined ? '✔' : '✘'}`,
   };
 }
