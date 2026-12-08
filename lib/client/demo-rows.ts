@@ -78,12 +78,12 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
 
 /**
  * The floor written out for the "For the curious" panel, from the same inputs the server used:
- * dollars in ÷ CoinGecko price × (1 − 1.5%) = floor. USDC has no swap and no buffer, so there is no sum to show.
+ * dollars in ÷ CoinGecko price × (1 − 1.5%) = floor (rounded up with a 1e-6 cushion, lib/solana/floor.ts). USDC has no swap and no buffer, so there is no sum to show.
  * Returns null when the written-out sum would not match the plan's floor, so the screen never shows invented maths.
  */
 export function floorMaths(pick: Pick, plan: ClaimPlanResponse, usdcIn: number | null | undefined): string | null {
   if (pick.id === 'usdc' || !(typeof usdcIn === 'number' && usdcIn > 0) || !(plan.priceUsd > 0) || !(plan.floorUi > 0)) return null;
   const sum = (usdcIn / plan.priceUsd) * (1 - DEFAULT_TOLERANCE_PCT / 100);
   if (Math.abs(sum - plan.floorUi) > sum * 1e-4) return null;
-  return `$${usdcIn.toFixed(2)} ÷ $${plan.priceUsd} × (1 − ${DEFAULT_TOLERANCE_PCT}%) = ${plan.floorUi} ${pick.symbol || 'tokens'} (rounded down)`;
+  return `$${usdcIn.toFixed(2)} ÷ $${plan.priceUsd} × (1 − ${DEFAULT_TOLERANCE_PCT}%) = ${plan.floorUi} ${pick.symbol || 'tokens'} (rounded up, plus one part in a million)`;
 }

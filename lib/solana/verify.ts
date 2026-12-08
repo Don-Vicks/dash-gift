@@ -3,7 +3,7 @@
 import { PublicKey, type Connection, type VersionedTransactionResponse } from '@solana/web3.js';
 import { DEFAULT_TOLERANCE_PCT, LIGHTHOUSE_PROGRAM, MEMO_PROGRAM, USDC_MINT, WSOL_MINT } from './constants';
 import { parseMemo } from './claim';
-import { computeFloorRaw, readMintFacts } from './floor';
+import { computeFloorRaw, computeFloorRawLegacy, readMintFacts } from './floor';
 import { HISTORY_BAND_PCT, agrees, coingeckoBandAt, type PriceBand } from './history-check';
 import { decodeLighthouseIx, IntegerOperator, type DecodedLighthouseIx } from './lighthouse';
 
@@ -80,14 +80,21 @@ export async function verifyClaimTx(
   checks.push({ ok: received >= m.floorRaw, text: `receiver got ${received} raw ≥ floor ${m.floorRaw}` });
 
   // 3. Recompute the floor from the memo price and the mint's scaled-UI multiplier at block time.
+  // Claims built before 8 Dec 2026 rounded the floor down with no cushion: those match the legacy formula instead.
   let recomputed: bigint;
+  let legacy = false;
+  const near = (a: bigint, b: bigint) => (a > b ? a - b : b - a) <= 1n;
   if (mint === USDC_MINT) recomputed = usdcSpent;
   else {
     const multiplier = mint === WSOL_MINT ? 1 : (await readMintFacts(conn, new PublicKey(mint), res.blockTime ?? undefined)).multiplier;
-    recomputed = computeFloorRaw({ usdcRaw: usdcSpent, priceUsd: m.priceUsd, decimals, multiplier, tolerancePct });
+    const args = { usdcRaw: usdcSpent, priceUsd: m.priceUsd, decimals, multiplier, tolerancePct };
+    recomputed = computeFloorRaw(args);
+    if (!near(recomputed, m.floorRaw)) {
+      const old = computeFloorRawLegacy(args);
+      if (near(old, m.floorRaw)) { recomputed = old; legacy = true; }
+    }
   }
-  const diff = recomputed > m.floorRaw ? recomputed - m.floorRaw : m.floorRaw - recomputed;
-  checks.push({ ok: diff <= 1n, text: `recomputed floor ${recomputed} from memo price (${tolerancePct}% tolerance) matches memo ${m.floorRaw}` });
+  checks.push({ ok: near(recomputed, m.floorRaw), text: `recomputed floor ${recomputed} from memo price (${tolerancePct}% tolerance${legacy ? ', pre-8-Dec rounding' : ''}) matches memo ${m.floorRaw}` });
 
   // 4. The memo price agrees with CoinGecko's own history at that time (hourly range ± band).
   let band: VerifyReport['band'];

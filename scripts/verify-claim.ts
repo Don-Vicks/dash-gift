@@ -1,7 +1,8 @@
 // pnpm verify-claim <signature> [--record] [--no-history]
 // Decodes the memo and the Lighthouse instruction bytes of a confirmed claim, recomputes floorRaw from the memo's
-// CoinGecko price and the mint's scaled-UI multiplier, checks the receiver's balance change ≥ floor, and checks the memo
-// price against CoinGecko's own history at that time (hourly range ± 2%). --record saves that range to
+// CoinGecko price and the mint's scaled-UI multiplier (rounded up with a 1e-6 cushion; claims from before 8 Dec 2026
+// match the old rounded-down formula, and the check says so), checks the receiver's balance change ≥ floor, and checks
+// the memo price against CoinGecko's own history at that time (hourly range ± 2%). --record saves that range to
 // lib/solana/fixtures/price-bands.json so the check also passes offline (COINGECKO_OFFLINE=1) and in CI.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
