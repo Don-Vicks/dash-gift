@@ -15,7 +15,8 @@ import { keptLink } from '@/lib/client/links';
 import { findPick, words } from '@/lib/client/picks';
 import { senderName } from '@/lib/client/sender';
 import { findKept, upsertKept, type KeptGift as Kept } from '@/lib/client/storage';
-import { ApiError, claimSubmit, getHistory, getHolding, getHoldingSince, getQuotes, holdingSend } from '@/lib/client/api';
+import { ApiError, ClaimPendingError, claimSubmit, getHistory, getHolding, getHoldingSince, getQuotes, holdingSend } from '@/lib/client/api';
+import { moveErrorWords, partialCashOutWords } from '@/lib/client/move-errors';
 import { signWithKey } from '@/lib/client/tx';
 import type { HoldingResponse } from '@/lib/api-contract';
 import type { PickQuote } from '@/lib/types';
@@ -46,6 +47,7 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
   const [progress, setProgress] = useState<{ n: number; total: number } | null>(null);
   const [leftBehind, setLeftBehind] = useState(0);
   const [cashing, setCashing] = useState(false);
+  const [stays, setStays] = useState(false);
   // Opened on a new phone, the claim date is unknown until the chain says (so no made-up "today").
   const [dateKnown, setDateKnown] = useState(true);
   const seen = useRef(false);
@@ -117,14 +119,17 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
   const move = async (to: string, how: 'link' | 'exchange') => {
     if (!kept) return false;
     setMode('busy'); setMsg('');
+    let sent = false;
     try {
       const plan = await holdingSend({ from: pk, to, mode: how });
-      if (plan.sim && !plan.sim.ok) throw new Error(plan.sim.err ?? 'The network said no. Nothing moved.');
+      if (plan.sim && !plan.sim.ok) throw new Error(plan.sim.err ?? 'OTHER');
+      sent = true;
       await claimSubmit({ signedTxBase64: signWithKey(plan.txBase64, keypairFromSeed(bs58.decode(kept.seed))) });
       void loadHolding();
       return true;
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      // Sent but not seen yet: its own words say so (never "nothing moved").
+      setMsg(e instanceof ClaimPendingError ? e.message : moveErrorWords(e, { sent }).text);
       setMode('error');
       return false;
     }
@@ -154,6 +159,7 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
     let done = 0;
     let total = 1;
     let leftUnpriced = 0;
+    let sent = false;
     try {
       for (let guard = 0; guard < 25; guard++) {
         let plan;
@@ -168,9 +174,11 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
         setLeftBehind(leftUnpriced);
         total = Math.max(total, done + (plan.step?.remaining ?? 1));
         setProgress({ n: done + 1, total });
-        if (plan.sim && !plan.sim.ok) throw new Error(plan.sim.err ?? 'The network said no. Nothing moved.');
+        if (plan.sim && !plan.sim.ok) throw new Error(plan.sim.err ?? 'OTHER');
+        sent = true;
         await claimSubmit({ signedTxBase64: signWithKey(plan.txBase64, key) });
         done++;
+        sent = false;
         if (plan.step?.kind === 'swap' && plan.swap) sold.push(plan.swap.mint);
         if (!plan.step || plan.step.kind === 'final') break;
       }
@@ -178,8 +186,9 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
       if (!leftUnpriced) forgetLinkSeed('kept', pk);
       setMode('cashed');
     } catch (e) {
-      const m = e instanceof Error ? e.message : String(e);
-      setMsg(done > 0 ? `${done} of ${total} went through, then this stopped: ${m} Tap Cash out again to finish the rest.` : m);
+      const why = moveErrorWords(e, { sent });
+      if (e instanceof ClaimPendingError) setMsg(done > 0 ? `${done} of ${total} parts went through. The next part was sent but hasn't shown up yet. Wait a minute, then tap Cash out again to finish.` : e.message);
+      else setMsg(done > 0 ? partialCashOutWords(done, total, why) : why.text);
       void loadHolding();
       setMode('error');
     } finally {
@@ -264,10 +273,10 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
     return (
       <Screen>
         <BackButton onClick={() => { setMode('view'); setMsg(''); }} />
-        <h1 className="title mt-1">Cash out to my bank</h1>
+        <h1 className="title mt-1">Cash out</h1>
         <p className="mt-2 text-muted-foreground">{toBank
           ? <>We change it to dollars first, at CoinGecko&apos;s price or better, or nothing moves. Paj then pays it into your account as naira.</>
-          : <>Paste your {exchange} USDC (Solana) deposit address. We change it to dollars first, at CoinGecko&apos;s price or better, or nothing moves.</>}</p>
+          : <>Paste your {exchange} address for USDC on Solana. We change your gift to dollars at CoinGecko&apos;s price or better, or nothing moves.</>}</p>
         <div className="mt-5 flex flex-col gap-4">
           <div role="radiogroup" aria-label="Where the money goes" className="flex flex-wrap gap-2">
             {[...(paj?.enabled ? [BANK_LABEL] : []), ...EXCHANGES].map((x) => (
@@ -312,8 +321,9 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
         <Button onClick={() => void sendOn()} disabled={mode === 'busy' || empty || !holding}>{mode === 'busy' ? 'Moving it…' : 'Send it on'}</Button>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="ghost" onClick={() => { setMsg(''); setMode('cashout'); }} disabled={mode === 'busy' || empty || !holding}>Cash out</Button>
-          <LinkButton variant="ghost" href="/">Keep it</LinkButton>
+          <Button variant="ghost" onClick={() => setStays(true)} disabled={mode === 'busy'}>Keep it in this link</Button>
         </div>
+        <p role="status" className={cx('text-center text-sm text-muted-foreground', !stays && '-mt-2')}>{stays ? 'Your gift stays here. Open this link again any time.' : ''}</p>
       </BottomActions>
     </Screen>
   );
