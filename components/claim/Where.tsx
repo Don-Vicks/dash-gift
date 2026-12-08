@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { PhantomWalletName } from '@solana/wallet-adapter-phantom';
-import { BackButton, BottomActions, Button, Caption, CheckIcon, Note, Screen, cx, inputCls } from '@/components/ui';
+import { BackButton, BottomActions, Button, Caption, CheckIcon, LinkButton, Note, Screen, cx, inputCls } from '@/components/ui';
 import { formatNaira } from '@/lib/client/format';
 import { whatsappShareUrl } from '@/lib/client/gift';
 
@@ -119,6 +119,11 @@ export function PhantomConnect({ onKey, onBack, pageLink }: { onKey: (pubkey: st
   const { select, connect, publicKey, wallet, connecting } = useWallet();
   const [err, setErr] = useState<string | null>(null);
   const installed = typeof window !== 'undefined' && !!(window as unknown as { phantom?: { solana?: unknown } }).phantom?.solana;
+  // Phone without Phantom's in-app browser: open the FULL link (seed in the #fragment) there. The adapter's own
+  // redirect would use window.location.href, which no longer has the fragment.
+  const mobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const browseUrl = pageLink && typeof window !== 'undefined'
+    ? `https://phantom.app/ul/browse/${encodeURIComponent(pageLink)}?ref=${encodeURIComponent(window.location.origin)}` : '';
 
   useEffect(() => { if (!wallet) select(PhantomWalletName); }, [wallet, select]);
   useEffect(() => { if (publicKey) onKey(publicKey.toBase58()); }, [publicKey, onKey]);
@@ -140,8 +145,10 @@ export function PhantomConnect({ onKey, onBack, pageLink }: { onKey: (pubkey: st
         </>
       ) : (
         <>
-          <p className="mt-2 text-muted-foreground">We can&apos;t see Phantom in this browser. Copy this link, open the Phantom app, and paste it into Phantom&apos;s own browser.</p>
+          <p className="mt-2 text-muted-foreground">{mobile && browseUrl ? 'Open this gift inside the Phantom app, or copy the link and paste it into Phantom\'s own browser.' : <>We can&apos;t see Phantom in this browser. Copy this link, open the Phantom app, and paste it into Phantom&apos;s own browser.</>}</p>
           <BottomActions>
+            {mobile && browseUrl ? <LinkButton href={browseUrl} rel="noreferrer">Open in Phantom</LinkButton> : null}
+            {mobile && browseUrl ? <Caption className="text-center">Only if the Phantom app is on this phone. Without it, the link would open on Phantom&apos;s website.</Caption> : null}
             <Button variant="ghost" onClick={() => void navigator.clipboard?.writeText(pageLink)}>Copy my gift link</Button>
             <Button variant="link" onClick={onBack}>Keep it in this link instead</Button>
           </BottomActions>

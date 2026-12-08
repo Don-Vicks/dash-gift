@@ -7,7 +7,7 @@ import bs58 from 'bs58';
 import type { Pick } from '@/lib/types';
 import type { BadgeResponse, ClaimPlanRequest, ClaimPlanResponse } from '@/lib/api-contract';
 import { ApiError, claimPlan, claimSubmit, getBadge, getGift, getQuotes, rawToUi } from '@/lib/client/api';
-import { decodeFragment, keypairFromSeed, newSeed, pinKeypairAsync } from '@/lib/client/gift';
+import { decodeFragment, forgetLinkSeed, fullLinkWithSeed, keypairFromSeed, newSeed, pinKeypairAsync, recallLinkSeed, rememberLinkSeed } from '@/lib/client/gift';
 import { keptLink as buildKeptLink } from '@/lib/client/links';
 import { ALL_PICKS, findPick, words } from '@/lib/client/picks';
 import { findKept, listKept, upsertKept } from '@/lib/client/storage';
@@ -83,6 +83,11 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
   const [pinError, setPinError] = useState<string | null>(null);
 
   const giftPubkey = demo ? (SHOWCASE_GIFT_PUBKEY || SIM_STANDIN_WALLET) : pathPubkey ?? '';
+  // /g only (Spray keeps its own envelope seed): the seed survives a reload in this tab's sessionStorage.
+  const ownsSeed = !demo && !seedProp && !!pathPubkey;
+  const keepSeed = () => { if (ownsSeed && seedRef.current) rememberLinkSeed('gift', pathPubkey!, seedRef.current.seed); };
+  const dropSeed = () => { if (ownsSeed) forgetLinkSeed('gift', pathPubkey!); };
+  const gone = () => { dropSeed(); if (onEmpty) onEmpty(); else setStep('opened'); };
 
   // Read the gift on chain once the key is known.
   const openGift = async (kp: Keypair, isLive: () => boolean = () => true) => {
@@ -92,7 +97,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
     try {
       const g = await getGift(kp.publicKey.toBase58());
       if (!isLive()) return;
-      if (g.claimed || g.usdcRaw === '0') { if (onEmpty) onEmpty(); else setStep('opened'); return; }
+      if (g.claimed || g.usdcRaw === '0') { gone(); return; }
       setUsdcRaw(g.usdcRaw);
       setStep('unwrap');
     } catch (e) {
@@ -109,6 +114,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
     try {
       const kp = await pinKeypairAsync(seedRef.current.seed, pin);
       if (kp.publicKey.toBase58() !== pathPubkey) { setPinError("That PIN doesn't open this gift. Check it with the sender and try again."); return; }
+      keepSeed(); // the seed only: the PIN is asked again after a reload
       setStep('loading');
       await openGift(kp);
     } catch {
@@ -134,6 +140,11 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
       if (!seedRef.current) {
         const s = decodeFragment(window.location.hash);
         if (s) seedRef.current = { seed: s, full: window.location.href };
+        else if (pathPubkey) {
+          // Reloaded after the fragment was dropped (e.g. mobile Phantom bounced the tab): this tab's copy.
+          const r = recallLinkSeed('gift', pathPubkey);
+          if (r) seedRef.current = { seed: r, full: fullLinkWithSeed(r) };
+        }
       }
       // Drop the secret from the address bar (and from history) as soon as we have it in memory.
       if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -143,6 +154,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
       if (pinLocked && !giftKey) { setStep('pin'); return; }
       const kp = giftKey ?? keypairFromSeed(seed);
       if (kp.publicKey.toBase58() !== pathPubkey) { setStep('badlink'); return; }
+      keepSeed();
       await openGift(kp, () => live);
     })();
     return () => { live = false; };
@@ -209,7 +221,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
     if (r.sim && !r.sim.ok && r.sim.code === 'PRICE_MOVED' && !demo) {
       setMoved({ wasNgn: plan ? unitNgn(plan.p) : null, nowNgn: unitNgn(r) });
     }
-    if (r.sim && !r.sim.ok && r.sim.code === 'EMPTY_GIFT' && !demo) { if (onEmpty) onEmpty(); else setStep('opened'); return false; }
+    if (r.sim && !r.sim.ok && r.sim.code === 'EMPTY_GIFT' && !demo) { gone(); return false; }
     return true;
   };
 
@@ -218,7 +230,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
     try { if (await makePlan()) setStep('promise'); }
     catch (e) {
       const w = errorWords(e);
-      if (w.code === 'EMPTY_GIFT' && onEmpty) { onEmpty(); return; }
+      if (w.code === 'EMPTY_GIFT' && onEmpty) { gone(); return; }
       setErr(w.text); setStep('error');
     }
   };
@@ -282,6 +294,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
       setWorkStep(1);
       const r = await claimSubmit({ signedTxBase64: signed });
       setWorkStep(2);
+      dropSeed();
       if (r.signature) onClaimed?.(r.signature);
       const p = planPick()!;
       const outRaw = Number(plan.p.expectedOutRaw) || 0;
@@ -299,7 +312,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
     } catch (e) {
       const w = errorWords(e);
       if (w.code === 'PRICE_MOVED') { setStep('promise'); onExpired(); }
-      else if (w.code === 'EMPTY_GIFT') { if (onEmpty) onEmpty(); else setStep('opened'); }
+      else if (w.code === 'EMPTY_GIFT') gone();
       else { setErr(w.text); setStep('error'); }
     } finally {
       submitting.current = false;
