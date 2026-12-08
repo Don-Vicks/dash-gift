@@ -11,9 +11,15 @@ export function Screen({ children, className }: { children: ReactNode; className
   );
 }
 
-/** Pushes its children to the bottom (thumb zone). */
-export function BottomActions({ children }: { children: ReactNode }) {
-  return <div className="mt-auto flex flex-col gap-2 pt-7">{children}</div>;
+/** Pushes its children to the bottom (thumb zone). `sticky` keeps them on screen while a long page scrolls under them. */
+export function BottomActions({ children, sticky }: { children: ReactNode; sticky?: boolean }) {
+  return (
+    <div className={cx('mt-auto flex flex-col gap-2', sticky
+      ? 'sticky bottom-0 z-10 -mx-5 border-t border-border bg-background/95 px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 backdrop-blur'
+      : 'pt-7')}>
+      {children}
+    </div>
+  );
 }
 
 type Variant = 'primary' | 'ghost' | 'soft' | 'link' | 'destructive';

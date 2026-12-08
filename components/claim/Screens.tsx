@@ -81,7 +81,7 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
         If the price drops further before it lands, nothing moves and your {formatNaira(giftNgn)} stays safe{keptIn === 'link' ? ' in the link' : ''}.{' '}
         <CgCredit parts={credit ?? [{ source: plan.priceSource, ts: plan.priceTs }]} />.
       </Caption>
-      <BottomActions>
+      <BottomActions sticky>
         <Button onClick={onConfirm} disabled={busy || left === 0}>{demo ? 'Run it, no money' : 'Claim it'}</Button>
       </BottomActions>
     </Screen>

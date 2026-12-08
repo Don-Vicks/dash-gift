@@ -65,7 +65,7 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
     onNext();
   };
   return (
-    <Screen>
+    <Screen className="[&_input]:scroll-mb-28">
       {banner}
       <BackButton onClick={onBack} />
       <p className="text-sm font-medium text-muted-foreground">{pickName} · {formatNaira(giftNgn)}</p>
@@ -120,7 +120,7 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
         </div>
       ) : null}
 
-      <BottomActions>
+      <BottomActions sticky>
         <Button onClick={next} disabled={where === 'bank' && !demo && (!bankAddr.trim() || (toBank && !account))}>{demo ? (where === 'link' ? 'Next: save first (demo)' : 'Next: see the receipt (demo)') : 'Next'}</Button>
       </BottomActions>
     </Screen>

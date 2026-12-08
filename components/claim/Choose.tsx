@@ -126,7 +126,7 @@ export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSe
   };
 
   return (
-    <Screen>
+    <Screen className="[&_input]:scroll-mb-28">
       {banner}
       {onBack ? <div className="-mb-2"><button type="button" onClick={onBack} className="min-h-12 text-sm font-medium text-primary underline underline-offset-[3px]">Back</button></div> : null}
       <header className="enter pt-2">
@@ -164,7 +164,7 @@ export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSe
         </div>
       ) : null}
 
-      <BottomActions>
+      <BottomActions sticky>
         <Button onClick={onNext} disabled={!selectedId}>{nextLabel}</Button>
       </BottomActions>
     </Screen>
