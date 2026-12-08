@@ -4,8 +4,8 @@ Every price, rate and safety line in Dash comes from CoinGecko. The browser neve
 
 | CoinGecko endpoint | Where it shows up | File |
 |---|---|---|
-| `/simple/price?ids=usd-coin&vs_currencies=ngn` | The "CoinGecko reference rate" on Send, Promise and Receipt; every naira price (priceUsd x this rate) | `rates.ts` |
-| `/coins/tether/tickers?exchange_ids=luno` (NGN row) | "Street rate (Luno)" beside the reference rate; cash-out estimate | `rates.ts` |
+| `/simple/price?ids=usd-coin&vs_currencies=ngn` | The reference rate ("Rate we use (CoinGecko)" on Send) on Send, Promise and Receipt; every naira price (priceUsd x this rate) | `rates.ts` |
+| `/coins/tether/tickers?exchange_ids=luno` (NGN row) | "Street rate today (Luno)" beside the reference rate; cash-out estimate | `rates.ts` |
 | `/coins/markets?vs_currency=usd&ids=...&sparkline=true&price_change_percentage=7d` | Choice cards for Dollars, Solana coin, gold, T-bills: price, 7-day change, sparkline. This price is also what the claim's naira floor is built from | `quotes.ts` |
 | `/onchain/simple/networks/solana/token_price/{addrs}` | Choice-card price for Apple/Tesla/Nvidia/S&P shares and any pasted token | `quotes.ts` |
 | `/onchain/networks/solana/tokens/{addr}/pools` | Pool address in the claim memo; top-pool age and liquidity for the badge | `tokens.ts`, `badge.ts` |

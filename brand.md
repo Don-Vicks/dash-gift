@@ -237,7 +237,7 @@ Display only; maths stays in raw units.
 - **Prices on choice cards:** per-unit price in naira with abbreviation only above ₦1M (`₦4.2M`; Bitcoin-style prices). Below that, full with commas: `₦496,000` per Apple share, `₦186,950` per Solana coin, `₦1,356` per dollar.
 - **Quantities:** choice cards stay in naira only. The quantity in plain words ("0.0406 Apple shares") appears only on the Promise and Receipt screens, in brackets after the naira value. Token quantities use dynamic decimals per the number-formatting skill (≥ 3 significant digits, max 6 decimals), never scientific notation, never `-0`.
 - **Percent:** signed with an arrow and colour, one decimal: `▲ 2.4%` (`--up`), `▼ 1.1%` (`--down`), `0.0%` neutral. Never colour alone; the arrow carries the meaning. Period always stated: "7 days".
-- **Two rates:** "CoinGecko reference rate ₦1,355.63 per $1" (two decimals for rates only) and "Street rate (Luno) ₦1,464.04". Cash-out estimates use "≈".
+- **Two rates:** "Rate we use (CoinGecko) ₦1,355.63 per $1" (two decimals for rates only) and "Street rate today (Luno) ₦1,464.04". The caption under them says which one the gift uses. Cash-out estimates use "≈".
 - **Dollars:** the sender can see `$14.75`; the receiver sees dollars only on the Dollars card, in brackets: "₦20,000 (about $14.75)".
 - **Null / loading:** `--` in muted text plus a skeleton bar; never `NaN`, `₦0` or a blank.
 - **Time:** "at CoinGecko's price at 14:02" (24 h, WAT, no seconds). Dates: "12 Dec".

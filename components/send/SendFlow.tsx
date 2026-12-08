@@ -129,11 +129,11 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
     const needUsd = Math.ceil(ref ? (ngn || 20_000) / ref : 14);
     return (
       <WalletGate title="Send a Dash" returnPath="/?send=1" onBack={onBack}
-        need={`To send, you need a Solana wallet (Phantom) with about $${needUsd} USDC for a ${formatNaira(ngn || 20_000)} Dash, plus a little SOL for fees.`} />
+        need={`To send a ${formatNaira(ngn || 20_000)} Dash, you need the Phantom app with about $${needUsd} in USDC (digital dollars) and a little SOL (for network fees). You can buy both in an exchange app like Quidax or Luno and send them to Phantom.`} />
     );
   }
 
-  const label = !publicKey ? 'Connecting…' : short.length ? 'Not enough in your wallet' : busy === 'building' ? 'Getting it ready…' : busy === 'signing' ? 'Confirm in your wallet…' : busy === 'confirming' ? 'Sending…' : 'Wrap it up';
+  const label = !publicKey ? 'Connecting…' : short.length ? 'Not enough in your wallet' : busy === 'building' ? 'Getting it ready…' : busy === 'signing' ? 'Confirm in your wallet…' : busy === 'confirming' ? 'Sending…' : 'Make my gift link';
 
   return (
     <Screen>
@@ -192,17 +192,17 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
         </div>
 
         <div className="rounded-[20px] border border-border bg-card px-4 py-1.5">
-          <Row label="CoinGecko reference rate" value={`${formatRate(ref)} per $1`} />
-          <Row label="Street rate (Luno)" value={<>{formatRate(street)}{streetMore != null ? <span className="text-muted-foreground"> ({streetMore}% more)</span> : null}</>} />
+          <Row label="Rate we use (CoinGecko)" value={`${formatRate(ref)} per $1`} />
+          <Row label="Street rate today (Luno)" value={<>{formatRate(street)}{streetMore != null && streetMore > 0 ? <span className="text-muted-foreground"> ({streetMore}% more)</span> : null}</>} />
           <Row label={`Sending fee (${SEND_SOL_LABEL})`} value={formatNaira(feeNgn)} />
           <Row label="You pay" value={`${formatUsd(usd)} + ${SEND_SOL_LABEL}`} strong />
           {funds ? <Row label="In your wallet" value={formatFunds(funds)} /> : null}
         </div>
-        <Caption>The gift is priced at the reference rate. Not opened? Take it back any time from My Dashes on this phone. The dollars and most of the fee come back. <CgCredit parts={[...rateParts(market.rates), ...quoteParts(market.quotes.sol)]} />.</Caption>
+        <Caption>We work out your {formatNaira(ngn || 20_000)} at CoinGecko&apos;s rate.{streetMore != null && streetMore > 0 ? ' If they cash out at a street rate, they may get a little more naira.' : ''} Not opened? Take it back any time from My Dashes on this phone. The dollars and most of the fee come back. <CgCredit parts={[...rateParts(market.rates), ...quoteParts(market.quotes.sol)]} />.</Caption>
         {short.length ? (
           <Note icon="!">
             {short.map((l) => <span key={l} className="block">{l}</span>)}
-            <span className="mt-1 block">Add some to your wallet, or send a smaller Dash.</span>
+            <span className="mt-1 block">Add USDC or SOL to Phantom from your exchange app, or send a smaller Dash.</span>
             <button type="button" onClick={() => void check()} className="mt-1 min-h-10 font-semibold underline underline-offset-[3px]">Check again</button>
           </Note>
         ) : null}

@@ -119,8 +119,8 @@ Every price, rate and safety line comes from CoinGecko. The browser never calls 
 
 | Endpoint | Screen | File |
 |---|---|---|
-| `/simple/price?ids=usd-coin&vs_currencies=ngn` | "CoinGecko reference rate" on Send, Promise, Receipt; every naira price | `lib/coingecko/rates.ts` |
-| `/coins/tether/tickers?exchange_ids=luno` | "Street rate (Luno)" beside the reference rate; cash-out estimate | `lib/coingecko/rates.ts` |
+| `/simple/price?ids=usd-coin&vs_currencies=ngn` | The reference rate ("Rate we use (CoinGecko)" on Send) on Send, Promise, Receipt; every naira price | `lib/coingecko/rates.ts` |
+| `/coins/tether/tickers?exchange_ids=luno` | "Street rate today (Luno)" beside the reference rate; cash-out estimate | `lib/coingecko/rates.ts` |
 | `/coins/markets?...&sparkline=true` | Choice cards: price, 7-day change, chart. Also the price the claim floor is built from | `lib/coingecko/quotes.ts` |
 | `/onchain/simple/networks/solana/token_price/{addrs}` | Prices for xStocks and pasted tokens | `lib/coingecko/quotes.ts` |
 | `/onchain/networks/solana/tokens/{addr}/pools` | Pool in the claim memo; pool age and liquidity for the badge | `lib/coingecko/tokens.ts`, `badge.ts` |
