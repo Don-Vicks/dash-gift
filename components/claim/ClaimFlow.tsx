@@ -434,7 +434,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
       return (
         <Choose from={from} giftNgn={giftNgn} giftUsd={giftUsd} picks={picks} quotes={market.quotes} selectedId={pick?.id ?? null}
           onSelect={select} badges={badges} onNext={afterChoose} onPaste={onPaste} pasteBusy={pasteBusy} pasteError={pasteError}
-          nextLabel={pick ? `Get it as ${words(pick).receipt}${demo ? ' (demo)' : ''}` : demo ? 'Next: see the promise' : 'Next: where to keep it'} banner={banner} />
+          nextLabel={pick ? `${demo ? 'Demo: get' : 'Get'} it as ${words(pick).receipt}` : demo ? 'Next: see the promise' : 'Next: where to keep it'} banner={banner} />
       );
     case 'refused':
       return refused ? <Refused name={refused.name} badge={refused.badge} giftNgn={giftNgn} onBack={() => { setRefused(null); setStep('choose'); }} /> : null;
