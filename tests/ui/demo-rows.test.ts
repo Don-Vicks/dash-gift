@@ -38,6 +38,8 @@ describe('demo result rows', () => {
   it('promise row fails when the simulated amount is under the floor', () => {
     const promise = byLabel(demoRows(aaplx, plan({ sim: { ok: true, receivedRaw: '5000000', receivedUi: 0.05 } })), /Promise/);
     expect(promise.state).toBe('no');
+    expect(promise.value).toContain('<');
+    expect(promise.value).not.toContain('≥');
   });
 
   it('no simulation means no ticks on the result rows', () => {
@@ -50,7 +52,7 @@ describe('demo result rows', () => {
     const zero = demoRows(aaplx, plan({ standIn: false, sim: { ok: true, receivedRaw: '5390000', receivedUi: 0.0539, giftLeftLamports: 0, giftLeftUsdcRaw: '0' } }));
     expect(byLabel(zero, /empties/)).toMatchObject({ state: 'ok', value: '0 left (simulated)' });
     const left = demoRows(aaplx, plan({ standIn: false, sim: { ok: true, receivedRaw: '5390000', receivedUi: 0.0539, giftLeftLamports: 5000, giftLeftUsdcRaw: '0' } }));
-    expect(byLabel(left, /empties/).state).toBe('no');
+    expect(byLabel(left, /empties/)).toMatchObject({ state: 'no', value: '0 USDC and 0.000005 SOL left (simulated)' });
     const unmeasured = demoRows(aaplx, plan({ standIn: false }));
     expect(byLabel(unmeasured, /empties/).state).toBe('info');
   });

@@ -32,7 +32,7 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
     promise = {
       state: passed ? 'ok' : 'no',
       label: passed ? 'Promise check passed' : 'Promise check failed',
-      value: `${formatQty(sim.receivedUi)} ${unit} (simulated) ≥ ${formatQty(plan.floorUi)} floor`,
+      value: `${formatQty(sim.receivedUi)} ${unit} (simulated) ${passed ? '≥' : '<'} ${formatQty(plan.floorUi)} floor`,
     };
   } else {
     promise = { state: 'no', label: 'Promise check', value: `Not passed. Floor ${floor}` };
@@ -46,7 +46,7 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
     empties = {
       state: zero ? 'ok' : 'no',
       label: 'Gift empties to zero',
-      value: zero ? '0 left (simulated)' : `${sim.giftLeftUsdcRaw} raw USDC and ${sim.giftLeftLamports} lamports left`,
+      value: zero ? '0 left (simulated)' : `${formatQty(Number(sim.giftLeftUsdcRaw) / 1e6)} USDC and ${formatQty(sim.giftLeftLamports / 1e9)} SOL left (simulated)`,
     };
   } else {
     empties = { state: simOk ? 'info' : 'no', label: 'Gift empties to zero', value: simOk ? 'Not measured' : '--' };
