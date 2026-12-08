@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { briefFailText, briefLine, clip, findSecretLeak, MAX_COLS, parseAttackLine, rpcLabel, summaryTable } from '@/scripts/_proof-format';
+import { briefFailText, briefLine, clip, findSecretLeak, MAX_COLS, parseAttackLine, proofFilePath, rpcLabel, summaryTable } from '@/scripts/_proof-format';
 
 describe('briefLine (pnpm attack --brief)', () => {
   it('fits every attack name and brief in 60 columns', () => {
@@ -75,5 +75,15 @@ describe('summaryTable', () => {
     for (const l of t) expect([...l].length).toBeLessThanOrEqual(MAX_COLS);
     expect(t[2]).toMatch(/^attack token-account-address\s+PASS\s+L123$/);
     expect(t[3]).toMatch(/FAIL\*\s+L4567$/);
+  });
+});
+
+describe('proofFilePath (pnpm proof)', () => {
+  const at = new Date('2026-12-08T23:14:39.512Z');
+  it('writes proof.txt under the UTC date', () => {
+    expect(proofFilePath(at, () => false)).toBe('evidence/2026-12-08/proof.txt');
+  });
+  it('never overwrites a proof.txt already there', () => {
+    expect(proofFilePath(at, (f) => f === 'evidence/2026-12-08/proof.txt')).toBe('evidence/2026-12-08/proof-231439Z.txt');
   });
 });

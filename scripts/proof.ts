@@ -1,15 +1,16 @@
 // pnpm proof [--all]
 // One command for the claims table: typecheck, unit tests, every attack, demo claims (Dollars, SOL, Apple shares;
 // --all adds Tesla, Nvidia, S&P 500, both golds and T-bills) and a 3-share Spray. All mainnet *simulations*: no keys,
-// no funds, nothing submitted. Writes evidence/<YYYY-MM-DD>/proof.txt (UTC date) with the raw output of every step
+// no funds, nothing submitted. Writes evidence/<YYYY-MM-DD>/proof.txt (UTC date; proof-<HHMMSS>Z.txt if that exists,
+// so committed evidence is never overwritten) with the raw output of every step
 // and a PASS/FAIL/SKIP table pointing at the line that proves each row. A failed step is recorded as failed: no reruns.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { PUBLIC_RPCS } from '@/lib/solana/constants';
 import { US_MARKET_PICKS, usMarketOpen } from '@/lib/client/picks';
-import { findSecretLeak, parseAttackLine, rpcLabel, stripAnsi, summaryTable, type Row, type Status } from './_proof-format';
+import { findSecretLeak, parseAttackLine, proofFilePath, rpcLabel, stripAnsi, summaryTable, type Row, type Status } from './_proof-format';
 import { sleep } from './_common';
 
 const BASE_PICKS = ['usdc', 'sol', 'aaplx'];
@@ -107,9 +108,8 @@ async function main() {
     console.error(`\nproof.txt NOT written: the output ${leak}. Unset it or use the public RPC, then run again.`);
     process.exit(3);
   }
-  const dir = path.join('evidence', started.toISOString().slice(0, 10));
-  mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'proof.txt');
+  const file = proofFilePath(started, existsSync);
+  mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, text);
   console.log(['', ...table, ...notes, '', `Wrote ${file}`].join('\n'));
   process.exit(rows.every((r) => r.status === 'PASS' || r.status === 'SKIP') ? 0 : 1);

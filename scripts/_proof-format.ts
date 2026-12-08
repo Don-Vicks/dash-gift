@@ -19,6 +19,17 @@ export function briefFailText(name: string, line: string, why?: string): string 
 }
 
 /**
+ * Where a proof run is saved: evidence/<UTC date>/proof.txt, or proof-<HHMMSS>Z.txt beside it when that date already
+ * has one, so a rerun never overwrites committed evidence.
+ */
+export function proofFilePath(started: Date, exists: (file: string) => boolean): string {
+  const iso = started.toISOString();
+  const dir = `evidence/${iso.slice(0, 10)}`;
+  const plain = `${dir}/proof.txt`;
+  return exists(plain) ? `${dir}/proof-${iso.slice(11, 19).replace(/:/g, '')}Z.txt` : plain;
+}
+
+/**
  * Which RPC a run used, safe to commit: the hostname only, never the path or query (paid RPC URLs carry keys there).
  * No SOLANA_RPC_URL: the public RPCs with failover.
  */
