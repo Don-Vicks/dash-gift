@@ -19,8 +19,9 @@ describe('promise and receipt rounding', () => {
     expect(floorNaira100(19_799.99)).toBe(19_700);
     expect(formatMinimum(19_799.99)).toBe('at least ₦19,700');
   });
-  it('absorbs float noise only, never rounding a real shortfall up', () => {
-    expect(formatMinimum(19_700 - 1e-9)).toBe('at least ₦19,700');
+  it('never rounds up, not even by a hair', () => {
+    expect(formatMinimum(19_700)).toBe('at least ₦19,700');
+    expect(formatMinimum(19_700 - 1e-9)).toBe('at least ₦19,600');
     expect(formatMinimum(19_699.4)).toBe('at least ₦19,600');
     expect(floorNaira100(19_698.5)).toBe(19_600);
   });

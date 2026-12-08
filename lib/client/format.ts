@@ -22,10 +22,11 @@ export function formatNaira(n: number | null | undefined): string {
 
 /**
  * Promise floor: always rounded DOWN to the nearest ₦100, so the shown floor is never above the asserted one.
- * The tiny epsilon only absorbs float noise (₦19,699.9999999 from floorUi × price is ₦19,700, not ₦19,600).
+ * No upward nudge: the claim floor is rounded up with a cushion (lib/solana/floor.ts), so a ₦20,000 gift's
+ * floor is a little over ₦19,700 and shows ₦19,700 without one.
  */
 export function floorNaira100(n: number): number {
-  return clean(Math.floor((n + 1e-6) / 100) * 100);
+  return clean(Math.floor(n / 100) * 100);
 }
 
 /** "at least ₦19,700" */
