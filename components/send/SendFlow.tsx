@@ -198,7 +198,7 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
           <Row label="You pay" value={`${formatUsd(usd)} + ${SEND_SOL_LABEL}`} strong />
           {funds ? <Row label="In your wallet" value={formatFunds(funds)} /> : null}
         </div>
-        <Caption>The gift is priced at the reference rate. Not opened? Take it back any time from My Dashes on this phone, fee included. <CgCredit parts={[...rateParts(market.rates), ...quoteParts(market.quotes.sol)]} />.</Caption>
+        <Caption>The gift is priced at the reference rate. Not opened? Take it back any time from My Dashes on this phone. The dollars and most of the fee come back. <CgCredit parts={[...rateParts(market.rates), ...quoteParts(market.quotes.sol)]} />.</Caption>
         {short.length ? (
           <Note icon="!">
             {short.map((l) => <span key={l} className="block">{l}</span>)}
