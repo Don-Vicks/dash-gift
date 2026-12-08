@@ -129,7 +129,7 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
     const needUsd = Math.ceil(ref ? (ngn || 20_000) / ref : 14);
     return (
       <WalletGate title="Send a Dash" returnPath="/?send=1" onBack={onBack}
-        need={`To send a ${formatNaira(ngn || 20_000)} Dash, you need the Phantom app with about $${needUsd} in USDC (digital dollars) and a little SOL (for network fees). You can buy both in an exchange app like Quidax or Luno and send them to Phantom.`} />
+        need={`To send a ${formatNaira(ngn || 20_000)} Dash, you need the Phantom app with about $${needUsd} in USDC (digital dollars) and a little SOL (for network fees). You can buy both in an exchange app like Quidax or Luno and send them to Phantom. When you send, choose Solana as the network.`} />
     );
   }
 
@@ -202,7 +202,7 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
         {short.length ? (
           <Note icon="!">
             {short.map((l) => <span key={l} className="block">{l}</span>)}
-            <span className="mt-1 block">Add USDC or SOL to Phantom from your exchange app, or send a smaller Dash.</span>
+            <span className="mt-1 block">Add USDC or SOL to Phantom from your exchange app (choose Solana as the network), or send a smaller Dash.</span>
             <button type="button" onClick={() => void check()} className="mt-1 min-h-10 font-semibold underline underline-offset-[3px]">Check again</button>
           </Note>
         ) : null}
