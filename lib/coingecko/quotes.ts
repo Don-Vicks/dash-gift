@@ -100,14 +100,17 @@ export async function getPickQuotes(ids: string[]): Promise<PickQuote[]> {
       continue;
     }
     if (!(chainPrice > 0)) continue;
-    const week = poolAddress ? await bestEffort(() => weeklyCandles(poolAddress)) : undefined;
-    const fromWeek = week && week.length > 1 ? ((week[week.length - 1] - week[0]) / week[0]) * 100 : undefined;
+    // A listed coin's top pool often holds it as the quote token (wSOL: MONERO / SOL, USDC: MONERO / USDC),
+    // so pool candles would chart another coin. Listed coins keep the markets row's 7-day history.
+    const week = !row && poolAddress ? await bestEffort(() => weeklyCandles(poolAddress)) : undefined;
     out.push({
       pickId: r.pick?.id ?? r.mint,
       priceUsd: chainPrice,
       priceNgn: chainPrice * rates.referenceNgnPerUsd,
-      change7dPct: week ? fromWeek : row?.price_change_percentage_7d_in_currency ?? undefined,
-      sparkline7d: week ?? (row?.sparkline_in_7d?.price ? downsample(row.sparkline_in_7d.price, 42) : undefined),
+      change7dPct: row
+        ? row.price_change_percentage_7d_in_currency ?? undefined
+        : week ? ((week[week.length - 1] - week[0]) / week[0]) * 100 : undefined,
+      sparkline7d: row ? (row.sparkline_in_7d?.price ? downsample(row.sparkline_in_7d.price, 42) : undefined) : week,
       poolAddress,
       ...sources(chainSource, chainTs, rates),
     });

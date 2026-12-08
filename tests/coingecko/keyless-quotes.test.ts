@@ -48,6 +48,30 @@ describe('keyless quotes', () => {
     expect(sol.priceSource).toBe('fixture');
   });
 
+  it("keeps a coin's own 7-day history, not the candles of a pool where it is the quote token", async () => {
+    // wSOL's top pool is MONERO / SOL: its candles are MONERO's price, not SOL's.
+    const f = vi.fn(async (url: string) => {
+      const u = String(url);
+      const body = u.includes('/token_price/')
+        ? { data: { attributes: { token_prices: { [WSOL_MINT]: '61.25' } } } }
+        : u.includes('/pools?') || u.endsWith('/pools')
+          ? { data: [{ attributes: { address: 'MoneroSolPool1111111111111111111111111111111', name: 'MONERO / SOL' } }] }
+          : u.includes('/ohlcv/')
+            ? { data: { attributes: { ohlcv_list: [[1, 300, 300, 300, 300, 1], [2, 290, 290, 290, 290, 1]] } } }
+            : undefined;
+      if (!body) throw new Error('not stubbed');
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    vi.stubGlobal('fetch', f);
+    const [sol] = await getPickQuotes(['sol']);
+    const row = (fixtures.markets.data as { id: string; price_change_percentage_7d_in_currency?: number | null; sparkline_in_7d?: { price?: number[] } }[])
+      .find((r) => r.id === 'solana')!;
+    expect(sol.priceUsd).toBe(61.25);
+    expect(f.mock.calls.some((c) => String(c[0]).includes('/ohlcv/'))).toBe(false);
+    expect(sol.sparkline7d ?? []).not.toContain(290);
+    expect(sol.change7dPct).toBe(row.price_change_percentage_7d_in_currency ?? undefined);
+  });
+
   it('offline: never touches the network and keeps the markets row', async () => {
     process.env.COINGECKO_OFFLINE = '1';
     const f = vi.fn();
