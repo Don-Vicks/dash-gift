@@ -2,7 +2,7 @@ import type { SprayBuildRequest, SprayBuildResponse } from '@/lib/api-contract';
 import { getNairaRates } from '@/lib/coingecko/rates';
 import { assertPubkey, fail, json, parseRaw, readJson } from '@/lib/solana/http';
 import { minShareRaw, splitAmounts, SPRAY_MAX_SHARES } from '@/lib/solana/spray';
-import { buildSprayFunding, SPRAY_LEAN_SOL_LAMPORTS } from '@/lib/solana/spray-fund';
+import { buildSprayFunding } from '@/lib/solana/spray-fund';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,7 +23,6 @@ export async function POST(req: Request) {
     const amounts = splitAmounts(total, shares.length, b.split, min);
     const r = await buildSprayFunding({
       sender, envelope, shares: shares.map((pubkey, i) => ({ pubkey, usdcRaw: amounts[i] })),
-      lamportsPerShare: b.lean ? SPRAY_LEAN_SOL_LAMPORTS : undefined,
     });
     return json<SprayBuildResponse>({
       txsBase64: r.txs.map((t) => Buffer.from(t.tx.serialize()).toString('base64')),

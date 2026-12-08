@@ -66,7 +66,6 @@ export type SprayBuildRequest = {
   sharePubkeys: string[];          // derived in the browser from the seed, in index order
   usdcTotalRaw: string;
   split: 'equal' | 'lucky';
-  lean?: boolean;                  // less SOL per share (enough when guests keep it in a link); default false
 };
 export type SprayBuildResponse = {
   txsBase64: string[];             // sign all, submit in order

@@ -11,6 +11,12 @@ export const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 export const GIFT_SOL_LAMPORTS = 6_000_000; // 0.006 SOL
 /** Rent-exempt minimum for a 0-data system account (checked 7 Dec 2026). */
 export const RENT_EXEMPT_SYSTEM_MIN = 650_240;
+/**
+ * SOL carried by each Spray share (0.0045). A guest's claim spends at most ~0.0039 SOL before its closes refund rent
+ * (simulated 8 Dec 2026: PAXG = 2 Token-2022 accounts of 187 B + Lighthouse memory + fee; xStocks ~0.0038; USDC/SOL
+ * ~0.0022). Whatever is left, plus the share's closed dollar account, goes with the share to the guest.
+ */
+export const SPRAY_SHARE_SOL_LAMPORTS = 4_500_000;
 export const CU_LIMIT = 300_000;
 export const DEFAULT_TOLERANCE_PCT = 1.5;
 export const TX_SIZE_LIMIT = 1232;

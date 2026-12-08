@@ -6,17 +6,12 @@ import {
   ComputeBudgetProgram, PublicKey, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction, type Connection,
 } from '@solana/web3.js';
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferCheckedInstruction, getAssociatedTokenAddressSync } from '@solana/spl-token';
-import { CU_PRICE_MICROLAMPORTS, GIFT_SOL_LAMPORTS, MEMO_PROGRAM, TX_SIZE_LIMIT } from './constants';
+import { CU_PRICE_MICROLAMPORTS, MEMO_PROGRAM, SPRAY_SHARE_SOL_LAMPORTS, TX_SIZE_LIMIT } from './constants';
 import { USDC_DECIMALS } from './floor';
 import { getConnection } from './rpc';
 import { USDC } from './state';
 import { buildFundMemo, SPRAY_MAX_SHARES } from './spray';
 
-/**
- * Lean per-share SOL, for sprays where guests keep their share in a link: a Token-2022 ATA (~0.0021 SOL), the claim fee
- * and priority fee (~0.00001 SOL), and ≥ 0.0018 SOL left in the new link key for one later "send it on" or cash-out.
- */
-export const SPRAY_LEAN_SOL_LAMPORTS = 4_000_000;
 const CU_BASE = 10_000;
 const CU_PER_SHARE = 34_000; // ATA create (idempotent) + transferChecked + system transfer, measured with margin
 
@@ -89,7 +84,7 @@ export async function buildSprayFunding(
     seen.add(s.pubkey);
     if (s.usdcRaw <= 0n) throw new Error('every share needs a positive amount');
   }
-  const lamportsPerShare = a.lamportsPerShare ?? GIFT_SOL_LAMPORTS;
+  const lamportsPerShare = a.lamportsPerShare ?? SPRAY_SHARE_SOL_LAMPORTS;
   const { blockhash } = await conn.getLatestBlockhash();
   const txs = planFundingTxs({ sender, envelope, shares: a.shares, lamportsPerShare, blockhash });
   let feeLamports = 0;

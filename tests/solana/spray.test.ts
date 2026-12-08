@@ -5,8 +5,8 @@ import {
   buildFundMemo, buildSprayMemo, cleanName, envelopeKeypair, minShareRaw, parseFundMemo, parseSprayMemo, shareKeypair, shareSeed,
   sharePubkeys, splitAmounts, SPRAY_MAX_SHARES,
 } from '@/lib/solana/spray';
-import { planFundingTxs, SPRAY_LEAN_SOL_LAMPORTS } from '@/lib/solana/spray-fund';
-import { GIFT_SOL_LAMPORTS, TX_SIZE_LIMIT } from '@/lib/solana/constants';
+import { planFundingTxs } from '@/lib/solana/spray-fund';
+import { CU_LIMIT, CU_PRICE_MICROLAMPORTS, RENT_EXEMPT_SYSTEM_MIN, SPRAY_SHARE_SOL_LAMPORTS, TX_SIZE_LIMIT } from '@/lib/solana/constants';
 import { agrees } from '@/lib/solana/history-check';
 
 const seed = Uint8Array.from({ length: 32 }, (_, i) => (i * 7 + 3) & 0xff);
@@ -73,7 +73,7 @@ describe('spray funding tx size', () => {
   for (const n of [2, 5, 8, SPRAY_MAX_SHARES]) {
     it(`${n} shares fit in ≤ 2 txs, each ≤ ${TX_SIZE_LIMIT} bytes, all shares covered in order`, () => {
       const shares = sharePubkeys(seed, n).map((pubkey) => ({ pubkey, usdcRaw: 3_688_000n }));
-      const txs = planFundingTxs({ sender, envelope, shares, lamportsPerShare: GIFT_SOL_LAMPORTS, blockhash: Keypair.generate().publicKey.toBase58() });
+      const txs = planFundingTxs({ sender, envelope, shares, lamportsPerShare: SPRAY_SHARE_SOL_LAMPORTS, blockhash: Keypair.generate().publicKey.toBase58() });
       expect(txs.length).toBeLessThanOrEqual(2);
       expect(txs.reduce((s, t) => s + t.count, 0)).toBe(n);
       txs.forEach((t, k) => {
@@ -87,13 +87,24 @@ describe('spray funding tx size', () => {
   }
   it('envelope is a read-only non-signer on the SOL transfer', () => {
     const shares = sharePubkeys(seed, 2).map((pubkey) => ({ pubkey, usdcRaw: 1_000_000n }));
-    const [t] = planFundingTxs({ sender, envelope, shares, lamportsPerShare: SPRAY_LEAN_SOL_LAMPORTS, blockhash: Keypair.generate().publicKey.toBase58() });
+    const [t] = planFundingTxs({ sender, envelope, shares, lamportsPerShare: SPRAY_SHARE_SOL_LAMPORTS, blockhash: Keypair.generate().publicKey.toBase58() });
     const msg = t.tx.message;
     const i = msg.staticAccountKeys.findIndex((k) => k.equals(envelope));
     expect(msg.isAccountSigner(i)).toBe(false);
     expect(msg.isAccountWritable(i)).toBe(false);
     const sys = msg.staticAccountKeys.findIndex((k) => k.equals(SystemProgram.programId));
     expect(msg.compiledInstructions.some((ix) => ix.programIdIndex === sys && ix.accountKeyIndexes.includes(i))).toBe(true);
+  });
+});
+
+describe('spray share SOL budget', () => {
+  // Rent-exempt minimum = (bytes + 128) × per-byte rate; the 0-byte figure gives the rate.
+  const rent = (bytes: number) => (bytes + 128) * (RENT_EXEMPT_SYSTEM_MIN / 128);
+  const fee = 5_000 + Math.ceil((CU_LIMIT * CU_PRICE_MICROLAMPORTS) / 1e6);
+  it('covers the costliest preset claim (PAXG: two 187-byte Token-2022 accounts + Lighthouse memory + fee) with room', () => {
+    const peak = 2 * rent(187) + rent(8) + fee;
+    expect(peak).toBe(3_902_280); // matches the 8 Dec 2026 mainnet simulation
+    expect(SPRAY_SHARE_SOL_LAMPORTS - peak).toBeGreaterThanOrEqual(500_000);
   });
 });
 

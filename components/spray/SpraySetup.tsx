@@ -13,7 +13,7 @@ import { getSenderName, setSenderName } from '@/lib/client/storage';
 import { SPRAY_MAX_SHARES, SPRAY_MIN_SHARE_NGN, envelopeKeypair, sharePubkeys, sprayLink, upsertSpray, type MySpray } from '@/lib/client/spray';
 import { bytesToB64, decodeTx } from '@/lib/client/tx';
 import { useMarket } from '@/lib/client/useMarket';
-import { GIFT_SOL_LAMPORTS } from '@/lib/solana/constants';
+import { SPRAY_SHARE_SOL_LAMPORTS } from '@/lib/solana/constants';
 import { WalletGate } from '@/components/send/WalletGate';
 import { formatFunds, friendlySendError, fundsShortfall, readSenderFunds, solCost, solNeeded, type SenderFunds } from '@/components/send/funds';
 
@@ -46,12 +46,12 @@ export function SpraySetup() {
   const ref = market.rates?.referenceNgnPerUsd ?? null;
   const solNgn = market.quotes.sol?.priceNgn ?? null;
   // What the sender spends in SOL: per share, the SOL that rides in it (a guest's claim costs) + its dollar-account rent; plus network fees.
-  const perShareSol = solCost(1, 0, GIFT_SOL_LAMPORTS) / 1e9;
-  const feeSol = solCost(shares, fundingTxs(shares), GIFT_SOL_LAMPORTS) / 1e9;
+  const perShareSol = solCost(1, 0, SPRAY_SHARE_SOL_LAMPORTS) / 1e9;
+  const feeSol = solCost(shares, fundingTxs(shares), SPRAY_SHARE_SOL_LAMPORTS) / 1e9;
   const feeNgn = solNgn ? feeSol * solNgn : null;
   const perShareNgn = solNgn ? perShareSol * solNgn : null;
   const needUsdcRaw = ref ? BigInt(usdToUsdcRaw(total / ref)) : 0n;
-  const short = funds ? fundsShortfall(funds, { usdcRaw: needUsdcRaw, lamports: solNeeded(shares, fundingTxs(shares), GIFT_SOL_LAMPORTS) }, 'this Spray') : [];
+  const short = funds ? fundsShortfall(funds, { usdcRaw: needUsdcRaw, lamports: solNeeded(shares, fundingTxs(shares), SPRAY_SHARE_SOL_LAMPORTS) }, 'this Spray') : [];
   const tooSmall = total < SPRAY_MIN_SHARE_NGN * shares;
   const ready = !!ref && !tooSmall && host.trim().length > 0;
 
@@ -63,7 +63,7 @@ export function SpraySetup() {
     try {
       const f = await readSenderFunds(connection, publicKey);
       setFunds(f);
-      if (fundsShortfall(f, { usdcRaw: BigInt(usdToUsdcRaw(total / ref)), lamports: solNeeded(shares, fundingTxs(shares), GIFT_SOL_LAMPORTS) }).length) return;
+      if (fundsShortfall(f, { usdcRaw: BigInt(usdToUsdcRaw(total / ref)), lamports: solNeeded(shares, fundingTxs(shares), SPRAY_SHARE_SOL_LAMPORTS) }).length) return;
     } catch { /* can't read: the wallet's own check decides, with a friendly message */ }
     setSenderName(host.trim());
     const seed = newSeed();
