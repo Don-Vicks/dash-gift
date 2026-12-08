@@ -115,7 +115,7 @@ Every price, rate and safety line comes from CoinGecko. The browser never calls 
 | Spray | One transaction funds N share keys derived from the seed and an index | `lib/solana/spray*.ts` |
 | Paj (naira cash-out) | Paj's bank account address: register a bank code and account number, get a Solana address that pays that account in naira, any amount, any number of times. Cash-out sends USDC there in one or more transactions (one per coin, each with its own Lighthouse floor). The Paj key stays on the server; without `PAJ_API_KEY` the bank option is hidden | `lib/paj/client.ts`, `app/api/paj/*`, `components/claim/BankPayout.tsx` |
 
-Transaction sizes from the pre-flight on mainnet (limit 1,232 bytes, delta check): AAPLx 834 B, TSLAx 927 B, SPYx 930 B, BONK 1,133 B at 28 max accounts. Compute use measured 86k to 198k units; the limit is set to 300k. If a route is too big, the builder retries with fewer accounts, then uses the absolute assertion.
+Transaction sizes from the pre-flight on mainnet (limit 1,232 bytes, delta check): AAPLx 834 B, TSLAx 927 B, SPYx 930 B, BONK 1,133 B at 28 max accounts. Compute use measured 86k to 198k units, and about 250k for PAXG. USDC claims ask for 300k. A swap claim is first simulated at 1.4M, then asks for what it used plus 20%, never under 300k. If a route is too big or runs out of compute, the builder retries with fewer accounts, then uses the absolute assertion.
 
 ## Security model
 
