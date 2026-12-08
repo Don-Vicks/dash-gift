@@ -43,12 +43,12 @@ export function describeSource(source: string | undefined, ts: number | undefine
 
 export async function runClaimSim(
   pick: Pick, usdcRaw: bigint,
-  opts: Omit<BuildOpts, 'conn' | 'standIn'> & { giftPubkey?: string; standIn?: boolean; mode?: 'delta' | 'abs' } = {},
+  opts: Omit<BuildOpts, 'conn' | 'standIn'> & { giftPubkey?: string; standIn?: boolean; mode?: 'delta' | 'abs'; receiver?: string } = {},
 ): Promise<DemoRun> {
   const conn = getConnection();
   const g = opts.giftPubkey ? { giftPubkey: opts.giftPubkey, standIn: !!opts.standIn } : demoGift();
   const quote = await getQuoteForPick(pick);
-  const receiver = Keypair.generate().publicKey.toBase58(); // keep-in-link: a brand-new key
+  const receiver = opts.receiver ?? Keypair.generate().publicKey.toBase58(); // default keep-in-link: a brand-new key
   const built = await buildClaim(
     { giftPubkey: g.giftPubkey, receiver, pick, usdcRaw, priceUsd: quote.priceUsd, priceTs: quote.ts, mode: opts.mode },
     { ...opts, conn, standIn: g.standIn, poolAddress: opts.poolAddress ?? quote.poolAddress },

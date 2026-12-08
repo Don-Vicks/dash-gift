@@ -16,6 +16,7 @@ import {
   createTransferCheckedInstruction, getAssociatedTokenAddressSync,
 } from '@solana/spl-token';
 import type { Pick, PickQuote } from '@/lib/types';
+import { assertWalletAddress } from './address';
 import { ClaimError, compileClaim } from './claim';
 import { CU_PRICE_MICROLAMPORTS, DEFAULT_TOLERANCE_PCT, RENT_EXEMPT_SYSTEM_MIN, TOKEN_ACCOUNT_RENT, USDC_MINT, WSOL_MINT } from './constants';
 import { computeFloorRaw, mintFactsFromAccount, rawToUi } from './floor';
@@ -139,6 +140,7 @@ export async function buildHoldingSend(
   const from = new PublicKey(a.from);
   const to = new PublicKey(a.to);
   if (from.equals(to)) throw new ClaimError('OTHER', 'destination must differ from this link');
+  const toInfo = await assertWalletAddress(conn, to); // a token account or program would strand it (every mode)
   const h = await getHolding(a.from, conn, { mints: opts.mints });
   if (h.lamports === 0) throw new ClaimError('EMPTY_GIFT', 'This link is empty: already moved');
   const base = [
@@ -148,7 +150,6 @@ export async function buildHoldingSend(
   const { blockhash } = await conn.getLatestBlockhash();
 
   if (a.mode !== 'exchange') {
-    const toInfo = await conn.getAccountInfo(to);
     const body = h.tokens.flatMap((t) => moveTokenIxs(from, to, t, opts.standIn));
     const assemble = (sweep: number) => [...base, ...body, ...(sweep > 0 ? [SystemProgram.transfer({ fromPubkey: from, toPubkey: to, lamports: sweep })] : [])];
     let built = compileClaim(from, assemble(0), [], blockhash);

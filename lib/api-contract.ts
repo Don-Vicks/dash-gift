@@ -1,6 +1,6 @@
 // HTTP contract between the UI (app/ pages, client components) and the server routes.
 // BigInts travel as decimal strings. All routes return ApiError with a non-2xx status on failure.
-export type ApiErrorCode = 'EMPTY_GIFT' | 'PRICE_MOVED' | 'PRICE_STALE' | 'OVERSIZE' | 'COMPUTE' | 'REFUSED';
+export type ApiErrorCode = 'EMPTY_GIFT' | 'PRICE_MOVED' | 'PRICE_STALE' | 'OVERSIZE' | 'COMPUTE' | 'REFUSED' | 'BAD_ADDRESS';
 export type ApiError = { error: string; code?: ApiErrorCode };
 import type { NairaRates, PickQuote, SafetyBadge, Pick } from '@/lib/types';
 

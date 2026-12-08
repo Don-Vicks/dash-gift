@@ -29,15 +29,17 @@ function Option({ selected, onSelect, title, tag, children }: { selected: boolea
   );
 }
 
-export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, bankAddr, setBankAddr, exchange, setExchange, onNext, onBack, phantomAvailable, banner, demo }: {
+export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, addrError, bankAddr, setBankAddr, exchange, setExchange, onNext, onBack, phantomAvailable, banner, demo }: {
   pickName: string; giftNgn: number | null; giftUsd?: number | null; streetNgn: number | null; where: WhereKind; setWhere: (w: WhereKind) => void;
+  /** The server refused the pasted address (a token account or program): shown under the address box. */
+  addrError?: string | null;
   bankAddr: string; setBankAddr: (s: string) => void; exchange: string; setExchange: (s: string) => void;
   onNext: () => void; onBack: () => void; phantomAvailable: boolean;
   banner?: React.ReactNode;
   /** Demo: every option is shown, nothing connects and no address is asked for. */
   demo?: boolean;
 }) {
-  const [addrErr, setAddrErr] = useState<string | null>(null);
+  const [addrErr, setAddrErr] = useState<string | null>(addrError ?? null);
   const paj = usePajBanks();
   const bankOn = !!paj?.enabled;
   const toBank = bankOn && exchange === BANK_LABEL;

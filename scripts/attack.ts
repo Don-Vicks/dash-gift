@@ -1,8 +1,9 @@
-// pnpm attack <short-fill|rug-token|double-claim|bad-link|wrong-pin|spray-race|holding-empty|stale-price|all>
+// pnpm attack <short-fill|rug-token|double-claim|bad-link|wrong-pin|spray-race|holding-empty|stale-price|token-account-address|all>
 // Each attack runs against Solana mainnet in simulation only. No keys, no funds; nothing is submitted.
-import { Keypair } from '@solana/web3.js';
+import { Keypair, PublicKey } from '@solana/web3.js';
+import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import bs58 from 'bs58';
-import { DEMO_FAKES, PRESETS, USDC_MINT } from '@/lib/solana/constants';
+import { DEMO_FAKES, PRESETS, SIM_STANDIN_WALLET, USDC_MINT } from '@/lib/solana/constants';
 import { encodePinLink, keypairFromSeed, linkMatches, newSeed, pinKeypair } from '@/lib/solana/gift';
 import { getConnection } from '@/lib/solana/rpc';
 import { getGiftState } from '@/lib/solana/state';
@@ -174,9 +175,35 @@ async function stalePrice(): Promise<Result> {
   return { pass, line: `stale-price: CoinGecko unreachable, saved price only → ${parts.join('; ')}` };
 }
 
+async function tokenAccountAddress(): Promise<Result> {
+  // Someone pastes an exchange's USDC token account (or a program) instead of its wallet address. The claim would
+  // create a USDC account owned by that address, which nobody can sign for, and Lighthouse would still pass: the money
+  // would be stuck for good. The builders refuse before building. Target: a real, funded mainnet USDC token account.
+  const usdcAccount = getAssociatedTokenAddressSync(new PublicKey(USDC_MINT), new PublicKey(SIM_STANDIN_WALLET), true).toBase58();
+  const cases: Array<[string, () => Promise<unknown>]> = [
+    ['claim USDC → USDC token account', () => runClaimSim(resolvePickOrExit('usdc'), 1_000_000n, { receiver: usdcAccount })],
+    ['claim SOL → USDC token account', () => runClaimSim(resolvePickOrExit('sol'), 1_000_000n, { receiver: usdcAccount })],
+    ['claim USDC → Token program', () => runClaimSim(resolvePickOrExit('usdc'), 1_000_000n, { receiver: TOKEN_PROGRAM_ID.toBase58() })],
+    ['cash out → USDC token account', () => buildHoldingSend({ from: Keypair.generate().publicKey.toBase58(), to: usdcAccount, mode: 'exchange' })],
+  ];
+  const parts: string[] = [];
+  let pass = true;
+  for (const [label, run] of cases) {
+    try {
+      await run();
+      pass = false; parts.push(`${label}: accepted ✘`);
+    } catch (e) {
+      const ok = e instanceof ClaimError && e.code === 'BAD_ADDRESS';
+      pass &&= ok; parts.push(`${label}: ${ok ? 'refused BAD_ADDRESS ✔' : `${(e as Error).message} ✘`}`);
+    }
+    await sleep(400);
+  }
+  return { pass, line: `token-account-address: ${usdcAccount.slice(0, 8)}… is a USDC token account → ${parts.join('; ')}` };
+}
+
 const ATTACKS: Record<string, () => Promise<Result>> = {
   'short-fill': shortFill, 'rug-token': rugToken, 'double-claim': doubleClaim, 'bad-link': badLink, 'wrong-pin': wrongPin,
-  'spray-race': sprayRace, 'holding-empty': holdingEmpty, 'stale-price': stalePrice,
+  'spray-race': sprayRace, 'holding-empty': holdingEmpty, 'stale-price': stalePrice, 'token-account-address': tokenAccountAddress,
 };
 
 async function main() {

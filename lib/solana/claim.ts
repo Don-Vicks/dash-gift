@@ -20,12 +20,14 @@ import { firstPool, getQuote, getSwapInstructions, routeLabel, toIx, type JupQuo
 import {
   IntegerOperator, LH_PROGRAM_ID, assertAccountDeltaIx, assertTokenAmountIx, memoryCloseIx, memoryPda, memoryWriteIx,
 } from './lighthouse';
+import { assertWalletAddress } from './address';
 import { getConnection } from './rpc';
 import { getGiftState, tokenAmountFromData, USDC } from './state';
 
 export type SimCode = NonNullable<SimResult['code']>;
-/** PRICE_STALE: a real claim or cash-out refused because CoinGecko's price is a saved snapshot or too old. */
-export type ClaimCode = SimCode | 'PRICE_STALE';
+/** PRICE_STALE: a real claim or cash-out refused because CoinGecko's price is a saved snapshot or too old.
+ *  BAD_ADDRESS: the destination is a token account or a program, so money sent there would be stuck (lib/solana/address.ts). */
+export type ClaimCode = SimCode | 'PRICE_STALE' | 'BAD_ADDRESS';
 export class ClaimError extends Error {
   constructor(public code: ClaimCode, message: string) { super(message); this.name = 'ClaimError'; }
 }
@@ -203,6 +205,7 @@ export async function buildClaim(req: ClaimRequest, opts: BuildOpts = {}): Promi
   const gift = new PublicKey(req.giftPubkey);
   const receiver = new PublicKey(req.receiver);
   if (gift.equals(receiver)) throw new ClaimError('OTHER', 'receiver must differ from the gift key');
+  await assertWalletAddress(conn, receiver); // every path, SOL included: a token account or program would strand it
   const kind = pickKind(req.pick.mint);
   const mint = new PublicKey(req.pick.mint);
 

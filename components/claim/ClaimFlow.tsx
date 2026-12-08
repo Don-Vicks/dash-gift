@@ -19,6 +19,7 @@ import { SHOWCASE_GIFT_PUBKEY, SIM_STANDIN_WALLET } from '@/lib/solana/constants
 import { Screen, Skeleton } from '@/components/ui';
 import { Unwrap } from './Unwrap';
 import { Choose, Refused } from './Choose';
+import { BANK_LABEL } from './BankPayout';
 import { PhantomConnect, SaveFirst, Where, type WhereKind } from './Where';
 import { BadLink, PinEntry, DemoBanner, DemoResult, GiftEmpty, NothingMoved, Opened, PriceMovedSheet, PromiseScreen, Receipt, ThankYou, Working, expiresAtMs } from './Screens';
 
@@ -34,6 +35,8 @@ const COMPUTE_WORDS = 'The swap for this coin needed too many steps to finish th
 
 function errorWords(e: unknown): { code?: string; text: string } {
   const msg = e instanceof Error ? e.message : String(e);
+  // BAD_ADDRESS (lib/solana/address.ts): the server's own words already say what to do.
+  if (/can't take your gift/.test(msg)) return { code: 'BAD_ADDRESS', text: msg };
   if (/PRICE_MOVED|0x1771|6001/i.test(msg)) return { code: 'PRICE_MOVED', text: 'The price moved before it landed, so we stopped it.' };
   if (/EMPTY_GIFT|already|claimed/i.test(msg)) return { code: 'EMPTY_GIFT', text: 'This gift was opened somewhere else.' };
   if (/COMPUTE|more compute|out of compute/.test(msg)) return { code: 'COMPUTE', text: COMPUTE_WORDS };
@@ -85,6 +88,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
   const [workStep, setWorkStep] = useState<0 | 1 | 2>(0);
   const [result, setResult] = useState<{ signature?: string; receivedUi: number; receivedNgn: number } | null>(null);
   const [err, setErr] = useState<string | undefined>();
+  const [addrError, setAddrError] = useState<string | null>(null);
   const [keptHref, setKeptHref] = useState<string | undefined>();
   const submitting = useRef(false);
   const seedRef = useRef<{ seed: Uint8Array; full: string } | null>(null);
@@ -249,6 +253,8 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
     catch (e) {
       const w = errorWords(e);
       if (w.code === 'EMPTY_GIFT' && onEmpty) { gone(); return; }
+      // A pasted token account or program address: back to the address box with the reason, nothing moved.
+      if (w.code === 'BAD_ADDRESS' && where === 'bank' && exchange !== BANK_LABEL) { setAddrError(w.text); setStep('where'); return; }
       setErr(w.text); setStep('error');
     }
   };
@@ -390,7 +396,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
     case 'where':
       return (
         <Where pickName={pick ? words(pick).short : ''} giftNgn={giftNgn} giftUsd={giftUsd} streetNgn={streetNgn} where={where} setWhere={setWhere}
-          bankAddr={bankAddr} setBankAddr={setBankAddr} exchange={exchange} setExchange={setExchange}
+          addrError={addrError} bankAddr={bankAddr} setBankAddr={(v) => { setAddrError(null); setBankAddr(v); }} exchange={exchange} setExchange={setExchange}
           onNext={afterWhere} onBack={() => setStep(demo ? 'demo-result' : 'choose')} phantomAvailable={!demo}
           demo={demo} banner={demo ? <DemoBanner label="Demo · where to keep it · no money moves" /> : undefined} />
       );
