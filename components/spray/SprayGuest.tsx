@@ -6,7 +6,7 @@
 // The seed stays in memory and in this tab's sessionStorage, so "I already have Phantom" survives the wallet connect.
 import bs58 from 'bs58';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BottomActions, Button, Caption, Field, Note, Screen, Skeleton, Wordmark, inputCls } from '@/components/ui';
+import { BottomActions, Button, Caption, Field, LinkButton, Note, Screen, Skeleton, Wordmark, inputCls } from '@/components/ui';
 import { ClaimFlow } from '@/components/claim/ClaimFlow';
 import type { ClaimPlanRequest } from '@/lib/api-contract';
 import { getSpray, sprayClaim } from '@/lib/client/api';
@@ -14,7 +14,7 @@ import { decodeFragment } from '@/lib/client/gift';
 import { formatNaira } from '@/lib/client/format';
 import { SPRAY_NAME_MAX, caughtHere, cleanName, envelopeKeypair, forgetSeed, getGuestName, markCaught, recallSeed, rememberSeed, setGuestName, shareKeypair, shareSeed } from '@/lib/client/spray';
 
-type Step = 'loading' | 'bad' | 'already' | 'name' | 'finding' | 'filling' | 'gone' | 'claim';
+type Step = 'loading' | 'bad' | 'mismatch' | 'already' | 'name' | 'finding' | 'filling' | 'gone' | 'claim';
 
 export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }: { pk: string; host?: string; message?: string; ngn?: number; shares?: number }) {
   const [step, setStep] = useState<Step>('loading');
@@ -48,7 +48,7 @@ export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }
       const next = st.shares.filter((s) => s.status === 'funded' && !tried.current.has(s.index)).sort((a, b) => a.index - b.index)[0];
       if (!next) { setStep('gone'); return; }
       // The chain's share list must match what this seed derives (a tampered seed derives other keys).
-      if (shareKeypair(seed, next.index).publicKey.toBase58() !== next.pubkey) { setStep('bad'); return; }
+      if (shareKeypair(seed, next.index).publicKey.toBase58() !== next.pubkey) { setStep('mismatch'); return; }
       setShare({ index: next.index, pubkey: next.pubkey, usdcRaw: next.usdcRaw, ngn: st.ngnPerUsd ? (Number(next.usdcRaw) / 1e6) * st.ngnPerUsd : null });
       setStep('claim');
     } catch {
@@ -75,26 +75,36 @@ export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }
 
   const wrap = (children: React.ReactNode) => (
     <Screen>
-      <Wordmark><span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-foreground">Spray</span></Wordmark>
+      <a href="/" aria-label="Dash home" className="self-start"><Wordmark><span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-foreground">Spray</span></Wordmark></a>
       {children}
     </Screen>
   );
+
+  const homeLink = <BottomActions><LinkButton variant="ghost" href="/">What is Dash?</LinkButton></BottomActions>;
 
   switch (step) {
     case 'loading':
     case 'finding':
       return wrap(<div className="flex flex-1 flex-col items-center justify-center gap-3" aria-live="polite"><Skeleton className="h-12 w-48" /><p className="text-sm text-muted-foreground">{step === 'finding' ? 'Catching a share' : 'Opening'}</p></div>);
     case 'bad':
-      return wrap(<div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">This link is missing a piece</h1><p className="mt-2 text-muted-foreground">Scan the code on the party screen again.</p></div>);
+      return wrap(<>
+        <div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">This link is missing a piece</h1><p className="mt-2 text-muted-foreground">Some of the link got cut off. Ask the host to send it again, or scan the code on the party screen if you&apos;re there.</p></div>
+        {homeLink}
+      </>);
+    case 'mismatch':
+      return wrap(<>
+        <div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">This link doesn&apos;t match the party</h1><p className="mt-2 text-muted-foreground">It may have been changed on the way. Ask the host to send the link again. Nothing was taken.</p></div>
+        {homeLink}
+      </>);
     case 'already':
-      return wrap(<div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">You caught one already</h1><p className="mt-2 text-muted-foreground">One share per phone, so everyone gets a turn.</p></div>);
+      return wrap(<><div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">You caught one already</h1><p className="mt-2 text-muted-foreground">One share per phone, so everyone gets a turn.</p></div>{homeLink}</>);
     case 'filling':
       return wrap(<>
         <div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">The envelope is still filling</h1><p className="mt-2 text-muted-foreground">Give it a few seconds.</p></div>
         <BottomActions><Button onClick={() => void findNext()}>Try again</Button></BottomActions>
       </>);
     case 'gone':
-      return wrap(<div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">All caught!</h1><p className="mt-2 text-muted-foreground">Every share has been caught. Next time, be quick.</p></div>);
+      return wrap(<><div className="flex flex-1 flex-col justify-center text-center"><h1 className="title">All caught!</h1><p className="mt-2 text-muted-foreground">Every share has been caught. Next time, be quick.</p></div>{homeLink}</>);
     case 'name':
       return wrap(<>
         <h1 className="title mt-6">{message ?? `${host} is spraying`}</h1>

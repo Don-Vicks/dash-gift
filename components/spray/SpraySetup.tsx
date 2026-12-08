@@ -2,11 +2,10 @@
 // Spray setup: ₦ total, how many can catch, equal or lucky, message → one wallet approval funds every share.
 // Seed made here; envelope = key from the seed, share i = key from sha256(seed ‖ i) (lib/solana/spray.ts).
 import { useEffect, useState } from 'react';
-import { useWallet } from '@solana/wallet-adapter-react';
-import { useWalletModal } from '@solana/wallet-adapter-react-ui';
+import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import type { VersionedTransaction } from '@solana/web3.js';
 import bs58 from 'bs58';
-import { BottomActions, Button, Caption, Field, Note, Row, Screen, Wordmark, cx, inputCls } from '@/components/ui';
+import { BottomActions, Button, Caption, CheckIcon, Field, Note, Row, Screen, Wordmark, cx, inputCls } from '@/components/ui';
 import { formatNaira, shortAddr } from '@/lib/client/format';
 import { claimSubmit, sprayBuild, usdToUsdcRaw } from '@/lib/client/api';
 import { newSeed } from '@/lib/client/gift';
@@ -15,10 +14,15 @@ import { SPRAY_MAX_SHARES, SPRAY_MIN_SHARE_NGN, envelopeKeypair, sharePubkeys, s
 import { bytesToB64, decodeTx } from '@/lib/client/tx';
 import { useMarket } from '@/lib/client/useMarket';
 import { GIFT_SOL_LAMPORTS } from '@/lib/solana/constants';
+import { WalletGate } from '@/components/send/WalletGate';
+import { formatFunds, friendlySendError, fundsShortfall, readSenderFunds, solCost, solNeeded, type SenderFunds } from '@/components/send/funds';
+
+/** Funding txs for n shares (5 fit in one 1,232-byte tx; see planFundingTxs). */
+const fundingTxs = (n: number) => Math.ceil(n / 5);
 
 export function SpraySetup() {
-  const { publicKey, signAllTransactions, wallet, disconnect } = useWallet();
-  const { setVisible } = useWalletModal();
+  const { publicKey, signAllTransactions, wallet, disconnect, connecting } = useWallet();
+  const { connection } = useConnection();
   const market = useMarket(['sol']);
   const [total, setTotal] = useState(50_000);
   const [shares, setShares] = useState(10);
@@ -27,19 +31,40 @@ export function SpraySetup() {
   const [host, setHost] = useState('');
   const [busy, setBusy] = useState<null | 'building' | 'signing' | 'sending'>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [gate, setGate] = useState(false);
+  const [errLink, setErrLink] = useState<string | null>(null);
+  const [funds, setFunds] = useState<SenderFunds | null>(null);
   useEffect(() => { setHost(getSenderName()); }, []);
+  useEffect(() => {
+    setFunds(null);
+    if (!publicKey) return;
+    setGate(false);
+    readSenderFunds(connection, publicKey).then(setFunds).catch(() => undefined);
+  }, [publicKey, connection]);
 
   const each = shares ? total / shares : 0;
   const ref = market.rates?.referenceNgnPerUsd ?? null;
   const solNgn = market.quotes.sol?.priceNgn ?? null;
-  const feeNgn = solNgn ? ((GIFT_SOL_LAMPORTS * shares) / 1e9) * solNgn : null;
+  // What the sender spends in SOL: per share, the SOL that rides in it (a guest's claim costs) + its dollar-account rent; plus network fees.
+  const perShareSol = solCost(1, 0, GIFT_SOL_LAMPORTS) / 1e9;
+  const feeSol = solCost(shares, fundingTxs(shares), GIFT_SOL_LAMPORTS) / 1e9;
+  const feeNgn = solNgn ? feeSol * solNgn : null;
+  const perShareNgn = solNgn ? perShareSol * solNgn : null;
+  const needUsdcRaw = ref ? BigInt(usdToUsdcRaw(total / ref)) : 0n;
+  const short = funds ? fundsShortfall(funds, { usdcRaw: needUsdcRaw, lamports: solNeeded(shares, fundingTxs(shares), GIFT_SOL_LAMPORTS) }, 'this Spray') : [];
   const tooSmall = total < SPRAY_MIN_SHARE_NGN * shares;
   const ready = !!ref && !tooSmall && host.trim().length > 0;
 
   const make = async () => {
     setErr(null);
-    if (!publicKey || !signAllTransactions) { setVisible(true); return; }
+    setErrLink(null);
+    if (!publicKey || !signAllTransactions) { setGate(true); return; }
     if (!ready || !ref) return;
+    try {
+      const f = await readSenderFunds(connection, publicKey);
+      setFunds(f);
+      if (fundsShortfall(f, { usdcRaw: BigInt(usdToUsdcRaw(total / ref)), lamports: solNeeded(shares, fundingTxs(shares), GIFT_SOL_LAMPORTS) }).length) return;
+    } catch { /* can't read: the wallet's own check decides, with a friendly message */ }
     setSenderName(host.trim());
     const seed = newSeed();
     const envelope = envelopeKeypair(seed).publicKey.toBase58();
@@ -51,27 +76,38 @@ export function SpraySetup() {
       host: host.trim(), message: message.trim() || undefined, createdAt: Date.now(), signatures: [], status: 'signing',
     };
     upsertSpray(record);
+    let submitted = false;
     try {
       setBusy('building');
       const built = await sprayBuild({ sender: publicKey.toBase58(), envelopePubkey: envelope, sharePubkeys: keys, usdcTotalRaw, split });
       setBusy('signing');
       const signed = await signAllTransactions(built.txsBase64.map((b) => decodeTx(b) as VersionedTransaction));
+      submitted = true;
       setBusy('sending');
       const sigs: string[] = [];
       for (const tx of signed) sigs.push((await claimSubmit({ signedTxBase64: bytesToB64(tx.serialize()) })).signature);
       upsertSpray({ ...record, signatures: sigs, status: 'sent' });
       window.location.assign(sprayLink(envelope, seed, { host: host.trim(), message: message.trim() || undefined, ngn: total, shares }, { tv: true }));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      const rejected = /reject|cancel|declin/i.test(msg);
       upsertSpray({ ...record, status: 'failed' });
-      setErr(rejected ? 'You cancelled in your wallet. Nothing was sent.' : msg || 'Something went wrong.');
+      setErr(friendlySendError(e, { signed: submitted }));
+      // Signed: some shares may be funded. The party screen (this device) shows them and can take them back.
+      if (submitted) setErrLink(sprayLink(envelope, seed, { host: host.trim(), message: message.trim() || undefined, ngn: total, shares }, { tv: true }));
     } finally {
       setBusy(null);
     }
   };
 
-  const label = !publicKey ? 'Connect a wallet' : busy === 'building' ? 'Getting it ready…' : busy === 'signing' ? 'Confirm in your wallet…' : busy === 'sending' ? 'Filling the envelope…' : 'Make the envelope';
+  if (gate && !publicKey && !connecting) {
+    return (
+      <WalletGate title="Spray at the party" returnPath="/spray" onBack={() => setGate(false)}
+        demo={{ href: '/spray?demo=1', label: 'No wallet? See a demo party screen' }}
+        badge={<span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-foreground">Spray</span>}
+        need={`To spray, you need a Solana wallet (Phantom) with about $${ref ? Math.ceil(total / ref) : '--'} USDC for ${formatNaira(total)}, plus about ${feeSol.toFixed(2)} SOL for ${shares} shares.`} />
+    );
+  }
+
+  const label = !publicKey ? 'Connect a wallet' : short.length ? 'Not enough in your wallet' : busy === 'building' ? 'Getting it ready…' : busy === 'signing' ? 'Confirm in your wallet…' : busy === 'sending' ? 'Filling the envelope…' : 'Make the envelope';
 
   return (
     <Screen>
@@ -85,6 +121,7 @@ export function SpraySetup() {
       </div>
       <h1 className="title mt-4">Spray at the party</h1>
       <p className="mt-2 text-muted-foreground">Like cash thrown at a party: first come, first served.</p>
+      <a href="/spray?demo=1" className="mt-1 inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-[3px]">No money yet? See a party screen (demo)</a>
 
       <div className="mt-6 flex flex-col gap-5">
         <Field label="Total to spray" htmlFor="total">
@@ -109,9 +146,11 @@ export function SpraySetup() {
           <div role="radiogroup" aria-label="How to split it" className="mt-1.5 grid grid-cols-2 gap-1 rounded-[16px] bg-muted p-1">
             {(['equal', 'lucky'] as const).map((k) => (
               <button key={k} type="button" role="radio" aria-checked={split === k} onClick={() => setSplit(k)}
-                className={cx('min-h-14 rounded-[12px] px-3 text-left', split === k && 'bg-card shadow-sm')}>
+                className={cx('relative min-h-14 rounded-[12px] border-2 px-3 py-2 text-left transition-colors',
+                  split === k ? 'border-primary bg-secondary text-secondary-foreground' : 'border-transparent opacity-80 hover:opacity-100')}>
+                {split === k ? <span aria-hidden className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><CheckIcon size={13} /></span> : null}
                 <span className="block font-[650]">{k === 'equal' ? 'Equal' : 'Lucky'}</span>
-                <span className="tabular block text-sm text-muted-foreground">{k === 'equal' ? `${formatNaira(each)} each` : `${formatNaira(SPRAY_MIN_SHARE_NGN)} and up`}</span>
+                <span className={cx('tabular block text-sm', split === k ? 'text-secondary-foreground' : 'text-muted-foreground')}>{k === 'equal' ? `${formatNaira(each)} each` : `${formatNaira(SPRAY_MIN_SHARE_NGN)} and up`}</span>
               </button>
             ))}
           </div>
@@ -123,13 +162,19 @@ export function SpraySetup() {
           <input id="spray-msg" className={inputCls} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={80} />
         </Field>
         <div className="rounded-[20px] border border-border bg-card px-4 py-1.5">
-          <Row label={`Sending fee (${shares} shares)`} value={formatNaira(feeNgn)} />
+          <Row label={`Network costs (about ${feeSol.toFixed(2)} SOL)`} value={formatNaira(feeNgn)} />
+          {funds ? <Row label="In your wallet" value={formatFunds(funds)} /> : null}
         </div>
-        <Caption>Anyone with the link can catch a share. Shares nobody catches come back to you from the party screen.</Caption>
-        {err ? <Note>{err}</Note> : null}
+        <Caption>
+          Why the cost? Each share carries about {perShareNgn ? `${formatNaira(perShareNgn)} of SOL` : `${perShareSol.toFixed(3)} SOL`} so a guest can open it with no wallet; it goes with the share to whoever catches it.
+          Shares nobody catches come back to you from the party screen, SOL included.
+        </Caption>
+        <Caption>Anyone with the link can catch a share.</Caption>
+        {short.length ? <Note icon="!">{short.map((l) => <span key={l} className="block">{l}</span>)}<span className="mt-1 block">Add some to your wallet, or spray less.</span></Note> : null}
+        {err ? <Note icon="!">{errLink ? "We couldn't confirm the envelope yet. Open the party screen in a minute to check; shares nobody catches can be taken back there." : err}{errLink ? <a href={errLink} className="mt-1 block font-semibold underline underline-offset-[3px]">Open the party screen</a> : null}</Note> : null}
       </div>
       <BottomActions>
-        <Button onClick={() => void make()} disabled={!!busy || (!!publicKey && !ready)}>{label}</Button>
+        <Button onClick={() => void make()} disabled={!!busy || (!!publicKey && (!ready || short.length > 0))}>{label}</Button>
       </BottomActions>
     </Screen>
   );
