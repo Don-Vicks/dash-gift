@@ -24,7 +24,7 @@ export default function DemoPage() {
           <h1>Try a demo gift</h1>
           <p>This page needs JavaScript. With it on, you see what a receiver sees, with no wallet and no money:</p>
           <ol>
-            <li>Open a ₦20,000 gift from Victor.</li>
+            <li>Open a demo gift in naira from Victor.</li>
             <li>Pick dollars, Solana coin, Apple shares, gold or another choice, each priced live in naira by CoinGecko.</li>
             <li>See the promise: you get at least that value, less a 1.5% buffer, or nothing happens.</li>
             <li>Watch the real claim run as a simulation on Solana mainnet. Nothing is sent.</li>

@@ -71,9 +71,9 @@ const PROMISES = [
 const REPO = 'https://github.com/Don-Vicks/dash-gift';
 const CHECKS = [
   { t: 'The code', href: REPO },
-  { t: 'Each promise and the test behind it', href: `${REPO}#for-judges` },
+  { t: 'The promises and the checks behind them', href: `${REPO}#claims-to-commands` },
   { t: 'The latest test run', href: `${REPO}/blob/main/evidence/2026-12-08/proof.txt` },
-  { t: 'Real people trying it', href: `${REPO}/blob/main/PILOT.md` },
+  { t: 'Notes from people trying it (added as it happens)', href: `${REPO}/blob/main/PILOT.md` },
 ];
 
 export function Landing({ onSend }: { onSend: () => void }) {
@@ -174,7 +174,7 @@ export function Landing({ onSend }: { onSend: () => void }) {
       <section aria-labelledby="check-it" className="mx-auto w-full max-w-[1080px] px-5 pb-10">
         <div className="rounded-[20px] border border-border bg-card p-5">
           <h2 id="check-it" className="font-[650]">Check it yourself</h2>
-          <p className="mt-1 leading-6 text-muted-foreground">The code is open. Each promise on this page has a test you can run, with no wallet and no money.</p>
+          <p className="mt-1 leading-6 text-muted-foreground">The code is open. The main promises on this page have checks anyone can run, with no wallet and no money.</p>
           <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
             {CHECKS.map((c) => (
               <li key={c.href}><a href={c.href} className="text-primary underline underline-offset-4">{c.t}</a></li>

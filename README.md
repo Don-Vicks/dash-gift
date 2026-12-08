@@ -153,7 +153,7 @@ Transaction sizes (limit 1,232 bytes) and compute depend on the Jupiter route, w
 
 - **Receiver claim, Lighthouse delta check, from the [8 Dec 2026 proof run](evidence/2026-12-08/proof.txt):** Dollars 746 B and 75k compute units, SOL 935 B and 128k, AAPLx 881 B and 160k. The 7 Dec AAPLx run in [Claims to commands](#claims-to-commands) took another route: 911 B.
 - **Spray, same proof run:** funding 3 shares 759 B and 60k; one share's claim into AAPLx 943 B.
-- **Earlier pre-flight on mainnet, delta check:** AAPLx 834 B, TSLAx 927 B, SPYx 930 B, BONK 1,133 B at 28 max accounts; compute 86k to 198k units, about 250k for PAXG.
+- **Earlier pre-flight on mainnet, delta check:** AAPLx 834 B, TSLAx 927 B, SPYx 930 B, BONK 1,133 B at 28 max accounts; compute 86k to 198k units, about 250k for PAXG. Heavier PAXG routes (two hops) have since needed more than 300k, which is why swap claims are sized by simulation (below).
 - **Try-it Blink buy** (a different transaction, see [Status](#status)): Apple shares 1,042 B.
 
 Compute limit: USDC claims ask for 300k (`CU_LIMIT` in `lib/solana/constants.ts`). A swap claim is first simulated at 1.4M, then asks for what it used plus 20%, never under 300k. If a route is too big or runs out of compute, the builder retries with fewer accounts, then uses the absolute assertion.
@@ -165,7 +165,7 @@ Compute limit: USDC claims ask for 300k (`CU_LIMIT` in `lib/solana/constants.ts`
 - **CSP** on `/g`, `/k` and `/s`: scripts only from this site (Next.js needs `'unsafe-inline'`), connections only to this site and the RPC, `no-referrer`, `noindex`, no framing. See `next.config.ts`.
 - **Share text encodes `#` as `%23`.** Without that, WhatsApp cuts the seed off. This is tested (`tests/ui/whatsapp.test.ts`).
 - **Optional PIN.** The gift key is derived from the seed plus a 4-digit PIN with scrypt, so a leaked link alone opens nothing. The PIN goes by voice or SMS. Limit: a 4-digit PIN can be brute-forced offline (10,000 tries, minutes on a laptop), so it slows a thief, it does not stop a determined one.
-- **The chain enforces the floor that is in the signed transaction.** The receiver's browser builds the claim from the open-source code in `lib/solana/claim.ts`, which always adds the Lighthouse check. With that check in, a fill below the floor reverts (0x1771) and nothing moves. A different, modified front end could leave the check out, so `pnpm verify-claim <signature>` shows whether a real claim carried it and met its floor.
+- **The chain enforces the floor that is in the signed transaction.** Dash's server builds the claim with the open-source code in `lib/solana/claim.ts` (`/api/claim/plan`), which always adds the Lighthouse check; the receiver's browser then signs it with the gift key. With that check in, a fill below the floor reverts (0x1771) and nothing moves. The browser does not yet inspect the transaction before signing, so a changed server or front end could leave the check out. `pnpm verify-claim <signature>` shows whether a real claim carried it and met its floor.
 - **Spray is one share per phone, softly.** The guest page remembers in the phone's browser storage (`localStorage`) which share it caught. Clearing that storage or using another browser gets round it; it stops casual double-catching, not a determined guest.
 - **Keep-in-link saves first.** The new link is shown and saved before the claim runs, so a closed tab can't lose the money.
 
