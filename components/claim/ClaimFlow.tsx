@@ -29,10 +29,14 @@ type Step =
 /** Demo gift size when no showcase gift is configured: about ₦20,000 at ₦1,355.63 per $1. */
 const DEMO_USDC_RAW = '14750000';
 
+/** Said when the swap for a coin needs more work than one Solana transaction allows. */
+const COMPUTE_WORDS = 'The swap for this coin needed too many steps to finish this time. Try again, or pick something else.';
+
 function errorWords(e: unknown): { code?: string; text: string } {
   const msg = e instanceof Error ? e.message : String(e);
   if (/PRICE_MOVED|0x1771|6001/i.test(msg)) return { code: 'PRICE_MOVED', text: 'The price moved before it landed, so we stopped it.' };
   if (/EMPTY_GIFT|already|claimed/i.test(msg)) return { code: 'EMPTY_GIFT', text: 'This gift was opened somewhere else.' };
+  if (/COMPUTE|more compute|out of compute/.test(msg)) return { code: 'COMPUTE', text: COMPUTE_WORDS };
   if (/PRICE_STALE|prices are catching up/i.test(msg)) return { code: 'PRICE_STALE', text: 'CoinGecko prices are catching up. Try again in a minute.' };
   if (e instanceof ApiError && e.status >= 500) return { text: 'Our server had a problem. Try again in a minute.' };
   if (/fetch|network/i.test(msg)) return { text: 'Your internet dropped for a moment. Try again.' };
@@ -225,17 +229,18 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
   };
   const planPick = (): Pick | null => (where === 'bank' && !demo ? findPick('usdc')! : pick);
 
-  const makePlan = async (): Promise<boolean> => {
+  /** The new plan, or null when there is nothing to plan or the gift turned out empty. */
+  const makePlan = async (): Promise<ClaimPlanResponse | null> => {
     const p = planPick();
     const to = receiver();
-    if (!p || !to || !usdcRaw) return false;
+    if (!p || !to || !usdcRaw) return null;
     const r = await (planner ?? claimPlan)({ giftPubkey, receiver: to, pickId: p.id, usdcRaw, simulate: true, ...(demo ? { stand_in: true } : {}) });
     setPlan({ p: r, until: expiresAtMs(r, Date.now()) });
     if (r.sim && !r.sim.ok && r.sim.code === 'PRICE_MOVED' && !demo) {
       setMoved({ wasNgn: plan ? unitNgn(plan.p) : null, nowNgn: unitNgn(r) });
     }
-    if (r.sim && !r.sim.ok && r.sim.code === 'EMPTY_GIFT' && !demo) { gone(); return false; }
-    return true;
+    if (r.sim && !r.sim.ok && r.sim.code === 'EMPTY_GIFT' && !demo) { gone(); return null; }
+    return r;
   };
 
   const toPromise = async () => {
@@ -301,7 +306,19 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
     if (!plan || submitting.current) return;
     if (demo) { setStep('demo-result'); return; }
     if (!giftKey) return;
-    if (plan.p.sim && !plan.p.sim.ok) { onExpired(); return; }
+    if (plan.p.sim && !plan.p.sim.ok) {
+      // Only a moved price gets the "price moved" sheet. Anything else: plan once more, then say nothing moved.
+      if (plan.p.sim.code === 'PRICE_MOVED') { onExpired(); return; }
+      setStep('planning'); setErr(undefined);
+      try {
+        const r = await makePlan();
+        if (!r) return;
+        if (r.sim && !r.sim.ok && r.sim.code !== 'PRICE_MOVED') {
+          setErr(r.sim.code === 'COMPUTE' ? COMPUTE_WORDS : undefined); setStep('error');
+        } else setStep('promise');
+      } catch (e) { setErr(errorWords(e).text); setStep('error'); }
+      return;
+    }
     submitting.current = true;
     setStep('working'); setWorkStep(0);
     try {

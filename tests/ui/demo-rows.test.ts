@@ -35,6 +35,14 @@ describe('demo result rows', () => {
     expect(promise.value).not.toContain('0.054 ');
   });
 
+  it('a route out of compute never reads as a failed promise', () => {
+    const rows = demoRows(aaplx, plan({ standIn: false, sim: { ok: false, code: 'COMPUTE', unitsConsumed: 300_000 } }));
+    const promise = byLabel(rows, /Promise/);
+    expect(promise.state).toBe('info');
+    expect(promise.value).toBe('Route too heavy, try another');
+    expect(byLabel(rows, /empties/).state).toBe('info');
+  });
+
   it('promise row fails when the simulated amount is under the floor', () => {
     const promise = byLabel(demoRows(aaplx, plan({ sim: { ok: true, receivedRaw: '5000000', receivedUi: 0.05 } })), /Promise/);
     expect(promise.state).toBe('no');

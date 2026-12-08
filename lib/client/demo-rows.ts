@@ -34,6 +34,9 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
       label: passed ? 'Promise check passed' : 'Promise check failed',
       value: `${formatQty(sim.receivedUi)} ${unit} (simulated) ${passed ? '≥' : '<'} ${formatQty(plan.floorUi)} floor`,
     };
+  } else if (sim.code === 'COMPUTE') {
+    // Ran out of compute before the check: the promise was never tested, so it did not fail.
+    promise = { state: 'info', label: 'Promise check: not reached', value: 'Route too heavy, try another' };
   } else {
     promise = { state: 'no', label: 'Promise check', value: `Not passed. Floor ${floor}` };
   }
@@ -49,7 +52,8 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
       value: zero ? '0 left (simulated)' : `${formatQty(Number(sim.giftLeftUsdcRaw) / 1e6)} USDC and ${formatQty(sim.giftLeftLamports / 1e9)} SOL left (simulated)`,
     };
   } else {
-    empties = { state: simOk ? 'info' : 'no', label: 'Gift empties to zero', value: simOk ? 'Not measured' : '--' };
+    const unmeasured = simOk || sim?.code === 'COMPUTE';
+    empties = { state: unmeasured ? 'info' : 'no', label: 'Gift empties to zero', value: unmeasured ? 'Not measured' : '--' };
   }
 
   return [price, route, promise, empties];

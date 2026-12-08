@@ -340,6 +340,11 @@ export function DemoResult({ pick, plan, giftPubkey, onAnother, onContinue }: {
             <h1 className="title">Simulated on Solana mainnet ✔</h1>
             <p className="mt-2 text-lg">If this were your gift, you&apos;d get about <b className="tabular">{formatNairaReceived(plan.expectedNgn)}</b> of <b>{w.receipt}</b>.</p>
           </>
+        ) : plan.sim?.code === 'COMPUTE' ? (
+          <>
+            <h1 className="title">This route was too heavy this time</h1>
+            <p className="mt-2 text-muted-foreground">The swap for {w.short} needed too many steps for one Solana transaction, so it stopped before the price check. Nothing would move. Try again, or try another pick.</p>
+          </>
         ) : (
           <>
             <h1 className="title">The check said no, so nothing would move</h1>
