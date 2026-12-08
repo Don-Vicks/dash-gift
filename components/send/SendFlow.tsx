@@ -11,13 +11,13 @@ import { giftLink } from '@/lib/client/links';
 import { getSenderName, patchDash, setSenderName, upsertDash, type MyDash } from '@/lib/client/storage';
 import { decodeTx } from '@/lib/client/tx';
 import { useMarket } from '@/lib/client/useMarket';
-import { GIFT_SOL_LAMPORTS } from '@/lib/solana/constants';
+import { GIFT_SOL_LAMPORTS, MAX_GIFT_NGN } from '@/lib/solana/constants';
 import { ShareScreen } from './ShareScreen';
 import { WalletGate } from './WalletGate';
 import { SenderError, formatFunds, friendlySendError, fundsShortfall, readSenderFunds, solCost, solNeeded, type SenderFunds } from './funds';
 
 const MIN_NGN = 1_000;
-const MAX_NGN = 2_000_000;
+const MAX_NGN = MAX_GIFT_NGN;
 const PRESET_NGN = [5_000, 10_000, 20_000, 50_000];
 /** SOL the sender spends per gift: the SOL that rides in the gift, its dollar-account rent and the network fee. */
 const SEND_SOL = solCost(1, 1, GIFT_SOL_LAMPORTS) / 1e9;

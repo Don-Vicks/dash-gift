@@ -1,9 +1,11 @@
-// pnpm attack <short-fill|rug-token|double-claim|bad-link|wrong-pin|spray-race|holding-empty|stale-price|token-account-address|all>
+// pnpm attack <short-fill|rug-token|double-claim|bad-link|wrong-pin|spray-race|holding-empty|stale-price|token-account-address|fake-preview|all>
 // Each attack runs against Solana mainnet in simulation only. No keys, no funds; nothing is submitted.
 import { Keypair, PublicKey } from '@solana/web3.js';
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import bs58 from 'bs58';
-import { DEMO_FAKES, PRESETS, SIM_STANDIN_WALLET, USDC_MINT } from '@/lib/solana/constants';
+import { DEMO_FAKES, GIFT_SOL_LAMPORTS, PRESETS, SIM_STANDIN_WALLET, USDC_MINT } from '@/lib/solana/constants';
+import { cardAmount, clearCardAmountCache, nairaFromUsdc } from '@/app/api/og/_lib/amount';
+import { getNairaRates } from '@/lib/coingecko/rates';
 import { encodePinLink, keypairFromSeed, linkMatches, newSeed, pinKeypair } from '@/lib/solana/gift';
 import { getConnection } from '@/lib/solana/rpc';
 import { getGiftState } from '@/lib/solana/state';
@@ -211,9 +213,33 @@ async function tokenAccountAddress(): Promise<Result> {
   return { pass, line: `token-account-address: ${usdcAccount.slice(0, 8)}… is a USDC token account → ${parts.join('; ')}` };
 }
 
+async function fakePreview(): Promise<Result> {
+  // Anyone can write dashgift.vercel.app/g/<any wallet>?f=Tunde. The preview must not print a big naira gift for a
+  // wallet that is not a Dash gift. Target: the System Program address, whose USDC account holds real dollars.
+  const target = '11111111111111111111111111111111';
+  const state = await getGiftState(getConnection(), target);
+  if (state.usdcRaw <= 0n) return { pass: false, skipped: true, line: `fake-preview: ${target.slice(0, 8)}… holds no USDC today, nothing to fake ✘` };
+  const rate = (await getNairaRates()).referenceNgnPerUsd;
+  const old = nairaFromUsdc(state.usdcRaw, rate);
+  // Feed the chain read we already have, so an RPC failure can't make the check pass by accident.
+  clearCardAmountCache();
+  const shown = await cardAmount(target, { gift: async () => state, ngnPerUsd: async () => rate });
+  // Control: a real-looking gift (₦30,000 of USDC, GIFT_SOL_LAMPORTS of SOL) still shows its amount.
+  clearCardAmountCache();
+  const realUsdc = BigInt(Math.ceil((30_000 / rate) * 1e6));
+  const control = await cardAmount(Keypair.generate().publicKey.toBase58(), { gift: async () => ({ usdcRaw: realUsdc, lamports: GIFT_SOL_LAMPORTS }), ngnPerUsd: async () => rate });
+  const pass = shown === undefined && control !== undefined;
+  const fmt = (n?: number) => (n === undefined ? 'no amount' : `₦${n.toLocaleString('en-NG')}`);
+  return {
+    pass,
+    line: `fake-preview: /g/${target.slice(0, 8)}… holds ${fmt(old)} of USDC and ${state.lamports} lamports → card shows ${fmt(shown)} ${shown === undefined ? '✔' : '✘'}; control, real gift → ${fmt(control)} ${control !== undefined ? '✔' : '✘'}`,
+  };
+}
+
 const ATTACKS: Record<string, () => Promise<Result>> = {
   'short-fill': shortFill, 'rug-token': rugToken, 'double-claim': doubleClaim, 'bad-link': badLink, 'wrong-pin': wrongPin,
   'spray-race': sprayRace, 'holding-empty': holdingEmpty, 'stale-price': stalePrice, 'token-account-address': tokenAccountAddress,
+  'fake-preview': fakePreview,
 };
 
 async function main() {

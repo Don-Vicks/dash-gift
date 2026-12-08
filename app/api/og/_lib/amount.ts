@@ -1,18 +1,27 @@
 // The naira amount on a gift's preview card comes from the chain, never from the link.
 // Real USDC in the gift key × CoinGecko's naira rate, floored. Empty key, bad key or a slow / failing RPC → no amount.
+// Only a key that looks like a Dash gift gets an amount: it must hold about GIFT_SOL_LAMPORTS of SOL and no more naira
+// than a Dash can carry. So a link to any rich wallet (e.g. /g/1111…1111) can't preview as a big gift.
 import { PublicKey } from '@solana/web3.js';
 import { getNairaRates } from '@/lib/coingecko/rates';
+import { GIFT_SOL_LAMPORTS, MAX_GIFT_NGN } from '@/lib/solana/constants';
 import { getConnection } from '@/lib/solana/rpc';
 import { getGiftState } from '@/lib/solana/state';
 
 export interface CardAmountDeps {
-  usdcRaw: (pk: string) => Promise<bigint>;
+  /** USDC (raw, 6 decimals) and SOL (lamports) held by the key, from one RPC round trip. */
+  gift: (pk: string) => Promise<{ usdcRaw: bigint; lamports: number }>;
   ngnPerUsd: () => Promise<number>;
   timeoutMs?: number;
   now?: () => number;
 }
 
 const TTL_MS = 60_000;
+/** A real /g gift is funded with exactly GIFT_SOL_LAMPORTS. Allow half to 1.5 times that. */
+const MIN_GIFT_LAMPORTS = GIFT_SOL_LAMPORTS * 0.5;
+const MAX_GIFT_LAMPORTS = GIFT_SOL_LAMPORTS * 1.5;
+/** The largest Dash plus 5% for the rate moving after it was sent. */
+const MAX_CARD_NGN = Math.floor(MAX_GIFT_NGN * 1.05);
 const MAX_ENTRIES = 500;
 const cache = new Map<string, { at: number; ngn: number | undefined }>();
 
@@ -28,11 +37,21 @@ export function isPubkey(s: string | null | undefined): s is string {
   try { new PublicKey(s); return true; } catch { return false; }
 }
 
+/** The card amount for what a key holds, or undefined when the key doesn't look like a Dash gift. */
+export function giftCardNaira(g: { usdcRaw: bigint; lamports: number }, ngnPerUsd: number): number | undefined {
+  if (!(g.lamports >= MIN_GIFT_LAMPORTS && g.lamports <= MAX_GIFT_LAMPORTS)) return undefined;
+  const ngn = nairaFromUsdc(g.usdcRaw, ngnPerUsd);
+  return ngn !== undefined && ngn <= MAX_CARD_NGN ? ngn : undefined;
+}
+
 const withTimeout = <T,>(p: Promise<T>, ms: number) =>
   Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
 const defaultDeps: CardAmountDeps = {
-  usdcRaw: async (pk) => (await getGiftState(getConnection(), pk)).usdcRaw,
+  gift: async (pk) => {
+    const { usdcRaw, lamports } = await getGiftState(getConnection(), pk);
+    return { usdcRaw, lamports };
+  },
   ngnPerUsd: async () => (await getNairaRates()).referenceNgnPerUsd,
 };
 
@@ -44,8 +63,8 @@ export async function cardAmount(pk: string | null | undefined, deps: CardAmount
   if (hit && now - hit.at < TTL_MS) return hit.ngn;
   let ngn: number | undefined;
   try {
-    const [raw, rate] = await withTimeout(Promise.all([deps.usdcRaw(pk), deps.ngnPerUsd()]), deps.timeoutMs ?? 4_000);
-    ngn = nairaFromUsdc(raw, rate);
+    const [g, rate] = await withTimeout(Promise.all([deps.gift(pk), deps.ngnPerUsd()]), deps.timeoutMs ?? 4_000);
+    ngn = giftCardNaira(g, rate);
   } catch {
     return undefined; // don't cache failures: the next fetch may get through
   }

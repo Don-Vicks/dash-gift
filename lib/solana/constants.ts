@@ -9,6 +9,8 @@ export const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 
 /** Lamports sent with each gift: ATA rent (Token-2022), memory PDA, priority fee. */
 export const GIFT_SOL_LAMPORTS = 6_000_000; // 0.006 SOL
+/** The largest single Dash a sender can make, in naira. The preview card also uses it to refuse non-gift wallets. */
+export const MAX_GIFT_NGN = 2_000_000;
 /** Rent-exempt minimum for a 0-data system account (checked 7 Dec 2026). */
 export const RENT_EXEMPT_SYSTEM_MIN = 650_240;
 /**

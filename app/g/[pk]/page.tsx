@@ -21,7 +21,8 @@ function cardMeta(sp: Record<string, string | string[] | undefined>) {
 }
 
 // The preview never trusts ?n=: the amount is the gift key's real USDC at CoinGecko's naira rate (cached 60 s).
-// Empty key or RPC trouble → a generic "You've been sent a Dash" card with no amount.
+// Empty key, RPC trouble, or a key that doesn't look like a Dash gift (wrong SOL, more than the largest Dash) → a generic
+// "You've been sent a Dash" card with no amount.
 export async function generateMetadata({ params, searchParams }: { params: Params; searchParams: Search }): Promise<Metadata> {
   const { pk } = await params;
   const sp = await searchParams;
