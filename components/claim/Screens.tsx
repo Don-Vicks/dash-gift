@@ -413,12 +413,14 @@ function DemoRow({ state, label, value, sub }: DemoRowData) {
         state === 'ok' ? 'bg-primary text-primary-foreground' : state === 'no' ? 'bg-accent text-accent-foreground' : 'border border-border text-muted-foreground')}>
         {state === 'ok' ? <CheckIcon size={14} /> : state === 'no' ? '!' : '–'}
       </span>
-      <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
-        <span className="min-w-0 flex-1 text-[15px]">{label}<span className="sr-only">{state === 'ok' ? ': passed' : state === 'no' ? ': not passed' : ': not checked'}</span></span>
-        <span className={cx('tabular ml-auto text-right', short ? 'whitespace-nowrap' : 'min-w-0')}>
-          <span className="text-[15px] font-semibold">{value}</span>
-          {sub ? <span className="block whitespace-normal text-[12.5px] leading-[18px] text-muted-foreground">{sub}</span> : null}
+      {/* The label keeps at least 6.5rem: if the value doesn't fit beside it, the value drops under it. The small line
+          sits outside the label/value row, so its width can never squeeze the label. */}
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <span className="min-w-0 grow basis-[6.5rem] text-[15px]">{label}<span className="sr-only">{state === 'ok' ? ': passed' : state === 'no' ? ': not passed' : ': not checked'}</span></span>
+          <span className={cx('tabular ml-auto text-right text-[15px] font-semibold', short ? 'whitespace-nowrap' : 'min-w-0')}>{value}</span>
         </span>
+        {sub ? <span className="tabular block text-right text-[12.5px] leading-[18px] text-muted-foreground">{sub}</span> : null}
       </span>
     </li>
   );
