@@ -1,12 +1,12 @@
 // pnpm demo-claim --pick aaplx [--usdc 14.2] [--abs]
 // pnpm demo-claim --spray [--shares 10] [--pick aaplx]   Spray funding tx(s) + one guest's share claim (with name memo)
-// pnpm demo-claim --holding [--exchange]                 "Send it on" from a kept link (USDC) / cash out SOL → USDC
+// pnpm demo-claim --holding [--exchange [--mints a,b,c]] "Send it on" from a kept link (USDC) / multi-coin cash out → USDC
 // Builds the real transactions and simulates them on Solana mainnet (sigVerify:false). No keys, no funds.
 import { Keypair, PublicKey, type TransactionError } from '@solana/web3.js';
 import { getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { mapTxError, programIdsOf } from '@/lib/solana/claim';
 import { SIM_STANDIN_WALLET, TX_SIZE_LIMIT, USDC_MINT } from '@/lib/solana/constants';
-import { buildHoldingSend, getHolding } from '@/lib/solana/holding';
+import { buildHoldingSend, getHolding, planCashOut } from '@/lib/solana/holding';
 import { getConnection } from '@/lib/solana/rpc';
 import { buildSprayMemo, envelopeKeypair, minShareRaw, sharePubkeys, splitAmounts } from '@/lib/solana/spray';
 import { buildSprayFunding } from '@/lib/solana/spray-fund';
@@ -61,19 +61,38 @@ async function holding() {
   process.exit(ok ? 0 : 1);
 }
 
-/** Cash out: SOL in a kept link → Jupiter → USDC straight into an exchange's USDC ATA, Lighthouse floor at CoinGecko's price. */
+/**
+ * Cash out a multi-coin kept link: one Jupiter → USDC tx per priced coin (each with its own Lighthouse floor) straight
+ * into an exchange's USDC ATA, then the last tx (the key's USDC + leftover SOL sold). Stand-in wallet holding several
+ * coins; nominal amounts (1 unit per coin, 1 USDC, 0.05 SOL); every tx simulated on mainnet on its own.
+ */
+const CASHOUT_MINTS = [
+  'mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So', // mSOL
+  'Grass7B4RdKfBCjTKgSqnXkqjwiGvQyFbuSCUJr3XXjs', // GRASS
+  'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm', // WIF
+];
 async function cashOut() {
   const conn = getConnection();
   const exchange = Keypair.generate().publicKey.toBase58(); // stands in for a Yellow Card / Quidax USDC deposit address
-  const b = await buildHoldingSend({ from: SIM_STANDIN_WALLET, to: exchange, mode: 'exchange' }, { conn, mints: ['sol'], standIn: true });
-  await sleep(400);
-  const dst = b.watch!;
-  const sim = await conn.simulateTransaction(b.tx, { sigVerify: false, replaceRecentBlockhash: true, accounts: { encoding: 'base64', addresses: [dst.toBase58()] } });
-  const m = mapTxError(sim.value.err as TransactionError | null, programIdsOf(b.tx), sim.value.logs ?? []);
-  const got = tokenAmountFromData(sim.value.accounts?.[0] ? Buffer.from(sim.value.accounts[0].data[0], 'base64') : null) ?? 0n;
-  const ok = !m && got >= (b.swap?.floorUsdcRaw ?? 0n);
-  console.log(`Cash out 0.05 SOL → USDC (${b.swap?.route}): ${b.sizeBytes} / ${TX_SIZE_LIMIT} bytes, floor ${b.swap?.floorUsdcRaw} raw USDC`);
-  console.log(m ? `FAILED ${m.code}: ${m.err}` : `Simulated on Solana mainnet: exchange address would get ${got} raw USDC ≥ floor ${b.swap?.floorUsdcRaw} ${ok ? '✔' : '✘'}`);
+  const mints = [...(arg('mints')?.split(',') ?? CASHOUT_MINTS), USDC_MINT, 'sol'];
+  const h = await getHolding(SIM_STANDIN_WALLET, conn, { mints });
+  const plan = planCashOut(h, { includeSol: true });
+  const steps = [...plan.coins.map((c) => c.mint), 'final'];
+  console.log(`Cash out (stand-in wallet, ${plan.coins.length} priced coins + USDC + SOL; prices ${h.priceSource}): ${steps.length} txs`);
+  let ok = true;
+  for (let i = 0; i < steps.length; i++) {
+    await sleep(600);
+    const b = await buildHoldingSend({ from: SIM_STANDIN_WALLET, to: exchange, mode: 'exchange' }, { conn, mints, standIn: true, only: steps[i] });
+    const dst = b.watch!;
+    const sim = await conn.simulateTransaction(b.tx, { sigVerify: false, replaceRecentBlockhash: true, accounts: { encoding: 'base64', addresses: [dst.toBase58()] } });
+    const m = mapTxError(sim.value.err as TransactionError | null, programIdsOf(b.tx), sim.value.logs ?? []);
+    const got = tokenAmountFromData(sim.value.accounts?.[0] ? Buffer.from(sim.value.accounts[0].data[0], 'base64') : null) ?? 0n;
+    const pass = !m && got >= (b.swap?.floorUsdcRaw ?? 0n) + (b.moved.find((x) => x.mint === USDC_MINT)?.amountRaw ?? 0n);
+    const what = b.step?.kind === 'final' ? `USDC ${b.moved.find((x) => x.mint === USDC_MINT)?.amountRaw ?? 0} raw + SOL ${b.moved.find((x) => x.mint !== USDC_MINT)?.amountRaw ?? 0} lamports` : `${b.swap?.inRaw} raw ${b.swap?.mint.slice(0, 6)}…`;
+    const near = b.sizeBytes > TX_SIZE_LIMIT - 80 ? ' NEAR LIMIT' : '';
+    console.log(`  ${i + 1} of ${steps.length} [${b.step?.kind}] ${what} via ${b.swap?.route ?? '-'}: ${b.sizeBytes} / ${TX_SIZE_LIMIT} bytes${near}, CU ${sim.value.unitsConsumed}, floor ${b.swap?.floorUsdcRaw ?? 0} → ${m ? `FAILED ${m.code}: ${m.err}` : `exchange ATA +${got} raw USDC`} ${pass ? '✔' : '✘'}`);
+    if (!pass) { ok = false; console.log((sim.value.logs ?? []).slice(-6).join('\n')); }
+  }
   process.exit(ok ? 0 : 1);
 }
 

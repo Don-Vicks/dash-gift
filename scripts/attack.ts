@@ -6,7 +6,7 @@ import { DEMO_FAKES, PRESETS, USDC_MINT } from '@/lib/solana/constants';
 import { encodePinLink, keypairFromSeed, linkMatches, newSeed, pinKeypair } from '@/lib/solana/gift';
 import { getConnection } from '@/lib/solana/rpc';
 import { getGiftState } from '@/lib/solana/state';
-import { buildHoldingSend } from '@/lib/solana/holding';
+import { buildHoldingSend, planCashOut } from '@/lib/solana/holding';
 import { buildSprayMemo, envelopeKeypair, sharePubkeys } from '@/lib/solana/spray';
 import { arg, ClaimError, resolvePickOrExit, runClaimSim, sleep } from './_common';
 
@@ -120,15 +120,26 @@ async function sprayRace(): Promise<Result> {
 }
 
 async function holdingEmpty(): Promise<Result> {
-  // A kept link that was already sent on (or a guessed key) has nothing to move.
+  // A kept link that was already sent on / cashed out (or a guessed key) has nothing to move, in either mode.
   const empty = Keypair.generate().publicKey.toBase58();
-  try {
-    await buildHoldingSend({ from: empty, to: Keypair.generate().publicKey.toBase58(), mode: 'link' });
-    return { pass: false, line: 'holding-empty: builder accepted an empty kept link ✘' };
-  } catch (e) {
-    const pass = e instanceof ClaimError && e.code === 'EMPTY_GIFT';
-    return { pass, line: `holding-empty: send-on from an empty kept link → ${pass ? 'refused: EMPTY_GIFT ✔' : `${(e as Error).message} ✘`}` };
+  const parts: string[] = [];
+  let pass = true;
+  for (const mode of ['link', 'exchange'] as const) {
+    try {
+      await buildHoldingSend({ from: empty, to: Keypair.generate().publicKey.toBase58(), mode });
+      pass = false; parts.push(`${mode}: accepted ✘`);
+    } catch (e) {
+      const ok = e instanceof ClaimError && e.code === 'EMPTY_GIFT';
+      pass &&= ok; parts.push(`${mode}: ${ok ? 'refused EMPTY_GIFT ✔' : `${(e as Error).message} ✘`}`);
+    }
+    await sleep(300);
   }
+  // The multi-coin cash-out plan: after every coin tx, the next step leaves sold coins out (skip) and the run ends.
+  const plan = planCashOut({ lamports: 0, tokens: [] });
+  const done = plan.steps === 0 && !plan.final;
+  pass &&= done;
+  parts.push(`exchange plan after the last step: ${done ? '0 txs left ✔' : `${plan.steps} left ✘`}`);
+  return { pass, line: `holding-empty: empty kept link → ${parts.join('; ')}` };
 }
 
 const ATTACKS: Record<string, () => Promise<Result>> = {

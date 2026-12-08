@@ -114,6 +114,7 @@ export type HoldingSendRequest = {
   to: string;                      // wallet, exchange USDC deposit address, or a new link key ("send it on")
   mode: 'wallet' | 'link' | 'exchange';  // exchange: swapped to USDC first (Lighthouse floor at the CoinGecko price)
   simulate?: boolean;              // default true
+  skip?: string[];                 // exchange: mints already sold in this cash-out (the next step leaves them out)
 };
 export type HoldingSendResponse = {
   txBase64: string;
@@ -122,6 +123,9 @@ export type HoldingSendResponse = {
   moved: Array<{ mint: string; amountRaw: string }>;
   swap?: { mint: string; inRaw: string; floorUsdcRaw: string; expectedUsdcRaw: string; route: string };
   sim?: { ok: boolean; err?: string; unitsConsumed?: number };
+  /** exchange: one tx per coin, then a last one (USDC on + leftover SOL). `remaining` counts this tx; ask again after
+   *  each confirms. `unpriced`: mints with no CoinGecko price, left in the link. */
+  step?: { kind: 'swap' | 'final'; remaining: number; unpriced: string[] };
 };
 
 /** GET /api/holding/<pk>?since=1 — HoldingResponse plus the claim that filled this kept key (from its dash:v1 memo).

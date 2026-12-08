@@ -3,10 +3,11 @@
 //   send: the kept key signs and pays.
 //     wallet / link ("send it on"): move every token as-is (dest ATA idempotent, transferChecked, close the source ATA),
 //       then sweep the SOL so the kept key ends at exactly 0 lamports (simulate with a 0 sweep, read the post balance).
-//     exchange (cash out): an exchange's USDC (Solana) deposit address takes USDC only, so a non-USDC holding is swapped
-//       to USDC by Jupiter straight into the exchange's USDC ATA, with the claim's Lighthouse delta check (≥ CoinGecko
-//       price × (1 − 1.5%)) on that ATA. Leftover SOL is not sent to an exchange (it would not be credited): it stays in
-//       the link, worth a few hundred naira.
+//     exchange (cash out): an exchange's USDC (Solana) deposit address takes USDC only, so every priced non-USDC coin
+//       is swapped to USDC by Jupiter straight into the exchange's USDC ATA, one tx per coin, each with the claim's
+//       Lighthouse delta check (≥ CoinGecko price × (1 − 1.5%)) on that ATA. The last tx sends the key's USDC on and
+//       sells the leftover SOL beyond fees and rent (SOL itself would not be credited by an exchange). Unpriced coins
+//       stay in the link (no floor to promise).
 import {
   AddressLookupTableAccount, ComputeBudgetProgram, PublicKey, SystemProgram, TransactionInstruction, type Connection,
 } from '@solana/web3.js';
@@ -107,6 +108,8 @@ export interface BuiltHoldingSend {
   swap?: { mint: string; inRaw: bigint; floorUsdcRaw: bigint; expectedUsdcRaw: bigint; route: string };
   tx: import('@solana/web3.js').VersionedTransaction;
   watch?: PublicKey;
+  /** exchange: this tx's place in the cash-out (remaining counts this one). */
+  step?: { kind: 'swap' | 'final'; remaining: number; unpriced: string[] };
 }
 
 const progOf = (t: HeldToken) => (t.tokenProgram === 'token-2022' ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID);
@@ -129,7 +132,8 @@ function moveTokenIxs(from: PublicKey, to: PublicKey, t: HeldToken, standIn = fa
 export async function buildHoldingSend(
   a: { from: string; to: string; mode: HoldingSendMode },
   /** mints: limit to these token mints ('sol' = the key's own lamports; used by the stand-in simulations). */
-  opts: { conn?: Connection; mints?: string[]; standIn?: boolean } = {},
+  /** skip / only: exchange steps (see buildCashOutStep). */
+  opts: { conn?: Connection; mints?: string[]; standIn?: boolean; skip?: string[]; only?: string } = {},
 ): Promise<BuiltHoldingSend> {
   const conn = opts.conn ?? getConnection();
   const from = new PublicKey(a.from);
@@ -164,51 +168,122 @@ export async function buildHoldingSend(
     };
   }
 
-  // exchange: everything as USDC into the exchange's USDC ATA.
+  return buildCashOutStep(conn, from, to, h, base, blockhash, opts);
+}
+
+// ---------------------------------------------------------------- cash out (exchange), one tx per coin
+/** Below this the key's leftover SOL is not worth a swap (fees, Jupiter minimums): it stays in the link. */
+export const SOL_SWEEP_MIN = 1_000_000n;
+/** Lamports kept back when the last tx sells the key's SOL: exchange USDC ATA + temporary wSOL account (rent),
+ *  Lighthouse memory rent (refunded in the same tx) and the fee. */
+export const SOL_SWEEP_RESERVE = 2n * BigInt(TOKEN_ACCOUNT_RENT) + 3_000_000n;
+/** Rough fee per cash-out tx: 5,000 base + SEND_CU × CU price. */
+const TX_FEE_EST = 5_000n + BigInt(Math.ceil((SEND_CU * CU_PRICE_MICROLAMPORTS) / 1e6));
+
+const solSellable = (lamports: bigint) => (lamports - SOL_SWEEP_RESERVE >= SOL_SWEEP_MIN ? lamports - SOL_SWEEP_RESERVE : 0n);
+
+export interface CashOutPlan {
+  /** Priced non-USDC coins, one swap tx each (own Lighthouse floor), biggest first. */
+  coins: HeldToken[];
+  /** No CoinGecko price, so no floor to promise: these stay in the link. */
+  unpriced: HeldToken[];
+  usdc?: HeldToken;
+  /** Lamports the last tx would sell right now (0 = not enough). */
+  solSellRaw: bigint;
+  /** A last tx: send the held USDC on and sell the leftover SOL (projected after the coin txs refund their rent). */
+  final: boolean;
+  steps: number;
+}
+
+/** Pure: which txs a cash-out needs. `skip`: mints already sold in this run (guards against a lagging RPC read). */
+export function planCashOut(h: { lamports: number; tokens: HeldToken[] }, opts: { skip?: string[]; includeSol?: boolean } = {}): CashOutPlan {
+  const skip = new Set(opts.skip ?? []);
+  const rest = h.tokens.filter((t) => t.mint !== USDC_MINT && t.amountRaw > 0n && !skip.has(t.mint));
+  const usd = (t: HeldToken) => t.uiAmount * (t.priceUsd ?? 0);
+  const coins = rest.filter((t) => (t.priceUsd ?? 0) > 0).sort((x, y) => usd(y) - usd(x));
+  const unpriced = rest.filter((t) => !((t.priceUsd ?? 0) > 0));
+  const usdc = h.tokens.find((t) => t.mint === USDC_MINT);
+  const includeSol = opts.includeSol ?? true;
+  const solSellRaw = includeSol ? solSellable(BigInt(h.lamports)) : 0n;
+  // Each coin tx closes that coin's token account (rent back to the key) and pays one fee.
+  const projected = BigInt(h.lamports) + BigInt(coins.length) * (BigInt(TOKEN_ACCOUNT_RENT) - TX_FEE_EST);
+  const final = (usdc?.amountRaw ?? 0n) > 0n || (includeSol && solSellable(projected) > 0n);
+  return { coins, unpriced, usdc, solSellRaw, final, steps: coins.length + (final ? 1 : 0) };
+}
+
+type SwapSrc = { mint: string; amountRaw: bigint; decimals: number; multiplier: number; priceUsd?: number; tokenAccount: string; tokenProgram: 'spl' | 'token-2022' };
+
+/** Jupiter swap of `src` into `usdcDst`, wrapped in a Lighthouse delta check (≥ CoinGecko price × (1 − 1.5%)). */
+async function swapToUsdc(conn: Connection, from: PublicKey, usdcDst: PublicKey, src: SwapSrc, closeSource: boolean) {
+  const isSol = src.tokenAccount === ''; // the key's own lamports (a wSOL token account is swapped as a token)
+  const priceUsd = src.priceUsd ?? (await quoteFor(isSol || src.mint === WSOL_MINT ? 'sol' : (findPick(src.mint)?.id ?? src.mint)))?.priceUsd;
+  if (!priceUsd) throw new ClaimError('OTHER', 'CoinGecko has no price for this coin right now, so we can\'t promise a cash-out amount');
+  const usdIn = rawToUi(src.amountRaw, src.decimals, src.multiplier) * priceUsd;
+  const floorUsdcRaw = computeFloorRaw({ usdcRaw: BigInt(Math.floor(usdIn * 1e6)), priceUsd: 1, decimals: 6, tolerancePct: DEFAULT_TOLERANCE_PCT });
+  const quote = await getQuote({ inputMint: src.mint, outputMint: USDC_MINT, amount: src.amountRaw, maxAccounts: 28 });
+  const si = await getSwapInstructions({ quote, userPublicKey: from.toBase58(), destinationTokenAccount: usdcDst.toBase58(), wrapAndUnwrapSol: isSol });
+  const alts: AddressLookupTableAccount[] = [];
+  for (const addr of si.addressLookupTableAddresses ?? []) {
+    const r = await conn.getAddressLookupTable(new PublicKey(addr));
+    if (r.value) alts.push(r.value);
+  }
+  const [memory, bump] = memoryPda(from);
+  const ixs: TransactionInstruction[] = [
+    ...(si.setupInstructions ?? []).map(toIx),
+    memoryWriteIx({ payer: from, memory, bump, source: usdcDst, writeType: { kind: 'AccountData', offset: 64, length: 8 } }),
+    toIx(si.swapInstruction),
+    ...(si.cleanupInstruction ? [toIx(si.cleanupInstruction)] : []),
+    assertAccountDeltaIx({ memory, target: usdcDst, assertion: { kind: 'DataU64', aOffset: 0, bOffset: 64, value: floorUsdcRaw, op: IntegerOperator.GreaterThanOrEqual } }),
+    memoryCloseIx({ payer: from, memory, bump }),
+  ];
+  if (!isSol && closeSource) ixs.push(createCloseAccountInstruction(new PublicKey(src.tokenAccount), from, from, [], src.tokenProgram === 'token-2022' ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID));
+  return { ixs, alts, swap: { mint: src.mint, inRaw: src.amountRaw, floorUsdcRaw, expectedUsdcRaw: BigInt(quote.outAmount), route: routeLabel(quote) } };
+}
+
+/**
+ * Exchange (cash out), one step per call, built from what the key holds now: the biggest priced coin left is sold
+ * to USDC straight into the exchange's USDC ATA (own floor); once none is left, the last tx sends the key's USDC on
+ * and sells the leftover SOL (beyond fees and rent) into the same ATA. The browser signs and sends each step, then
+ * asks for the next. `only` (stand-in simulations): build that coin's step (a mint) or 'final' regardless of order.
+ */
+async function buildCashOutStep(
+  conn: Connection, from: PublicKey, to: PublicKey, h: Holding, base: TransactionInstruction[], blockhash: string,
+  opts: { mints?: string[]; standIn?: boolean; skip?: string[]; only?: string },
+): Promise<BuiltHoldingSend> {
+  const plan = planCashOut(h, { skip: opts.skip, includeSol: !opts.mints || opts.mints.includes('sol') });
   const usdcDst = getAssociatedTokenAddressSync(USDC, to, true);
   const body: TransactionInstruction[] = [createAssociatedTokenAccountIdempotentInstruction(from, usdcDst, to, USDC)];
   const moved: BuiltHoldingSend['moved'] = [];
-  const usdcHeld = h.tokens.find((t) => t.mint === USDC_MINT);
-  if (usdcHeld && usdcHeld.amountRaw > 0n) {
-    body.push(createTransferCheckedInstruction(new PublicKey(usdcHeld.tokenAccount), USDC, usdcDst, from, usdcHeld.amountRaw, 6));
-    moved.push({ mint: USDC_MINT, amountRaw: usdcHeld.amountRaw });
-  }
-  if (usdcHeld) body.push(createCloseAccountInstruction(new PublicKey(usdcHeld.tokenAccount), from, from));
-  const others = h.tokens.filter((t) => t.mint !== USDC_MINT && t.amountRaw > 0n);
-  if (others.length > 1) throw new ClaimError('OVERSIZE', 'Cash out one coin at a time: this link holds more than one');
-
+  const target = opts.only ?? plan.coins[0]?.mint ?? (plan.final || plan.usdc ? 'final' : undefined);
+  if (!target) throw new ClaimError('EMPTY_GIFT', plan.unpriced.length ? 'Nothing left we can price: the rest stays in your link' : 'Nothing to cash out');
+  const step = { kind: (target === 'final' ? 'final' : 'swap') as 'swap' | 'final', remaining: Math.max(1, plan.steps), unpriced: plan.unpriced.map((t) => t.mint) };
   let swapInfo: BuiltHoldingSend['swap'];
   let alts: AddressLookupTableAccount[] = [];
-  // A SOL holding is the key's own lamports: keep enough for fees, the exchange ATA, the wSOL account and memory rent.
-  const solRaw = opts.standIn ? 50_000_000n : BigInt(Math.max(0, h.lamports - 2 * TOKEN_ACCOUNT_RENT - 3_000_000));
-  const src = others[0] ?? (solRaw > 1_000_000n && (!opts.mints || opts.mints.includes('sol')) ? { mint: WSOL_MINT, amountRaw: solRaw, priceUsd: undefined as number | undefined, decimals: 9, multiplier: 1, tokenAccount: '', tokenProgram: 'spl' as const } : undefined);
-  if (src) {
-    const priceUsd = src.priceUsd ?? (await quoteFor(src.mint === WSOL_MINT ? 'sol' : (findPick(src.mint)?.id ?? src.mint)))?.priceUsd;
-    if (!priceUsd) throw new ClaimError('OTHER', 'CoinGecko has no price for this coin right now, so we can\'t promise a cash-out amount');
-    const usdIn = rawToUi(src.amountRaw, src.decimals, src.multiplier) * priceUsd;
-    const floorUsdcRaw = computeFloorRaw({ usdcRaw: BigInt(Math.floor(usdIn * 1e6)), priceUsd: 1, decimals: 6, tolerancePct: DEFAULT_TOLERANCE_PCT });
-    const isSol = src.tokenAccount === ''; // the key's own lamports (a wSOL token account is swapped as a token)
-    const quote = await getQuote({ inputMint: src.mint, outputMint: USDC_MINT, amount: src.amountRaw, maxAccounts: 28 });
-    const si = await getSwapInstructions({ quote, userPublicKey: from.toBase58(), destinationTokenAccount: usdcDst.toBase58(), wrapAndUnwrapSol: isSol });
-    for (const addr of si.addressLookupTableAddresses ?? []) {
-      const r = await conn.getAddressLookupTable(new PublicKey(addr));
-      if (r.value) alts.push(r.value);
+
+  if (target !== 'final') {
+    const coin = plan.coins.find((t) => t.mint === target);
+    if (!coin) throw new ClaimError('OTHER', 'That coin is not in this link, or has no price');
+    const amountRaw = opts.standIn ? BigInt(Math.min(Number(coin.amountRaw), STANDIN_UNITS * 10 ** coin.decimals)) : coin.amountRaw;
+    const s = await swapToUsdc(conn, from, usdcDst, { ...coin, amountRaw }, !opts.standIn);
+    body.push(...s.ixs); alts = s.alts; swapInfo = s.swap;
+    moved.push({ mint: coin.mint, amountRaw });
+  } else {
+    const u = plan.usdc;
+    const usdcRaw = u ? (opts.standIn ? (u.amountRaw < 1_000_000n ? u.amountRaw : 1_000_000n) : u.amountRaw) : 0n;
+    if (u && usdcRaw > 0n) {
+      body.push(createTransferCheckedInstruction(new PublicKey(u.tokenAccount), USDC, usdcDst, from, usdcRaw, 6));
+      moved.push({ mint: USDC_MINT, amountRaw: usdcRaw });
     }
-    const [memory, bump] = memoryPda(from);
-    body.push(
-      ...(si.setupInstructions ?? []).map(toIx),
-      memoryWriteIx({ payer: from, memory, bump, source: usdcDst, writeType: { kind: 'AccountData', offset: 64, length: 8 } }),
-      toIx(si.swapInstruction),
-      ...(si.cleanupInstruction ? [toIx(si.cleanupInstruction)] : []),
-      assertAccountDeltaIx({ memory, target: usdcDst, assertion: { kind: 'DataU64', aOffset: 0, bOffset: 64, value: floorUsdcRaw, op: IntegerOperator.GreaterThanOrEqual } }),
-      memoryCloseIx({ payer: from, memory, bump }),
-    );
-    if (!isSol) body.push(createCloseAccountInstruction(new PublicKey(src.tokenAccount), from, from, [], src.tokenProgram === 'token-2022' ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID));
-    moved.push({ mint: src.mint, amountRaw: src.amountRaw });
-    swapInfo = { mint: src.mint, inRaw: src.amountRaw, floorUsdcRaw, expectedUsdcRaw: BigInt(quote.outAmount), route: routeLabel(quote) };
+    if (u && !opts.standIn) body.push(createCloseAccountInstruction(new PublicKey(u.tokenAccount), from, from));
+    const solRaw = opts.standIn ? 50_000_000n : plan.solSellRaw;
+    if (solRaw > 0n && (!opts.mints || opts.mints.includes('sol'))) {
+      const s = await swapToUsdc(conn, from, usdcDst, { mint: WSOL_MINT, amountRaw: solRaw, decimals: 9, multiplier: 1, tokenAccount: '', tokenProgram: 'spl' }, false);
+      body.push(...s.ixs); alts = s.alts; swapInfo = s.swap;
+      moved.push({ mint: WSOL_MINT, amountRaw: solRaw });
+    }
+    if (!moved.length) throw new ClaimError('EMPTY_GIFT', 'Nothing to cash out');
   }
-  if (!moved.length) throw new ClaimError('EMPTY_GIFT', 'Nothing to cash out');
   const built = compileClaim(from, [...base, ...body], alts, blockhash);
-  if (built.size === null) throw new ClaimError('OVERSIZE', 'The cash-out swap does not fit in one transaction');
-  return { tx: built.tx, txBase64: Buffer.from(built.tx.serialize()).toString('base64'), sizeBytes: built.size, sweepLamports: 0, mode: a.mode, moved, swap: swapInfo, watch: usdcDst };
+  if (built.size === null) throw new ClaimError('OVERSIZE', 'This cash-out step does not fit in one transaction');
+  return { tx: built.tx, txBase64: Buffer.from(built.tx.serialize()).toString('base64'), sizeBytes: built.size, sweepLamports: 0, mode: 'exchange', moved, swap: swapInfo, watch: usdcDst, step };
 }

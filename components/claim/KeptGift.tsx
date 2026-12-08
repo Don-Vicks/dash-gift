@@ -2,18 +2,19 @@
 // "Your gift since you got it": opened from her saved link (/k/<pk>#<seed>), days later.
 // Live value: GET /api/holding/<pk> (what the link holds on chain, priced in naira by CoinGecko).
 // Send it on: a new link key gets everything (POST /api/holding/send mode "link"); Cash out: swap to USDC into an
-// exchange's USDC deposit address (mode "exchange", Lighthouse floor at CoinGecko's price). The kept key signs here.
+// exchange's USDC deposit address (mode "exchange": one tx per coin, each with a Lighthouse floor at CoinGecko's price,
+// then a last tx with the USDC and the leftover SOL). The kept key signs here, one tx after another.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
 import bs58 from 'bs58';
 import { BackButton, BottomActions, Button, Caption, Field, LinkButton, Note, Screen, Skeleton, Wordmark, cx, inputCls } from '@/components/ui';
 import { Sparkline } from '@/components/Sparkline';
-import { decodeFragment, keypairFromSeed, newSeed, whatsappShareUrl } from '@/lib/client/gift';
+import { decodeFragment, forgetLinkSeed, keypairFromSeed, newSeed, recallLinkSeed, rememberLinkSeed, whatsappShareUrl } from '@/lib/client/gift';
 import { formatDateWAT, formatNaira, formatPct, formatTimeWAT, nairaAria, priceNgnAt } from '@/lib/client/format';
 import { keptLink } from '@/lib/client/links';
 import { findPick, words } from '@/lib/client/picks';
 import { findKept, upsertKept, type KeptGift as Kept } from '@/lib/client/storage';
-import { claimSubmit, getHistory, getHolding, getHoldingSince, getQuotes, holdingSend } from '@/lib/client/api';
+import { ApiError, claimSubmit, getHistory, getHolding, getHoldingSince, getQuotes, holdingSend } from '@/lib/client/api';
 import { signWithKey } from '@/lib/client/tx';
 import type { HoldingResponse } from '@/lib/api-contract';
 import type { PickQuote } from '@/lib/types';
@@ -31,14 +32,20 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
   const [exchange, setExchange] = useState<string>(EXCHANGES[0]);
   const [newLink, setNewLink] = useState('');
   const [msg, setMsg] = useState('');
+  const [progress, setProgress] = useState<{ n: number; total: number } | null>(null);
+  const [leftBehind, setLeftBehind] = useState(0);
+  const [cashing, setCashing] = useState(false);
   const seen = useRef(false);
 
   useEffect(() => {
     if (seen.current) return;
     seen.current = true;
-    const seed = decodeFragment(window.location.hash);
+    // After a reload the fragment is gone: this tab's sessionStorage copy, else this phone's kept record.
+    const stored = findKept(pk)?.seed;
+    const seed = decodeFragment(window.location.hash) ?? recallLinkSeed('kept', pk) ?? (stored ? bs58.decode(stored) : null);
     if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
     if (!seed || keypairFromSeed(seed).publicKey.toBase58() !== pk) { setState('bad'); return; }
+    rememberLinkSeed('kept', pk, seed);
     let k = findKept(pk);
     if (!k) {
       // Opened on a new phone: remember it here too. Amount at claim time is unknown on this device.
@@ -55,7 +62,11 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
     getQuotes([pick.id]).then((q) => setQuote(q.quotes[0] ?? null)).catch(() => setQuote(null));
   }, [pick]);
 
-  const loadHolding = useCallback(() => getHolding(pk).then(setHolding).catch(() => undefined), [pk]);
+  const loadHolding = useCallback(() => getHolding(pk).then((h) => {
+    setHolding(h);
+    // Found empty: nothing left for a reload to recover.
+    if (h.lamports === 0 && h.tokens.every((t) => t.amountRaw === '0')) forgetLinkSeed('kept', pk);
+  }).catch(() => undefined), [pk]);
   // Claim-time naira price per token. This phone recorded ngnAtClaim when it claimed; on another phone, read the
   // CoinGecko price time from the claim memo and look up that day's naira price in /api/cg/history.
   const [claimUnitNgn, setClaimUnitNgn] = useState<number | null>(null);
@@ -112,12 +123,52 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
     // Keep the new seed on this phone BEFORE anything moves, so a closed tab can't lose the gift.
     upsertKept({ pubkey: to, seed: bs58.encode(seed), link, pickId: kept.pickId, fromGift: pk, claimedAt: Date.now(), saved: false });
     setNewLink(link);
-    if (await move(to, 'link')) setMode('sent-on');
+    if (await move(to, 'link')) { forgetLinkSeed('kept', pk); setMode('sent-on'); }
   };
 
+  // Cash out: ask for the next step, sign, send, wait for it to confirm, repeat. Each step is built from what the
+  // link holds now, so a reload or a failed step just picks up where it stopped.
   const cashOut = async () => {
-    try { new PublicKey(addr.trim()); } catch { setMsg("That address doesn't look right. Copy it again from your app."); return; }
-    if (await move(addr.trim(), 'exchange')) setMode('cashed');
+    const to = addr.trim();
+    try { new PublicKey(to); } catch { setMsg("That address doesn't look right. Copy it again from your app."); return; }
+    if (!kept) return;
+    setMode('busy'); setCashing(true); setMsg(''); setProgress(null);
+    const key = keypairFromSeed(bs58.decode(kept.seed));
+    const sold: string[] = [];
+    let done = 0;
+    let total = 1;
+    let leftUnpriced = 0;
+    try {
+      for (let guard = 0; guard < 25; guard++) {
+        let plan;
+        try {
+          plan = await holdingSend({ from: pk, to, mode: 'exchange', skip: sold });
+        } catch (e) {
+          // After at least one step, "nothing (left) to cash out" means we're finished.
+          if (done > 0 && e instanceof ApiError && e.status === 409 && /nothing|empty/i.test(e.message)) break;
+          throw e;
+        }
+        leftUnpriced = plan.step?.unpriced.length ?? 0;
+        setLeftBehind(leftUnpriced);
+        total = Math.max(total, done + (plan.step?.remaining ?? 1));
+        setProgress({ n: done + 1, total });
+        if (plan.sim && !plan.sim.ok) throw new Error(plan.sim.err ?? 'The network said no. Nothing moved.');
+        await claimSubmit({ signedTxBase64: signWithKey(plan.txBase64, key) });
+        done++;
+        if (plan.step?.kind === 'swap' && plan.swap) sold.push(plan.swap.mint);
+        if (!plan.step || plan.step.kind === 'final') break;
+      }
+      void loadHolding();
+      if (!leftUnpriced) forgetLinkSeed('kept', pk);
+      setMode('cashed');
+    } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      setMsg(done > 0 ? `${done} of ${total} went through, then this stopped: ${m} Tap Cash out again to finish the rest.` : m);
+      void loadHolding();
+      setMode('error');
+    } finally {
+      setProgress(null); setCashing(false);
+    }
   };
 
   if (state === 'loading') return <Screen><Skeleton className="mt-20 h-12 w-48" /></Screen>;
@@ -160,11 +211,12 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
         <Wordmark />
         <h1 className="title mt-8">On its way to {exchange}</h1>
         <p className="mt-2 text-muted-foreground">It arrives as dollars (USDC). Sell it for naira in the {exchange} app.</p>
+        {leftBehind > 0 ? <Note className="mt-4">{leftBehind === 1 ? 'One coin' : `${leftBehind} coins`} had no CoinGecko price, so we couldn&apos;t promise an amount. {leftBehind === 1 ? 'It stays' : 'They stay'} in your link.</Note> : null}
         <BottomActions><LinkButton href="/">Done</LinkButton></BottomActions>
       </Screen>
     );
   }
-  if (mode === 'cashout' || (mode === 'error' && addr)) {
+  if (mode === 'cashout' || (mode === 'error' && addr) || cashing) {
     return (
       <Screen>
         <BackButton onClick={() => { setMode('view'); setMsg(''); }} />
@@ -181,7 +233,8 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
           </Field>
           {msg ? <Note>{msg}</Note> : null}
         </div>
-        <BottomActions><Button onClick={() => void cashOut()} disabled={!addr.trim()}>Cash out {formatNaira(nowNgn)}</Button></BottomActions>
+        {mode === 'busy' && progress ? <p className="mt-4 text-sm text-muted-foreground" aria-live="polite">{progress.total > 1 ? `Changing to dollars: ${progress.n} of ${progress.total}` : 'Changing to dollars'}</p> : null}
+        <BottomActions><Button onClick={() => void cashOut()} disabled={!addr.trim() || mode === 'busy'}>{mode === 'busy' ? 'Moving it…' : `Cash out ${formatNaira(nowNgn)}`}</Button></BottomActions>
       </Screen>
     );
   }
