@@ -68,6 +68,14 @@ const PROMISES = [
   { t: 'Not opened? Take it back', d: 'Until it is opened, the sender can take a gift back in one tap. An optional PIN keeps a forwarded link from being opened by the wrong person.' },
 ];
 
+const REPO = 'https://github.com/Don-Vicks/dash-gift';
+const CHECKS = [
+  { t: 'The code', href: REPO },
+  { t: 'Each promise and the test behind it', href: `${REPO}#for-judges` },
+  { t: 'The latest test run', href: `${REPO}/blob/main/evidence/2026-12-08/proof.txt` },
+  { t: 'Real people trying it', href: `${REPO}/blob/main/PILOT.md` },
+];
+
 export function Landing({ onSend }: { onSend: () => void }) {
   return (
     <main className="min-h-dvh">
@@ -160,6 +168,18 @@ export function Landing({ onSend }: { onSend: () => void }) {
         <div className="mx-auto mt-6 flex max-w-[360px] flex-col gap-2">
           <LinkButton href="/demo">Try a demo gift</LinkButton>
           <Button variant="link" onClick={onSend}>or send a real Dash</Button>
+        </div>
+      </section>
+
+      <section aria-labelledby="check-it" className="mx-auto w-full max-w-[1080px] px-5 pb-10">
+        <div className="rounded-[20px] border border-border bg-card p-5">
+          <h2 id="check-it" className="font-[650]">Check it yourself</h2>
+          <p className="mt-1 leading-6 text-muted-foreground">The code is open. Each promise on this page has a test you can run, with no wallet and no money.</p>
+          <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
+            {CHECKS.map((c) => (
+              <li key={c.href}><a href={c.href} className="text-primary underline underline-offset-4">{c.t}</a></li>
+            ))}
+          </ul>
         </div>
       </section>
 

@@ -6,11 +6,27 @@ import { SprayDemo } from '@/components/spray/SprayDemo';
 
 export const metadata: Metadata = { title: 'Spray at the party' };
 
+// Plain server HTML, so a reader without JavaScript (or a crawler) still learns what Spray does.
+const STEPS = (
+  <noscript>
+    <div style={{ maxWidth: 560, margin: '0 auto', padding: 20 }}>
+      <h1>Spray at the party</h1>
+      <p>This page needs JavaScript. With it on:</p>
+      <ol>
+        <li>The host sets a naira total and how many shares, then approves it in their wallet once or twice.</li>
+        <li>Dash makes one link. The host puts it in the group chat or shows its QR code on the TV.</li>
+        <li>Each guest opens the link, types a name and catches the next free share, first come first served.</li>
+        <li>The TV screen shows each name as they catch one. To see it with pretend guests and no money, open /spray?demo=1.</li>
+      </ol>
+    </div>
+  </noscript>
+);
+
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
 // /spray?demo=1 is the zero-funds party screen: simulated guests, no wallet, no transactions.
 export default async function SprayPage({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
-  if (sp.demo === '1') return <SpraySkin><SprayDemo /></SpraySkin>;
-  return <WalletProvider><SpraySkin><SpraySetup /></SpraySkin></WalletProvider>;
+  if (sp.demo === '1') return <>{STEPS}<SpraySkin><SprayDemo /></SpraySkin></>;
+  return <>{STEPS}<WalletProvider><SpraySkin><SpraySetup /></SpraySkin></WalletProvider></>;
 }
