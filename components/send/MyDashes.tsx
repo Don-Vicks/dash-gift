@@ -5,7 +5,7 @@ import { useWallet } from '@solana/wallet-adapter-react';
 import { useWalletModal } from '@solana/wallet-adapter-react-ui';
 import bs58 from 'bs58';
 import { Button, Caption, Note, cx } from '@/components/ui';
-import { claimSubmit, getGift, reclaimPlan } from '@/lib/client/api';
+import { ClaimPendingError, claimSubmit, getGift, reclaimPlan } from '@/lib/client/api';
 import { formatDateWAT, formatNaira } from '@/lib/client/format';
 import { keypairFromSeed, pinKeypairAsync } from '@/lib/client/gift';
 import { listDashes, patchDash, type MyDash } from '@/lib/client/storage';
@@ -51,7 +51,8 @@ export function MyDashes() {
       reload();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      setErr(/EMPTY|claimed|already/i.test(msg) ? 'Too late: this gift was just opened.' : `Couldn't take it back: ${msg}`);
+      // Sent but not seen yet: not a failure, so don't say "couldn't".
+      setErr(e instanceof ClaimPendingError ? msg : /EMPTY|claimed|already/i.test(msg) ? 'Too late: this gift was just opened.' : `Couldn't take it back: ${msg}`);
     } finally {
       setBusy(null); setConfirming(null);
     }
