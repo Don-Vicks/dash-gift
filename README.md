@@ -13,6 +13,8 @@ Pick Apple, then watch the real mainnet simulation pass. Until the first funded 
 pnpm i && pnpm demo-claim --pick aaplx && pnpm attack all
 ```
 
+Or run every check at once and save the output: `pnpm proof` (see [Claims to commands](#claims-to-commands)).
+
 [![CI](https://github.com/Don-Vicks/dash-gift/actions/workflows/ci.yml/badge.svg)](https://github.com/Don-Vicks/dash-gift/actions/workflows/ci.yml)
 
 **Proof:** [Claims to commands](#claims-to-commands) · [Status table](#status) · [PILOT.md](PILOT.md) (real-user sessions, filled in as they happen) · [How CoinGecko API is used](#how-coingecko-api-is-used) · [How Solana is used](#how-solana-is-used)
@@ -62,9 +64,13 @@ Every row is a command that needs no keys and no funds. They read mainnet and si
 | A link to any wallet can't preview as a big gift | `pnpm attack fake-preview` | `/g/<any wallet>` shows an amount only if the key holds about the SOL a Dash carries and no more than the largest Dash (₦2,000,000, plus 5% for the rate); otherwise the plain "You've been sent a Dash" card | Pass, 8 Dec 2026: `/g/1111…1111` holds about ₦13.5M of USDC and 1 lamport, card shows no amount; a real-looking ₦30,000 gift still shows ₦30,000 |
 | A real claim obeyed its promise | `pnpm verify-claim <signature>` | Decodes the Lighthouse instruction bytes, recomputes the floor from the memo price and the multiplier, checks CoinGecko history within a band, checks the balance change ≥ floor | Needs a real claim signature; not run yet (see Status) |
 
-`pnpm attack all` runs every attack in the suite. `pnpm test` runs the unit tests (floor maths with the scaled-UI multiplier, the badge, Lighthouse encoders, tx size, link and WhatsApp encoding, spray).
+`pnpm attack all` runs every attack in the suite. Add `--brief` for one short line per attack, for example `✔ short-fill      Lighthouse 0x1771 revert, nothing moved`.
+
+`pnpm proof` runs `pnpm typecheck`, `pnpm test`, `pnpm attack all`, `pnpm demo-claim` for Dollars, SOL and Apple shares (`--all` adds the other picks) and a 3-share Spray, one after another. It writes the full output to `evidence/<date>/proof.txt`, headed with the UTC time, the git commit, the RPC host (host only, never a key) and the price source of each pick. It ends with a PASS/FAIL table that gives the line in the file behind each row. A failed step is written down as failed, not rerun. An Apple, Tesla, Nvidia, S&P 500 or gold-shares claim that fails while the US market is closed is marked `FAIL*` (thin pools, see Known limits). `pnpm test` runs the unit tests (floor maths with the scaled-UI multiplier, the badge, Lighthouse encoders, tx size, link and WhatsApp encoding, spray).
 
 If the public RPC rate-limits you, wait a minute and run again, or set `SOLANA_RPC_URL`.
+
+Every script prints `bigint: Failed to load bindings, pure JS will be used`. It is harmless: `bigint-buffer` (pulled in by `@solana/spl-token`) falls back to plain JavaScript.
 
 ## Status
 

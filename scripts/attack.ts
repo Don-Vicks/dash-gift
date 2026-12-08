@@ -1,4 +1,4 @@
-// pnpm attack <short-fill|rug-token|token2022-trap|double-claim|bad-link|wrong-pin|spray-race|holding-empty|stale-price|token-account-address|fake-preview|all>
+// pnpm attack <short-fill|rug-token|token2022-trap|double-claim|bad-link|wrong-pin|spray-race|holding-empty|stale-price|token-account-address|fake-preview|all> [--brief]
 // Each attack runs against Solana mainnet in simulation only. No keys, no funds; nothing is submitted.
 import { Keypair, PublicKey } from '@solana/web3.js';
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
@@ -14,15 +14,17 @@ import { getQuoteForPick } from '@/lib/solana/picks';
 import { clearCache } from '@/lib/coingecko/client';
 import { buildSprayMemo, envelopeKeypair, sharePubkeys } from '@/lib/solana/spray';
 import { arg, ClaimError, resolvePickOrExit, runClaimSim, sleep } from './_common';
+import { briefLine } from './_proof-format';
 
-type Result = { pass: boolean; skipped?: boolean; line: string };
+/** `line`: the full evidence line (default, and in proof.txt). `brief`: what the attack shows, for `--brief` (video). */
+type Result = { pass: boolean; skipped?: boolean; line: string; brief?: string };
 
 async function shortFill(): Promise<Result> {
   const pick = resolvePickOrExit(arg('pick', 'aaplx')!);
   const r = await runClaimSim(pick, 14_200_000n, { floorBump: 1.05 });
   const lh = (r.sim.logs ?? []).filter((l) => /L2TExM|0x1771|failed/i.test(l)).slice(-1)[0] ?? '';
   if (!r.sim.ok && r.sim.code === 'PRICE_MOVED') {
-    return { pass: true, line: `short-fill: floor set to CoinGecko promise +5% (${r.built.floorRaw} raw ${pick.symbol}) → simulation reverted by Lighthouse 0x1771 (PRICE_MOVED), nothing moved ✔  [${lh.trim()}]` };
+    return { pass: true, brief: 'Lighthouse 0x1771 revert, nothing moved', line: `short-fill: floor set to CoinGecko promise +5% (${r.built.floorRaw} raw ${pick.symbol}) → simulation reverted by Lighthouse 0x1771 (PRICE_MOVED), nothing moved ✔  [${lh.trim()}]` };
   }
   return { pass: false, line: `short-fill: expected a Lighthouse revert, got ${r.sim.ok ? 'success' : `${r.sim.code}: ${r.sim.err}`} ✘` };
 }
@@ -63,7 +65,7 @@ async function doubleClaim(): Promise<Result> {
   // Even if a client skipped that check, the chain refuses: simulate the full claim from the empty key.
   const r = await runClaimSim(pick, 14_200_000n, { giftPubkey: empty, skipGiftCheck: true });
   const pass = firstOk && pre.endsWith('EMPTY_GIFT') && !r.sim.ok && r.sim.code === 'EMPTY_GIFT';
-  return { pass, line: `double-claim: ${first}; a claim from an emptied key → ${pre}; mainnet simulation → ${r.sim.ok ? 'success' : `${r.sim.code} (${String(r.sim.err).slice(0, 60)})`} ${pass ? '✔' : '✘'}` };
+  return { pass, brief: 'emptied gift refused: EMPTY_GIFT', line: `double-claim: ${first}; a claim from an emptied key → ${pre}; mainnet simulation → ${r.sim.ok ? 'success' : `${r.sim.code} (${String(r.sim.err).slice(0, 60)})`} ${pass ? '✔' : '✘'}` };
 }
 
 async function badLink(): Promise<Result> {
@@ -79,7 +81,7 @@ async function badLink(): Promise<Result> {
   const tampered = bs58.decode(frag.slice(0, -1) + (frag.endsWith('1') ? '2' : '1'));
   const mismatch = tampered.length !== 32 || !linkMatches(realPk, tampered);
   const pass = s.usdcRaw === 0n && s.lamports === 0 && mismatch;
-  return { pass, line: `bad-link: random seed → ${kp.publicKey.toBase58().slice(0, 8)}… holds ${s.usdcRaw} USDC, ${s.lamports} lamports; tampered fragment derives a different key: ${mismatch} ${pass ? '✔' : '✘'}` };
+  return { pass, brief: 'tampered link finds 0 USDC, 0 SOL', line: `bad-link: random seed → ${kp.publicKey.toBase58().slice(0, 8)}… holds ${s.usdcRaw} USDC, ${s.lamports} lamports; tampered fragment derives a different key: ${mismatch} ${pass ? '✔' : '✘'}` };
 }
 
 async function wrongPin(): Promise<Result> {
@@ -105,6 +107,7 @@ async function wrongPin(): Promise<Result> {
   const pass = rightOk && wrong !== pathPk && noPin !== pathPk && s.usdcRaw === 0n && s.lamports === 0 && pre.endsWith('EMPTY_GIFT');
   return {
     pass,
+    brief: 'wrong PIN opens an empty key',
     line: `wrong-pin: right PIN derives the path key: ${rightOk}; wrong PIN → ${wrong.slice(0, 8)}… holds ${s.usdcRaw} USDC, ${s.lamports} lamports; claim with it → ${pre}; seed without PIN ≠ path key: ${noPin !== pathPk} ${pass ? '✔' : '✘'}`,
   };
 }
@@ -114,7 +117,7 @@ async function rugToken(): Promise<Result> {
   try {
     ({ getBadge } = await import('@/lib/coingecko/badge'));
   } catch {
-    return { pass: true, skipped: true, line: 'rug-token: skipped, @/lib/coingecko/badge not available yet' };
+    return { pass: true, skipped: true, brief: 'skipped, badge module missing', line: 'rug-token: skipped, @/lib/coingecko/badge not available yet' };
   }
   const fake = await getBadge!(DEMO_FAKES.fakePaxg);
   const usdc = await getBadge!(USDC_MINT);
@@ -122,6 +125,7 @@ async function rugToken(): Promise<Result> {
   const pass = fake.verdict === 'refused' && usdc.verdict !== 'refused' && aaplx.verdict !== 'refused';
   return {
     pass,
+    brief: 'fake PAXG refused; USDC, AAPLx allowed',
     line: `rug-token: fake PAXG → ${fake.verdict} [${fake.reasonCodes.join(', ')}]; USDC → ${usdc.verdict} (Tier ${usdc.tier}); AAPLx → ${aaplx.verdict} (Tier ${aaplx.tier}) ${pass ? '✔' : '✘'}`,
   };
 }
@@ -143,6 +147,7 @@ async function token2022Trap(): Promise<Result> {
     && aaplx.verdict !== 'refused' && Boolean(issuerLine);
   return {
     pass,
+    brief: 'PYUSD refused: maker can take it back',
     line: `token2022-trap: PYUSD (not allowlisted) on chain [${chain.codes.join(', ')}] → ${trap.verdict} [${trap.reasonCodes.join(', ')}]; AAPLx → ${aaplx.verdict} (Tier ${aaplx.tier}): "${issuerLine ?? 'no issuer line'}" ${pass ? '✔' : '✘'}`,
   };
 }
@@ -164,7 +169,7 @@ async function sprayRace(): Promise<Result> {
   await sleep(500);
   const r = await runClaimSim(pick, 1_000_000n, { giftPubkey: shares[0], skipGiftCheck: true });
   const pass = pre.endsWith('EMPTY_GIFT') && !r.sim.ok && r.sim.code === 'EMPTY_GIFT';
-  return { pass, line: `spray-race: a taken share (modelled as an empty derived share key) → ${pre}; mainnet simulation → ${r.sim.ok ? 'success' : r.sim.code}; next-share pick: unit tests ${pass ? '✔' : '✘'}` };
+  return { pass, brief: 'taken share refused: EMPTY_GIFT', line: `spray-race: a taken share (modelled as an empty derived share key) → ${pre}; mainnet simulation → ${r.sim.ok ? 'success' : r.sim.code}; next-share pick: unit tests ${pass ? '✔' : '✘'}` };
 }
 
 async function holdingEmpty(): Promise<Result> {
@@ -187,7 +192,7 @@ async function holdingEmpty(): Promise<Result> {
   const done = plan.steps === 0 && !plan.final;
   pass &&= done;
   parts.push(`exchange plan after the last step: ${done ? '0 txs left ✔' : `${plan.steps} left ✘`}`);
-  return { pass, line: `holding-empty: empty kept link → ${parts.join('; ')}` };
+  return { pass, brief: 'empty kept link sends nothing', line: `holding-empty: empty kept link → ${parts.join('; ')}` };
 }
 
 async function stalePrice(): Promise<Result> {
@@ -217,7 +222,7 @@ async function stalePrice(): Promise<Result> {
     if (prev === undefined) delete process.env.COINGECKO_OFFLINE; else process.env.COINGECKO_OFFLINE = prev;
     clearCache();
   }
-  return { pass, line: `stale-price: CoinGecko unreachable, saved price only → ${parts.join('; ')}` };
+  return { pass, brief: 'old price refused: PRICE_STALE', line: `stale-price: CoinGecko unreachable, saved price only → ${parts.join('; ')}` };
 }
 
 async function tokenAccountAddress(): Promise<Result> {
@@ -253,7 +258,7 @@ async function tokenAccountAddress(): Promise<Result> {
     const ok = e instanceof ClaimError && e.code === 'EMPTY_GIFT';
     pass &&= ok; parts.push(`control, cash out → ordinary wallet: ${ok ? 'address accepted ✔' : `${(e as Error).message} ✘`}`);
   }
-  return { pass, line: `token-account-address: ${usdcAccount.slice(0, 8)}… is a USDC token account → ${parts.join('; ')}` };
+  return { pass, brief: 'token account refused: BAD_ADDRESS', line: `token-account-address: ${usdcAccount.slice(0, 8)}… is a USDC token account → ${parts.join('; ')}` };
 }
 
 async function fakePreview(): Promise<Result> {
@@ -275,6 +280,7 @@ async function fakePreview(): Promise<Result> {
   const fmt = (n?: number) => (n === undefined ? 'no amount' : `₦${n.toLocaleString('en-NG')}`);
   return {
     pass,
+    brief: "any wallet's preview shows no amount",
     line: `fake-preview: /g/${target.slice(0, 8)}… holds ${fmt(old)} of USDC and ${state.lamports} lamports → card shows ${fmt(shown)} ${shown === undefined ? '✔' : '✘'}; control, real gift → ${fmt(control)} ${control !== undefined ? '✔' : '✘'}`,
   };
 }
@@ -286,18 +292,22 @@ const ATTACKS: Record<string, () => Promise<Result>> = {
 };
 
 async function main() {
-  const which = process.argv[2] ?? 'all';
+  // pnpm attack [name|all] [--brief]: --brief prints one line of 60 columns or fewer per attack (video).
+  const brief = process.argv.includes('--brief');
+  const which = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'all';
   const names = which === 'all' ? Object.keys(ATTACKS) : [which];
-  if (names.some((n) => !ATTACKS[n])) { console.error(`usage: pnpm attack <${Object.keys(ATTACKS).join('|')}|all>`); process.exit(2); }
+  if (names.some((n) => !ATTACKS[n])) { console.error(`usage: pnpm attack <${Object.keys(ATTACKS).join('|')}|all> [--brief]`); process.exit(2); }
   let failed = 0;
   for (const n of names) {
     try {
       const r = await ATTACKS[n]();
-      console.log(r.line);
+      const mark = r.skipped && r.pass ? '–' : r.pass ? '✔' : '✘';
+      // A failed attack's brief would claim what it didn't show: point to the full line instead.
+      console.log(brief ? briefLine(n, mark, r.pass ? (r.brief ?? 'ok') : 'failed; run without --brief') : r.line);
       if (!r.pass) failed++;
     } catch (e) {
       failed++;
-      console.log(`${n}: error ${(e as Error).message} ✘`);
+      console.log(brief ? briefLine(n, '✘', `error: ${(e as Error).message}`) : `${n}: error ${(e as Error).message} ✘`);
     }
     await sleep(800);
   }
