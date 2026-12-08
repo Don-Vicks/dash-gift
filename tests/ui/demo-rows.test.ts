@@ -54,7 +54,7 @@ describe('demo result rows', () => {
   it('floor maths is written out only when it matches the plan floor', () => {
     // 14.2 ÷ 260 × 0.985 = 0.0537961538…; × (1 + 1e-6), rounded up to 8 decimals = 0.05379621
     const p = plan({ floorUi: 0.05379621, priceUsd: 260 });
-    expect(floorMaths(aaplx, p, 14.2)).toBe('$14.20 ÷ $260 × (1 − 1.5%) = 0.05379621 AAPLx (rounded up, plus one part in a million)');
+    expect(floorMaths(aaplx, p, 14.2)).toBe('$14.20 ÷ $260 × (1 − 1.5%) = 0.05379621 AAPLx (plus one part in a million, then rounded up)');
     expect(floorMaths(aaplx, plan(), 14.2)).toBeNull(); // the fixture's floor doesn't come from 14.2 USDC: no invented sum
     expect(floorMaths(usdc, p, 14.2)).toBeNull();
     expect(floorMaths(aaplx, p, null)).toBeNull();
