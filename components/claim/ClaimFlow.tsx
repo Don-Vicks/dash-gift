@@ -426,6 +426,15 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
   // ---- Render ----
   const banner = demo ? <DemoBanner /> : undefined;
   const p = planPick();
+  // Digital dollars in naira, one source on the Promise screen and the Receipt: CoinGecko's USDC price times the
+  // CoinGecko reference naira rate (the quote's priceNgn). That is the price the server sets the dollars promise
+  // (floorNgn) and "You get about" at, and what a real receipt shows, so the demo cash-out receipt uses it too, not
+  // giftUsd × reference rate (an even ₦20,000 that skips USDC's own price and disagrees with the Promise screen).
+  // Display only: the naira rate source itself is unchanged.
+  const usdcNgnEach = p?.id === 'usdc' && plan && plan.p.expectedOutUi > 0
+    ? plan.p.expectedNgn / plan.p.expectedOutUi
+    : market.quotes.usdc?.priceNgn ?? null;
+  const bankDemoNgn = giftUsd != null && usdcNgnEach ? giftUsd * usdcNgnEach : giftNgn;
   const planningWords = planWait === 2
     ? 'Still working. Slow internet can take up to 30 seconds. Nothing has moved.'
     // Dollars (and every bank cash-out) is no swap, so there is no price to hunt for: just say it is being readied.
@@ -494,8 +503,8 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
         const bank = where === 'bank';
         const rp = bank ? findPick('usdc')! : p;
         return (
-          <Receipt demo pick={rp} receivedNgn={bank ? giftNgn ?? plan.p.expectedNgn : plan.p.expectedNgn} receivedUi={bank ? giftUsd ?? 0 : plan.p.expectedOutUi}
-            floorNgn={bank ? giftNgn ?? plan.p.floorNgn : plan.p.floorNgn} floorUi={bank ? giftUsd ?? undefined : plan.p.floorUi} priceTs={plan.p.priceTs} keptIn={where} exchange={exchange} from={from} onNext={() => setStep('thanks')} />
+          <Receipt demo pick={rp} receivedNgn={bank ? bankDemoNgn ?? plan.p.expectedNgn : plan.p.expectedNgn} receivedUi={bank ? giftUsd ?? 0 : plan.p.expectedOutUi}
+            floorNgn={bank ? bankDemoNgn ?? plan.p.floorNgn : plan.p.floorNgn} floorUi={bank ? giftUsd ?? undefined : plan.p.floorUi} priceTs={plan.p.priceTs} keptIn={where} exchange={exchange} from={from} onNext={() => setStep('thanks')} />
         );
       }
       return p && result ? (
@@ -503,7 +512,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
           keptIn={where} exchange={exchange} signature={result.signature} keptLink={keptLinkStr ?? keptHref} from={from} onNext={() => setStep('thanks')} />
       ) : null;
     case 'thanks':
-      if (demo) return p && plan ? <ThankYou demo from={from} receivedNgn={where === 'bank' ? giftNgn ?? plan.p.expectedNgn : plan.p.expectedNgn} pick={where === 'bank' ? findPick('usdc')! : p} /> : null;
+      if (demo) return p && plan ? <ThankYou demo from={from} receivedNgn={where === 'bank' ? bankDemoNgn ?? plan.p.expectedNgn : plan.p.expectedNgn} pick={where === 'bank' ? findPick('usdc')! : p} /> : null;
       return p && result ? <ThankYou from={from} receivedNgn={result.receivedNgn} pick={p} /> : null;
     case 'demo-result':
       return p && plan ? <DemoResult pick={p} plan={plan.p} giftPubkey={giftPubkey} usdcIn={giftUsd} onAnother={() => { setPlan(null); setStep('choose'); }} onContinue={() => setStep('where')}
