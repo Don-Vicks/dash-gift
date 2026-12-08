@@ -2,29 +2,37 @@ import type { Metadata } from 'next';
 import { ClaimFlow } from '@/components/claim/ClaimFlow';
 import { WalletProvider } from '@/components/WalletProvider';
 import { formatNaira } from '@/lib/client/format';
-import { OG_VERSION } from '@/app/api/og/_lib/card';
+import { cleanText } from '@/app/api/og/_lib/card';
+import { cardAmount } from '@/app/api/og/_lib/amount';
+
+/** Gift card design / data version (2 = amount from the chain). */
+const GIFT_CARD_VERSION = '2';
 
 type Params = Promise<{ pk: string }>;
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 function cardMeta(sp: Record<string, string | string[] | undefined>) {
-  const from = (one(sp.f) ?? '').trim().slice(0, 40) || 'Someone';
+  const from = (one(sp.f) ?? '').trim().slice(0, 40) || 'your friend';
   const message = (one(sp.m) ?? '').trim().slice(0, 120) || undefined;
   const n = Number(one(sp.n));
   const ngn = Number.isFinite(n) && n > 0 ? n : undefined;
   return { from, message, ngn };
 }
 
+// The preview never trusts ?n=: the amount is the gift key's real USDC at CoinGecko's naira rate (cached 60 s).
+// Empty key or RPC trouble → a generic "You've been sent a Dash" card with no amount.
 export async function generateMetadata({ params, searchParams }: { params: Params; searchParams: Search }): Promise<Metadata> {
   const { pk } = await params;
   const sp = await searchParams;
-  const { from, message, ngn } = cardMeta(sp);
-  const title = ngn ? `${from} sent you a Dash: ${formatNaira(ngn)}` : `${from} sent you a Dash`;
+  const from = cleanText(one(sp.f), 24) || 'Your friend';
+  const message = cleanText(one(sp.m), 80) || undefined;
+  const ngn = await cardAmount(pk);
+  const title = ngn ? `${from} sent you a Dash: ${formatNaira(ngn)}` : "You've been sent a Dash";
   const description = message ?? 'Tap to open. Prices by CoinGecko.';
-  // Absolute image URL; only the public f / m / n params. v busts WhatsApp's cache on redesign. Never the fragment.
+  // Absolute image URL; the gift key and the public f / m params only. v busts WhatsApp's cache on redesign. Never the fragment.
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://dashgift.vercel.app';
-  const qs = new URLSearchParams({ f: one(sp.f) ?? '', m: one(sp.m) ?? '', n: one(sp.n) ?? '', v: OG_VERSION });
+  const qs = new URLSearchParams({ k: pk, f: from === 'Your friend' ? '' : from, m: message ?? '', v: GIFT_CARD_VERSION });
   const image = `${site}/api/og/gift?${qs}`;
   return {
     title: { absolute: title },

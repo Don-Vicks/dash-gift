@@ -20,7 +20,7 @@ function dims(b: Buffer) { return { w: b.readUInt32BE(16), h: b.readUInt32BE(20)
 
 describe('og cards', () => {
   it('gift card is a 1200x630 PNG under 300 KB', async () => {
-    const res = await gift(u('/api/og/gift?f=Victor&m=Merry%20Christmas%20Mum&n=20000&v=1'));
+    const res = await gift(u('/api/og/gift?k=not-a-key&f=Victor&m=Merry%20Christmas%20Mum&v=2'));
     expect(res.headers.get('content-type')).toBe('image/png');
     const b = await png(res, 'gift');
     expect(dims(b)).toEqual({ w: 1200, h: 630 });
