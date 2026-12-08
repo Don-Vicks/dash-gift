@@ -12,7 +12,7 @@ import type { ClaimPlanRequest } from '@/lib/api-contract';
 import { getSpray, sprayClaim } from '@/lib/client/api';
 import { decodeFragment } from '@/lib/client/gift';
 import { formatNaira } from '@/lib/client/format';
-import { SPRAY_NAME_MAX, caughtHere, cleanName, envelopeKeypair, forgetSeed, getGuestName, markCaught, recallSeed, rememberSeed, setGuestName, shareKeypair, shareSeed } from '@/lib/client/spray';
+import { SPRAY_NAME_MAX, caughtHere, cleanName, envelopeKeypair, forgetSeed, getGuestName, markCaught, nextFundedShare, recallSeed, rememberSeed, setGuestName, shareKeypair, shareSeed } from '@/lib/client/spray';
 
 type Step = 'loading' | 'bad' | 'mismatch' | 'already' | 'name' | 'finding' | 'filling' | 'gone' | 'claim';
 
@@ -45,7 +45,7 @@ export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }
     try {
       const st = await getSpray(pk, shares);
       if (!st.found) { setStep('filling'); return; }
-      const next = st.shares.filter((s) => s.status === 'funded' && !tried.current.has(s.index)).sort((a, b) => a.index - b.index)[0];
+      const next = nextFundedShare(st.shares, tried.current);
       if (!next) { setStep('gone'); return; }
       // The chain's share list must match what this seed derives (a tampered seed derives other keys).
       if (shareKeypair(seed, next.index).publicKey.toBase58() !== next.pubkey) { setStep('mismatch'); return; }

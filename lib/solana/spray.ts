@@ -33,6 +33,15 @@ export const shareKeypair = (seed: Uint8Array, i: number): Keypair => Keypair.fr
 export const sharePubkeys = (seed: Uint8Array, n: number): string[] =>
   Array.from({ length: n }, (_, i) => shareKeypair(seed, i).publicKey.toBase58());
 
+/**
+ * The share a guest tries next: the lowest-index funded share this guest hasn't tried yet. A share whose claim came
+ * back EMPTY_GIFT (another guest caught it first) goes into `tried`, so a lost race moves on to the next share.
+ * undefined: none left ("All caught").
+ */
+export function nextFundedShare<S extends { index: number; status: string }>(shares: S[], tried: ReadonlySet<number>): S | undefined {
+  return shares.filter((s) => s.status === 'funded' && !tried.has(s.index)).sort((a, b) => a.index - b.index)[0];
+}
+
 /** Guest names go on chain: keep letters, digits, spaces and a few marks; no ':' (the memo separator). */
 export function cleanName(name: string): string {
   return name.normalize('NFC').replace(/[^\p{L}\p{N} .'_-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, SPRAY_NAME_MAX);

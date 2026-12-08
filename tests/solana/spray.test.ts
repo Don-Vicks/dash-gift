@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Keypair, SystemProgram } from '@solana/web3.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import {
-  buildFundMemo, buildSprayMemo, cleanName, envelopeKeypair, minShareRaw, parseFundMemo, parseSprayMemo, shareKeypair, shareSeed,
+  buildFundMemo, buildSprayMemo, cleanName, envelopeKeypair, minShareRaw, nextFundedShare, parseFundMemo, parseSprayMemo, shareKeypair, shareSeed,
   sharePubkeys, splitAmounts, SPRAY_MAX_SHARES,
 } from '@/lib/solana/spray';
 import { planFundingTxs } from '@/lib/solana/spray-fund';
@@ -120,5 +120,22 @@ describe('CoinGecko history band', () => {
     expect(agrees(256, { low: 260, high: 263 })).toBe(true);   // 1.5% under the low
     expect(agrees(250, { low: 260, high: 263 })).toBe(false);
     expect(agrees(270, { low: 260, high: 263 })).toBe(false);
+  });
+});
+
+describe('spray lost race: the guest moves to the next funded share', () => {
+  const list = [
+    { index: 2, status: 'funded' }, { index: 0, status: 'funded' }, { index: 1, status: 'funded' }, { index: 3, status: 'caught' },
+  ];
+  it('first try: the lowest funded share', () => {
+    expect(nextFundedShare(list, new Set())?.index).toBe(0);
+  });
+  it('share 0 came back EMPTY_GIFT (another guest caught it): next is share 1, then share 2', () => {
+    expect(nextFundedShare(list, new Set([0]))?.index).toBe(1);
+    expect(nextFundedShare(list, new Set([0, 1]))?.index).toBe(2);
+  });
+  it('caught, reclaimed and empty shares are never tried; none left → undefined (All caught)', () => {
+    expect(nextFundedShare(list, new Set([0, 1, 2]))).toBeUndefined();
+    expect(nextFundedShare([{ index: 0, status: 'reclaimed' }, { index: 1, status: 'empty' }], new Set())).toBeUndefined();
   });
 });

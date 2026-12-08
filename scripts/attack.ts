@@ -3,7 +3,7 @@
 import { Keypair, PublicKey } from '@solana/web3.js';
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import bs58 from 'bs58';
-import { DEMO_FAKES, GIFT_SOL_LAMPORTS, PRESETS, SIM_STANDIN_WALLET, USDC_MINT } from '@/lib/solana/constants';
+import { DEMO_FAKES, GIFT_SOL_LAMPORTS, PRESETS, SHOWCASE_GIFT_PUBKEY, SIM_STANDIN_WALLET, USDC_MINT } from '@/lib/solana/constants';
 import { cardAmount, clearCardAmountCache, nairaFromUsdc } from '@/app/api/og/_lib/amount';
 import { getNairaRates } from '@/lib/coingecko/rates';
 import { encodePinLink, keypairFromSeed, linkMatches, newSeed, pinKeypair } from '@/lib/solana/gift';
@@ -28,8 +28,29 @@ async function shortFill(): Promise<Result> {
 }
 
 async function doubleClaim(): Promise<Result> {
-  // After a claim the gift key holds nothing. Model the second claim with a fresh, empty key.
-  const empty = Keypair.generate().publicKey.toBase58();
+  // Public RPC simulation can't chain state, so the second claim can't be simulated on top of the first. Two checks:
+  // 1. Claim #1 empties the gift: simulate a full claim of the showcase gift and read its post-state (needs a real
+  //    funded gift: NEXT_PUBLIC_SHOWCASE_GIFT; the stand-in wallet keeps its USDC account, so it can't show this).
+  // 2. An emptied key is refused: the builder (EMPTY_GIFT) and, if a client skipped that, the chain itself.
+  let first = '';
+  let firstOk = true;
+  if (SHOWCASE_GIFT_PUBKEY) {
+    try {
+      // usdcRaw is ignored for a real gift: the builder claims the whole gift so its USDC account can close.
+      const one = await runClaimSim(resolvePickOrExit('usdc'), 1n, { giftPubkey: SHOWCASE_GIFT_PUBKEY });
+      firstOk = one.sim.ok && one.sim.giftPostLamports === 0 && one.sim.giftPostUsdcRaw === 0n;
+      first = one.sim.ok
+        ? `claim #1 of the showcase gift leaves it empty (simulated post-state: ${one.sim.giftPostLamports} lamports, ${one.sim.giftPostUsdcRaw} USDC) ${firstOk ? '✔' : '✘'}`
+        : `claim #1 of the showcase gift → ${one.sim.code} (${String(one.sim.err).slice(0, 60)}) ✘`;
+    } catch (e) {
+      if (!(e instanceof ClaimError && e.code === 'EMPTY_GIFT')) throw e;
+      first = 'post-state check skipped (the showcase gift is already empty)';
+    }
+    await sleep(500);
+  } else {
+    first = 'post-state check skipped (stand-in wallet; set NEXT_PUBLIC_SHOWCASE_GIFT)';
+  }
+  const empty = Keypair.generate().publicKey.toBase58(); // an emptied gift key holds nothing, like this fresh one
   const pick = resolvePickOrExit('aaplx');
   let pre = '';
   try {
@@ -41,8 +62,8 @@ async function doubleClaim(): Promise<Result> {
   await sleep(500);
   // Even if a client skipped that check, the chain refuses: simulate the full claim from the empty key.
   const r = await runClaimSim(pick, 14_200_000n, { giftPubkey: empty, skipGiftCheck: true });
-  const pass = pre.endsWith('EMPTY_GIFT') && !r.sim.ok && r.sim.code === 'EMPTY_GIFT';
-  return { pass, line: `double-claim: ${pre}; mainnet simulation of the second claim → ${r.sim.ok ? 'success' : `${r.sim.code} (${String(r.sim.err).slice(0, 60)})`} ${pass ? '✔' : '✘'}` };
+  const pass = firstOk && pre.endsWith('EMPTY_GIFT') && !r.sim.ok && r.sim.code === 'EMPTY_GIFT';
+  return { pass, line: `double-claim: ${first}; a claim from an emptied key → ${pre}; mainnet simulation → ${r.sim.ok ? 'success' : `${r.sim.code} (${String(r.sim.err).slice(0, 60)})`} ${pass ? '✔' : '✘'}` };
 }
 
 async function badLink(): Promise<Result> {
@@ -127,8 +148,9 @@ async function token2022Trap(): Promise<Result> {
 }
 
 async function sprayRace(): Promise<Result> {
-  // Two guests race for share i: the loser's share is empty. Model the emptied share with a derived key that holds nothing:
-  // the builder refuses it (EMPTY_GIFT), the guest page moves to the next funded share; a chain-level retry also fails.
+  // Two guests race for share i: the loser's share is now empty. Model the taken share with a derived share key that holds
+  // nothing: the builder refuses it (EMPTY_GIFT) and so does the chain. Moving on to the next funded share is the guest
+  // page's job (nextFundedShare, unit-tested in tests/solana/spray.test.ts); simulation can't fund a share to retry.
   const seed = newSeed();
   const shares = sharePubkeys(seed, 3);
   const pick = resolvePickOrExit('usdc');
@@ -142,7 +164,7 @@ async function sprayRace(): Promise<Result> {
   await sleep(500);
   const r = await runClaimSim(pick, 1_000_000n, { giftPubkey: shares[0], skipGiftCheck: true });
   const pass = pre.endsWith('EMPTY_GIFT') && !r.sim.ok && r.sim.code === 'EMPTY_GIFT';
-  return { pass, line: `spray-race: lost race on share 0 → ${pre}; mainnet simulation → ${r.sim.ok ? 'success' : r.sim.code}; guest retries share 1 ${pass ? '✔' : '✘'}` };
+  return { pass, line: `spray-race: a taken share (modelled as an empty derived share key) → ${pre}; mainnet simulation → ${r.sim.ok ? 'success' : r.sim.code}; next-share pick: unit tests ${pass ? '✔' : '✘'}` };
 }
 
 async function holdingEmpty(): Promise<Result> {
