@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClaimPlanResponse } from '@/lib/api-contract';
-import { demoRows } from '@/lib/client/demo-rows';
+import { demoRows, floorMaths } from '@/lib/client/demo-rows';
 import { PRESETS } from '@/lib/solana/constants';
 
 const usdc = PRESETS.find((p) => p.id === 'usdc')!;
@@ -30,9 +30,34 @@ describe('demo result rows', () => {
   it('promise row shows the simulated amount, not the quote', () => {
     const promise = byLabel(demoRows(aaplx, plan()), /Promise/);
     expect(promise.state).toBe('ok');
-    expect(promise.value).toContain('0.0539');
-    expect(promise.value).toContain('(simulated)');
-    expect(promise.value).not.toContain('0.054 ');
+    expect(promise.sub).toContain('0.0539');
+    expect(promise.sub).toContain('(simulated)');
+    expect(promise.sub).not.toContain('0.054 ');
+  });
+
+  it('promise row reads in naira first, token units underneath', () => {
+    // 0.0539 simulated × (₦20,000 / 0.054) = ₦19,963 → ₦19,960; floor ₦19,700.
+    const promise = byLabel(demoRows(aaplx, plan()), /Promise/);
+    expect(promise.value).toBe('₦19,960 ≥ ₦19,700');
+    expect(promise.sub).toMatch(/AAPLx \(simulated\) ≥ .* floor$/);
+  });
+
+  it('never shows the raw route name on the result rows', () => {
+    const rows = demoRows(aaplx, plan({ route: 'GoonFi V2' }));
+    expect(rows.some((r) => /GoonFi|Jupiter\)/.test(r.label + r.value))).toBe(false);
+    expect(byLabel(rows, /Best price/)).toMatchObject({ state: 'ok', value: 'via Jupiter' });
+    const u = demoRows(usdc, plan({ route: 'Direct transfer' }));
+    expect(u.some((r) => /Direct transfer/.test(r.value))).toBe(false);
+    expect(byLabel(u, /Swap/)).toMatchObject({ value: 'No swap needed' });
+  });
+
+  it('floor maths is written out only when it matches the plan floor', () => {
+    // 14.2 ÷ 260 × 0.985 = 0.053796…
+    const p = plan({ floorUi: 0.05379615, priceUsd: 260 });
+    expect(floorMaths(aaplx, p, 14.2)).toBe('$14.20 ÷ $260 × (1 − 1.5%) = 0.05379615 AAPLx (rounded down)');
+    expect(floorMaths(aaplx, plan(), 14.2)).toBeNull(); // the fixture's floor doesn't come from 14.2 USDC: no invented sum
+    expect(floorMaths(usdc, p, 14.2)).toBeNull();
+    expect(floorMaths(aaplx, p, null)).toBeNull();
   });
 
   it('a route out of compute never reads as a failed promise', () => {
@@ -48,6 +73,7 @@ describe('demo result rows', () => {
     expect(promise.state).toBe('no');
     expect(promise.value).toContain('<');
     expect(promise.value).not.toContain('≥');
+    expect(promise.sub).toContain('<');
   });
 
   it('no simulation means no ticks on the result rows', () => {

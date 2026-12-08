@@ -2,11 +2,13 @@
 // behind it, and anything not checked says so (state 'info') instead of showing a tick.
 import type { ClaimPlanResponse } from '@/lib/api-contract';
 import type { Pick } from '@/lib/types';
-import { formatDateWAT, formatNairaPrice, formatQty } from './format';
+import { DEFAULT_TOLERANCE_PCT } from '@/lib/solana/constants';
+import { floorNaira100, formatDateWAT, formatNaira, formatNairaPrice, formatNairaReceived, formatQty } from './format';
 import { words } from './picks';
 
 export type DemoRowState = 'ok' | 'no' | 'info';
-export type DemoRowData = { state: DemoRowState; label: string; value: string };
+/** `sub`: optional small line under the value (token units behind a naira figure). */
+export type DemoRowData = { state: DemoRowState; label: string; value: string; sub?: string };
 
 export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
   const unit = pick.symbol || 'tokens';
@@ -21,7 +23,11 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
         ? { state: 'info', label: 'Price', value: '1 USDC = $1 (no swap)' }
         : { state: 'info', label: `Recorded price from ${formatDateWAT(plan.priceTs)}`, value: unitNgn ? `${formatNairaPrice(unitNgn)} a ${words(pick).one}` : '--' };
 
-  const route: DemoRowData = { state: plan.route ? 'ok' : 'no', label: 'Route found (Jupiter)', value: plan.route || '--' };
+  // Plain words only: the raw route name (pool names, "Direct transfer") stays in the "For the curious" panel.
+  const noSwap = pick.id === 'usdc' || plan.route === 'Direct transfer';
+  const route: DemoRowData = noSwap
+    ? { state: 'info', label: 'Swap', value: 'No swap needed' }
+    : { state: plan.route ? 'ok' : 'no', label: 'Best price found', value: plan.route ? 'via Jupiter' : '--' };
 
   const floor = `${formatQty(plan.floorUi)} ${unit}`;
   let promise: DemoRowData;
@@ -29,10 +35,16 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
     promise = { state: 'info', label: 'Promise check: not simulated', value: `Quoted ${formatQty(plan.expectedOutUi)} ${unit}, floor ${floor}` };
   } else if (simOk && sim.receivedRaw != null) {
     const passed = BigInt(sim.receivedRaw) >= BigInt(plan.floorRaw);
+    const op = passed ? '≥' : '<';
+    // Naira first (what the receiver understands), token units underneath (what the chain checked).
+    const receivedNgn = unitNgn != null && sim.receivedUi != null ? sim.receivedUi * unitNgn : null;
+    const units = `${formatQty(sim.receivedUi)} ${unit} (simulated) ${op} ${formatQty(plan.floorUi)} floor`;
     promise = {
       state: passed ? 'ok' : 'no',
       label: passed ? 'Promise check passed' : 'Promise check failed',
-      value: `${formatQty(sim.receivedUi)} ${unit} (simulated) ${passed ? '≥' : '<'} ${formatQty(plan.floorUi)} floor`,
+      ...(receivedNgn != null && plan.floorNgn > 0
+        ? { value: `${formatNairaReceived(receivedNgn)} ${op} ${formatNaira(floorNaira100(plan.floorNgn))}`, sub: units }
+        : { value: units }),
     };
   } else if (sim.code === 'COMPUTE') {
     // Ran out of compute before the check: the promise was never tested, so it did not fail.
@@ -57,4 +69,16 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
   }
 
   return [price, route, promise, empties];
+}
+
+/**
+ * The floor written out for the "For the curious" panel, from the same inputs the server used:
+ * dollars in ÷ CoinGecko price × (1 − 1.5%) = floor. USDC has no swap and no buffer, so there is no sum to show.
+ * Returns null when the written-out sum would not match the plan's floor, so the screen never shows invented maths.
+ */
+export function floorMaths(pick: Pick, plan: ClaimPlanResponse, usdcIn: number | null | undefined): string | null {
+  if (pick.id === 'usdc' || !(typeof usdcIn === 'number' && usdcIn > 0) || !(plan.priceUsd > 0) || !(plan.floorUi > 0)) return null;
+  const sum = (usdcIn / plan.priceUsd) * (1 - DEFAULT_TOLERANCE_PCT / 100);
+  if (Math.abs(sum - plan.floorUi) > sum * 1e-4) return null;
+  return `$${usdcIn.toFixed(2)} ÷ $${plan.priceUsd} × (1 − ${DEFAULT_TOLERANCE_PCT}%) = ${plan.floorUi} ${pick.symbol || 'tokens'} (rounded down)`;
 }

@@ -12,7 +12,7 @@ import {
 import { capFirst, greet, isNamed } from '@/lib/client/sender';
 import { SHOWCASE_GIFT_PUBKEY } from '@/lib/solana/constants';
 import { qtyWords, words } from '@/lib/client/picks';
-import { demoRows, type DemoRowData } from '@/lib/client/demo-rows';
+import { demoRows, floorMaths, type DemoRowData } from '@/lib/client/demo-rows';
 import { whatsappShareUrl } from '@/lib/client/gift';
 import { BANK_LABEL } from './BankPayout';
 
@@ -326,8 +326,10 @@ export function DemoBanner({ onExit, label = 'Demo gift · no money moves' }: { 
   );
 }
 
-export function DemoResult({ pick, plan, giftPubkey, onAnother, onContinue }: {
+export function DemoResult({ pick, plan, giftPubkey, usdcIn, onAnother, onContinue }: {
   pick: Pick; plan: ClaimPlanResponse; giftPubkey: string; onAnother: () => void;
+  /** Dollars the plan was built for (the floor maths in "For the curious" uses it). */
+  usdcIn?: number | null;
   /** Walk on through the rest of the receiver's screens (demo versions: no wallet, no money). */
   onContinue?: () => void;
 }) {
@@ -335,6 +337,7 @@ export function DemoResult({ pick, plan, giftPubkey, onAnother, onContinue }: {
   const w = words(pick);
   const showcase = process.env.NEXT_PUBLIC_SHOWCASE_TX;
   const unit = pick.symbol || 'tokens';
+  const maths = floorMaths(pick, plan, usdcIn);
   return (
     <Screen>
       <DemoBanner />
@@ -374,18 +377,19 @@ export function DemoResult({ pick, plan, giftPubkey, onAnother, onContinue }: {
             ['route', plan.route || '--'],
             ['tx size', `${plan.sizeBytes} / 1232 bytes`],
             ['lighthouse floor', `${plan.floorRaw} raw ${pick.symbol} (assertAccountDelta, at least)`],
+            ...(maths ? [['floor maths', maths]] : []),
             ['expected out', `${plan.expectedOutRaw} raw ${pick.symbol} (Jupiter quote)`],
             ['simulated in', plan.sim?.receivedRaw != null ? `${plan.sim.receivedRaw} raw ${pick.symbol} (receiver balance change)` : '--'],
             ['decimals', String(pick.decimals)],
             ['mint', pick.mint],
-            ['price', `$${plan.priceUsd} at ${plan.priceTs} (unix s, ${plan.priceSource ?? 'source unknown'})`],
+            ['price', `$${plan.priceUsd} at ${formatDateWAT(plan.priceTs)}, ${formatTimeWAT(plan.priceTs)} WAT (${plan.priceSource ?? 'source unknown'})`],
             ['compute', plan.sim?.unitsConsumed != null ? `${plan.sim.unitsConsumed} CU` : '--'],
             ['memo', plan.memo],
           ].map(([k, v]) => (
             <Fragment key={k}><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-all">{v}</dd></Fragment>
           ))}
         </dl>
-        <p className="mt-2 text-muted-foreground">Run it yourself: <code className="font-mono text-[13px]">pnpm demo-claim --pick {pick.symbol}</code></p>
+        <p className="mt-2 text-muted-foreground">Run it yourself: <code className="font-mono text-[13px]">pnpm demo-claim --pick {pick.id}</code></p>
       </details>
       <BottomActions>
         {ok && onContinue ? (
@@ -400,15 +404,22 @@ export function DemoResult({ pick, plan, giftPubkey, onAnother, onContinue }: {
   );
 }
 
-function DemoRow({ state, label, value }: DemoRowData) {
+function DemoRow({ state, label, value, sub }: DemoRowData) {
+  // Short values stay on one line; a long one drops under its label instead of squeezing the label to 3 lines.
+  const short = value.length <= 24;
   return (
     <li className="flex min-h-12 items-center gap-3 border-b border-border py-2 last:border-0">
       <span aria-hidden className={cx('flex h-6 w-6 flex-none items-center justify-center rounded-full',
         state === 'ok' ? 'bg-primary text-primary-foreground' : state === 'no' ? 'bg-accent text-accent-foreground' : 'border border-border text-muted-foreground')}>
         {state === 'ok' ? <CheckIcon size={14} /> : state === 'no' ? '!' : '–'}
       </span>
-      <span className="min-w-[8.5rem] flex-1 text-[15px]">{label}<span className="sr-only">{state === 'ok' ? ': passed' : state === 'no' ? ': not passed' : ': not checked'}</span></span>
-      <span className="tabular text-right text-[15px] font-semibold">{value}</span>
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+        <span className="min-w-0 flex-1 text-[15px]">{label}<span className="sr-only">{state === 'ok' ? ': passed' : state === 'no' ? ': not passed' : ': not checked'}</span></span>
+        <span className={cx('tabular ml-auto text-right', short ? 'whitespace-nowrap' : 'min-w-0')}>
+          <span className="text-[15px] font-semibold">{value}</span>
+          {sub ? <span className="block whitespace-normal text-[12.5px] leading-[18px] text-muted-foreground">{sub}</span> : null}
+        </span>
+      </span>
     </li>
   );
 }
