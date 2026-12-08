@@ -37,7 +37,7 @@ export function PartyScreen(p: {
           </div>
           <p className="text-center text-2xl font-semibold">{p.qrLabel}</p>
         </div>
-        <div>
+        <div className="rounded-[20px] bg-[#150F1F]/70 p-4 lg:bg-transparent lg:p-0">
           <h1 className="title-xl" style={{ fontSize: 'clamp(40px, 5vw, 64px)', lineHeight: 1.05 }}>{p.message}</h1>
           <p className="mt-3 text-xl text-muted-foreground lg:text-2xl">{p.host} is spraying {formatNaira(p.totalNgn)}</p>
           {p.filling ? <p className="mt-3 text-lg text-muted-foreground" aria-live="polite">Filling the envelope… (waiting for the network)</p> : null}

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import type { VersionedTransaction } from '@solana/web3.js';
 import bs58 from 'bs58';
-import { BottomActions, Button, Caption, CheckIcon, Field, Note, Row, Screen, Wordmark, cx, inputCls } from '@/components/ui';
+import { BottomActions, Button, Caption, CheckIcon, Field, Note, Row, Screen, Skeleton, Wordmark, cx, inputCls } from '@/components/ui';
 import { formatNaira, shortAddr } from '@/lib/client/format';
 import { claimSubmit, sprayBuild, usdToUsdcRaw } from '@/lib/client/api';
 import { newSeed } from '@/lib/client/gift';
@@ -162,7 +162,9 @@ export function SpraySetup() {
           <input id="spray-msg" className={inputCls} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={80} />
         </Field>
         <div className="rounded-[20px] border border-border bg-card px-4 py-1.5">
-          <Row label={`Network costs (about ${feeSol.toFixed(2)} SOL)`} value={formatNaira(feeNgn)} />
+          <Row label={`Opening costs for guests (about ${perShareNgn ? formatNaira(perShareNgn) : `${perShareSol.toFixed(3)} SOL`} each; they keep what is left)`}
+            value={feeNgn == null ? <Skeleton className="w-16" /> : formatNaira(feeNgn)} />
+          <Row label="You pay" strong value={feeNgn == null ? <Skeleton className="w-20" /> : formatNaira(total + feeNgn)} />
           {funds ? <Row label="In your wallet" value={formatFunds(funds)} /> : null}
         </div>
         <Caption>

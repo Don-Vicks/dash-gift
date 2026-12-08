@@ -219,8 +219,12 @@ body {
 }
 .catch-in { animation: catch-in 300ms var(--ease) both; }
 @keyframes catch-in { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
+/* The newest catch slides in AND flashes gold; the amount (its own .text-gold) turns dark so it stays readable on the gold. */
 .catch-flash { animation: catch-flash 900ms var(--ease) both; }
+.catch-in.catch-flash { animation: catch-in 300ms var(--ease) both, catch-flash 900ms var(--ease) both; }
 @keyframes catch-flash { 0% { background: var(--gold); color: #150F1F; } 100% { } }
+.catch-flash .text-gold { animation: catch-flash-text 900ms var(--ease) both; }
+@keyframes catch-flash-text { 0% { color: #150F1F; } 100% { } }
 
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -229,6 +233,8 @@ body {
   .env.open .seal { animation: none; opacity: 0; }
   .env.open .letter { animation: fade 200ms linear forwards; opacity: 1; transform: translateY(-38%); }
   .enter, .enter-2, .enter-3, .sheet-in, .check-in, .catch-in, .catch-flash { animation: fade 200ms linear both; }
+  .catch-in.catch-flash { animation: fade 200ms linear both; }
+  .catch-flash .text-gold { animation: none; }
   .skeleton { animation: none; }
   .confetti { display: none; }
   .note-n { animation: none; top: var(--rest-top, 20%); transform: rotate(var(--spin, 12deg)); }
