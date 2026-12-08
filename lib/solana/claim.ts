@@ -198,6 +198,8 @@ export interface BuiltClaim extends ClaimPlan {
   quote?: JupQuote;
   /** The second memo, when it fit. */
   extraMemo?: string;
+  /** Last block height at which this transaction's blockhash is valid: after it, the claim can never land. */
+  lastValidBlockHeight: number;
 }
 
 export async function buildClaim(req: ClaimRequest, opts: BuildOpts = {}): Promise<BuiltClaim> {
@@ -264,7 +266,7 @@ export async function buildClaim(req: ClaimRequest, opts: BuildOpts = {}): Promi
       swap, absPreRaw: preRaw, solExtras, closeGiftUsdc, memo, extraMemo: opts.extraMemo, sweepLamports: opts.standIn ? STANDIN_SWEEP : 0,
       cuLimit: kind === 'usdc' ? CU_LIMIT : CU_SIM_LIMIT,
     };
-    const { blockhash } = await conn.getLatestBlockhash();
+    const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash();
     let built = compileClaim(gift, assembleClaimIxs(args), alts, blockhash);
     if (built.size === null && args.extraMemo && at === attempts[attempts.length - 1]) {
       args.extraMemo = undefined; // last attempt: the claim matters more than the name on the party screen
@@ -311,7 +313,7 @@ export async function buildClaim(req: ClaimRequest, opts: BuildOpts = {}): Promi
       floorRaw, floorUi: rawToUi(floorRaw, facts.decimals, facts.multiplier),
       expectedOutRaw: quote ? BigInt(quote.outAmount) : usdcRaw,
       route: quote ? routeLabel(quote) : 'Direct transfer',
-      sizeBytes: built.size, memo, extraMemo: args.extraMemo,
+      sizeBytes: built.size, memo, extraMemo: args.extraMemo, lastValidBlockHeight,
       txBase64: Buffer.from(built.tx.serialize()).toString('base64'),
     };
   }

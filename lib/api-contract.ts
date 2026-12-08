@@ -42,6 +42,7 @@ export type ClaimPlanResponse = {
   floorRaw: string; floorUi: number; floorNgn: number;
   expectedOutRaw: string; expectedOutUi: number; expectedNgn: number;
   route: string; sizeBytes: number; memo: string; txBase64: string;
+  lastValidBlockHeight?: number;                           // txBase64 can't land after this block height
   priceUsd: number; priceTs: number; quoteExpiresAt: number;   // 30 s lock
   sim?: {
     ok: boolean; code?: 'PRICE_MOVED' | 'EMPTY_GIFT' | 'OVERSIZE' | 'COMPUTE' | 'OTHER'; err?: string; unitsConsumed?: number;
@@ -52,9 +53,18 @@ export type ClaimPlanResponse = {
   priceSource?: 'coingecko' | 'fixture';                   // where priceUsd came from
 };
 
-/** POST /api/claim/submit — browser sends the gift-key-signed tx; server relays and confirms */
-export type ClaimSubmitRequest = { signedTxBase64: string };
+/** POST /api/claim/submit — browser sends the gift-key-signed tx; server relays and confirms.
+ *  200 confirmed:true = landed. 202 confirmed:false = sent but not seen yet inside the server's wait: poll /api/claim/status. */
+export type ClaimSubmitRequest = { signedTxBase64: string; lastValidBlockHeight?: number };
 export type ClaimSubmitResponse = { signature: string; confirmed: boolean; receivedRaw?: string };
+
+/** GET /api/claim/status?sig=<signature>&lvh=<lastValidBlockHeight> — did a sent claim land?
+ *  landed/failed = final on chain; expired = the blockhash ran out with no trace, it can never land; pending = keep asking. */
+export type ClaimStatusResponse = {
+  state: 'landed' | 'failed' | 'expired' | 'pending';
+  code?: string; error?: string;    // failed only
+  receivedRaw?: string;             // landed only: the receiver's gain
+};
 
 /** POST /api/reclaim/plan — sender takes back an unclaimed gift (gift key signs; same keep-in-link machinery) */
 export type ReclaimPlanRequest = { giftPubkey: string; to: string };

@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     return json<SprayClaimResponse>({
       floorRaw: built.floorRaw.toString(), floorUi: built.floorUi, floorNgn: built.floorUi * quote.priceNgn,
       expectedOutRaw: built.expectedOutRaw.toString(), expectedOutUi, expectedNgn: expectedOutUi * quote.priceNgn,
-      route: built.route, sizeBytes: built.sizeBytes, memo: built.memo, txBase64: built.txBase64,
+      route: built.route, sizeBytes: built.sizeBytes, memo: built.memo, txBase64: built.txBase64, lastValidBlockHeight: built.lastValidBlockHeight,
       priceUsd: quote.priceUsd, priceTs: quote.ts, quoteExpiresAt: Math.floor(Date.now() / 1000) + QUOTE_LOCK_SECONDS,
       sim: sim && { ok: sim.ok, code: sim.code, err: sim.err, unitsConsumed: sim.unitsConsumed },
       sprayMemo: built.extraMemo,

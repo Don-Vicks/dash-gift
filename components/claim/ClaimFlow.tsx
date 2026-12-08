@@ -12,6 +12,7 @@ import { decodeFragment, forgetLinkSeed, fullLinkWithSeed, keypairFromSeed, newS
 import { keptLink as buildKeptLink } from '@/lib/client/links';
 import { ALL_PICKS, findPick, words } from '@/lib/client/picks';
 import { findKept, listKept, upsertKept } from '@/lib/client/storage';
+import { forgetPending, mayHaveLanded, receiptFrom, recallPending, rememberPending, signatureOf, StillLandingError, waitForLanding, type PendingClaim } from '@/lib/client/pending-claim';
 import { signWithKey } from '@/lib/client/tx';
 import { useMarket } from '@/lib/client/useMarket';
 import { senderName } from '@/lib/client/sender';
@@ -86,7 +87,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
   const [moved, setMoved] = useState<{ wasNgn: number | null; nowNgn: number | null } | null>(null);
   const [replanning, setReplanning] = useState(false);
   const [workStep, setWorkStep] = useState<0 | 1 | 2>(0);
-  const [result, setResult] = useState<{ signature?: string; receivedUi: number; receivedNgn: number } | null>(null);
+  const [result, setResult] = useState<{ signature?: string; receivedUi: number; receivedNgn: number; floorNgn: number; priceTs: number } | null>(null);
   const [err, setErr] = useState<string | undefined>();
   const [addrError, setAddrError] = useState<string | null>(null);
   const [keptHref, setKeptHref] = useState<string | undefined>();
@@ -101,8 +102,14 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
   const ownsSeed = !demo && !seedProp && !!pathPubkey;
   const keepSeed = () => { if (ownsSeed && seedRef.current) rememberLinkSeed('gift', pathPubkey!, seedRef.current.seed); };
   const dropSeed = () => { if (ownsSeed) forgetLinkSeed('gift', pathPubkey!); };
-  // Empty key: say why if the chain can tell (never funded / taken back / opened). Without a reason, ask once.
+  // Empty key: first, did our own claim from this tab land (a slow reply, a reload)? Then it's the receipt, not "opened".
   const gone = (why?: GiftHistory) => {
+    const snap = demo ? null : recallPending(giftPubkey);
+    if (snap) { void resumePending(snap, () => goneNow(why)); return; }
+    goneNow(why);
+  };
+  // Empty key: say why if the chain can tell (never funded / taken back / opened). Without a reason, ask once.
+  const goneNow = (why?: GiftHistory) => {
     dropSeed();
     if (onEmpty) { onEmpty(); return; }
     setEmptyWhy(why);
@@ -327,31 +334,67 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
     }
     submitting.current = true;
     setStep('working'); setWorkStep(0);
+    const chosen = planPick()!;
     try {
       const signed = signWithKey(plan.p.txBase64, giftKey);
+      // The signature is known before sending: whatever happens to the reply, we can ask the chain about this claim.
+      const snap: PendingClaim = {
+        signature: signatureOf(signed), lastValidBlockHeight: plan.p.lastValidBlockHeight, pickId: pick?.id ?? chosen.id, where, exchange,
+        floorNgn: plan.p.floorNgn, priceTs: plan.p.priceTs, expectedOutRaw: plan.p.expectedOutRaw, expectedOutUi: plan.p.expectedOutUi, expectedNgn: plan.p.expectedNgn,
+      };
+      rememberPending(giftPubkey, snap);
       setWorkStep(1);
-      const r = await claimSubmit({ signedTxBase64: signed });
-      setWorkStep(2);
-      dropSeed();
-      if (r.signature) onClaimed?.(r.signature);
-      const p = planPick()!;
-      const outRaw = Number(plan.p.expectedOutRaw) || 0;
-      // UI per raw from the plan (includes the scaled-UI multiplier for xStocks).
-      const uiPerRaw = outRaw > 0 ? plan.p.expectedOutUi / outRaw : 1 / 10 ** p.decimals;
-      const receivedUi = r.receivedRaw ? Number(r.receivedRaw) * uiPerRaw : plan.p.expectedOutUi;
-      const ngnPerUi = plan.p.expectedOutUi > 0 ? plan.p.expectedNgn / plan.p.expectedOutUi : 0;
-      const receivedNgn = receivedUi * ngnPerUi;
-      setResult({ signature: r.signature, receivedUi, receivedNgn });
-      if (where === 'link' && newKey) {
-        const k = findKept(newKey.kp.publicKey.toBase58());
-        if (k) upsertKept({ ...k, ngnAtClaim: receivedNgn, qtyUi: receivedUi, pickId: p.id });
+      let r: { signature: string; receivedRaw?: string };
+      try { r = await claimSubmit({ signedTxBase64: signed, lastValidBlockHeight: plan.p.lastValidBlockHeight }); }
+      catch (e) {
+        if (!mayHaveLanded(e)) throw e; // a clear refusal: nothing was sent
+        r = await waitForLanding(snap);
       }
+      setWorkStep(2);
+      landed(snap, r, chosen);
       setTimeout(() => setStep('receipt'), 500);
     } catch (e) {
+      if (e instanceof StillLandingError) { setErr(undefined); setStep('error'); return; } // the pending claim stays: "on its way"
+      forgetPending(giftPubkey);
       const w = errorWords(e);
       if (w.code === 'PRICE_MOVED') { setStep('promise'); onExpired(); }
       else if (w.code === 'EMPTY_GIFT') gone();
       else { setErr(w.text); setStep('error'); }
+    } finally {
+      submitting.current = false;
+    }
+  };
+
+  /** The claim landed: the receipt, from the chain's numbers when we have them, else the plan's. */
+  const landed = (snap: PendingClaim, r: { signature: string; receivedRaw?: string }, p: Pick) => {
+    dropSeed();
+    forgetPending(giftPubkey);
+    onClaimed?.(r.signature);
+    const { receivedUi, receivedNgn } = receiptFrom(snap, r.receivedRaw, p.decimals);
+    setResult({ signature: r.signature, receivedUi, receivedNgn, floorNgn: snap.floorNgn, priceTs: snap.priceTs });
+    if (snap.where === 'link') {
+      const k = newKey ? findKept(newKey.kp.publicKey.toBase58()) : listKept().find((x) => x.fromGift === giftPubkey);
+      if (k) upsertKept({ ...k, ngnAtClaim: receivedNgn, qtyUi: receivedUi, pickId: p.id });
+    }
+  };
+
+  /** A claim this tab sent whose ending we didn't see: ask the chain. Landed → receipt; anything else → otherwise(). */
+  const resumePending = async (snap: PendingClaim, otherwise: (e: unknown) => void) => {
+    if (submitting.current) return;
+    const chosen = pick?.id === snap.pickId ? pick : findPick(snap.pickId) ?? customPicks.find((c) => c.id === snap.pickId) ?? null;
+    if (!chosen) { forgetPending(giftPubkey); otherwise(undefined); return; }
+    submitting.current = true;
+    setPick(chosen); setWhere(snap.where); setExchange(snap.exchange);
+    setStep('working'); setWorkStep(1);
+    try {
+      const r = await waitForLanding(snap);
+      setWorkStep(2);
+      landed(snap, r, snap.where === 'bank' ? findPick('usdc')! : chosen);
+      setTimeout(() => setStep('receipt'), 500);
+    } catch (e) {
+      if (e instanceof StillLandingError) { setErr(undefined); setStep('error'); return; }
+      forgetPending(giftPubkey);
+      otherwise(e);
     } finally {
       submitting.current = false;
     }
@@ -431,8 +474,8 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
             floorNgn={plan.p.floorNgn} priceTs={plan.p.priceTs} keptIn={where} exchange={exchange} from={from} onNext={() => setStep('thanks')} />
         );
       }
-      return p && plan && result ? (
-        <Receipt pick={p} receivedNgn={result.receivedNgn} receivedUi={result.receivedUi} floorNgn={plan.p.floorNgn} priceTs={plan.p.priceTs}
+      return p && result ? (
+        <Receipt pick={p} receivedNgn={result.receivedNgn} receivedUi={result.receivedUi} floorNgn={result.floorNgn} priceTs={result.priceTs}
           keptIn={where} exchange={exchange} signature={result.signature} keptLink={keptLinkStr} from={from} onNext={() => setStep('thanks')} />
       ) : null;
     case 'thanks':
@@ -440,7 +483,14 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
       return p && result ? <ThankYou from={from} receivedNgn={result.receivedNgn} pick={p} /> : null;
     case 'demo-result':
       return p && plan ? <DemoResult pick={p} plan={plan.p} giftPubkey={giftPubkey} onAnother={() => { setPlan(null); setStep('choose'); }} onContinue={() => setStep('where')} /> : null;
-    case 'error':
+    case 'error': {
+      // A claim this tab sent may still land: never say "nothing moved" then. "Check again" asks the chain.
+      const snap = demo ? null : recallPending(giftPubkey);
+      if (snap) {
+        return <NothingMoved title="Your gift is on its way" message="We sent it, but we can't see it arrive yet. Check again in a minute." retryLabel="Check again"
+          onRetry={() => void resumePending(snap, (e) => { setErr(e ? errorWords(e).text : undefined); setStep('error'); })} />;
+      }
       return <NothingMoved message={err} onRetry={() => { if (usdcRaw && pick) void toPromise(); else { setStep('loading'); setLoadKey((k) => k + 1); } }} onPickOther={() => { if (usdcRaw) setStep('choose'); else { setStep('loading'); setLoadKey((k) => k + 1); } }} />;
+    }
   }
 }

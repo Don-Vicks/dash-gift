@@ -2,7 +2,7 @@
 import type {
   RatesResponse, QuotesResponse, BadgeResponse, HistoryResponse, GiftStateResponse,
   SendBuildRequest, SendBuildResponse, ClaimPlanRequest, ClaimPlanResponse,
-  ClaimSubmitRequest, ClaimSubmitResponse, ReclaimPlanRequest, ReclaimPlanResponse,
+  ClaimSubmitRequest, ClaimSubmitResponse, ClaimStatusResponse, ReclaimPlanRequest, ReclaimPlanResponse,
   SprayBuildRequest, SprayBuildResponse, SprayStateResponse, SprayClaimRequest, SprayClaimResponse,
   HoldingResponse, HoldingSendRequest, HoldingSendResponse, HoldingWithSinceResponse,
   PajBanksResponse, PajAccountRequest, PajAccountResponse,
@@ -45,7 +45,21 @@ export const getHistory = (id: string, days = 180) => call<HistoryResponse>(`/ap
 export const getGift = (giftPubkey: string) => call<GiftStateResponse>(`/api/gift/${enc(giftPubkey)}`);
 export const sendBuild = (req: SendBuildRequest) => call<SendBuildResponse>('/api/send/build', { method: 'POST', json: req });
 export const claimPlan = (req: ClaimPlanRequest) => call<ClaimPlanResponse>('/api/claim/plan', { method: 'POST', json: req });
-export const claimSubmit = (req: ClaimSubmitRequest) => call<ClaimSubmitResponse>('/api/claim/submit', { method: 'POST', json: req });
+/** Sent, but not seen landing inside the server's wait. It may still land: ask /api/claim/status, never say "nothing moved". */
+export class ClaimPendingError extends ApiError {
+  constructor(public signature: string) {
+    super(202, "It was sent but hasn't shown up yet. Check again in a minute.");
+    this.name = 'ClaimPendingError';
+  }
+}
+/** Resolves only once the claim confirmed; a 202 (sent, not yet seen) throws ClaimPendingError with the signature. */
+export const claimSubmit = async (req: ClaimSubmitRequest) => {
+  const r = await call<ClaimSubmitResponse>('/api/claim/submit', { method: 'POST', json: req });
+  if (!r.confirmed) throw new ClaimPendingError(r.signature);
+  return r;
+};
+export const claimStatus = (signature: string, lastValidBlockHeight?: number) =>
+  call<ClaimStatusResponse>(`/api/claim/status?sig=${enc(signature)}${lastValidBlockHeight ? `&lvh=${lastValidBlockHeight}` : ''}`);
 export const reclaimPlan = (req: ReclaimPlanRequest) => call<ReclaimPlanResponse>('/api/reclaim/plan', { method: 'POST', json: req });
 
 // ---- BigInt string helpers ----

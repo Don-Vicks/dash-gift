@@ -297,17 +297,19 @@ export function PinEntry({ from, busy, error, onSubmit }: { from: string; busy: 
   );
 }
 
-export function NothingMoved({ message, onRetry, onPickOther }: { message?: string; onRetry: () => void; onPickOther: () => void }) {
+export function NothingMoved({ message, onRetry, onPickOther, title = 'Nothing moved. Your gift is safe.', retryLabel = 'Try again' }: {
+  message?: string; onRetry: () => void; onPickOther?: () => void; title?: string; retryLabel?: string;
+}) {
   return (
     <Screen>
       <div className="flex flex-1 flex-col items-center justify-center text-center enter">
         <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-3xl text-accent-foreground">i</span>
-        <h1 className="title mt-5">Nothing moved. Your gift is safe.</h1>
+        <h1 className="title mt-5">{title}</h1>
         <p className="mt-2 text-muted-foreground">{message ?? 'Something got in the way. You can try again now.'}</p>
       </div>
       <BottomActions>
-        <Button onClick={onRetry}>Try again</Button>
-        <Button variant="link" onClick={onPickOther}>Pick something else</Button>
+        <Button onClick={onRetry}>{retryLabel}</Button>
+        {onPickOther ? <Button variant="link" onClick={onPickOther}>Pick something else</Button> : null}
       </BottomActions>
     </Screen>
   );
