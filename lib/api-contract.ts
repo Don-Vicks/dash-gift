@@ -47,7 +47,7 @@ export type ClaimPlanResponse = {
   priceUsd: number; priceTs: number; quoteExpiresAt: number;   // 30 s lock
   sim?: {
     ok: boolean; code?: 'PRICE_MOVED' | 'EMPTY_GIFT' | 'OVERSIZE' | 'COMPUTE' | 'OTHER'; err?: string; unitsConsumed?: number;
-    receivedRaw?: string; receivedUi?: number;           // measured in the simulation (receiver's balance change)
+    receivedRaw?: string; receivedUi?: number;           // measured in the simulation: what the swap put in the receiver's hands (SOL: not the rent or sweep)
     giftLeftLamports?: number; giftLeftUsdcRaw?: string; // measured on the gift key after the simulated claim
   };
   standIn?: boolean;                                       // demo ran on the public stand-in wallet, not a real gift

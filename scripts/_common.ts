@@ -62,11 +62,9 @@ export async function runClaimSim(
   };
 }
 
-/** UI amount the receiver gets from the swap itself (SOL: minus rent/extras and the sweep). */
+/** UI amount the receiver gets from the swap itself (simulateClaim already leaves out SOL rent/extras and the sweep). */
 export function receivedUi(r: DemoRun): number {
-  let raw = r.sim.receivedRaw ?? 0n;
-  if (r.built.kind === 'sol') raw -= r.built.extrasLamports + BigInt(r.built.sweepLamports);
-  return rawToUi(raw, r.built.decimals, r.built.multiplier);
+  return rawToUi(r.sim.receivedRaw ?? 0n, r.built.decimals, r.built.multiplier);
 }
 
 export const fmt = (n: number) => (n >= 1 ? n.toFixed(4) : n.toPrecision(4));

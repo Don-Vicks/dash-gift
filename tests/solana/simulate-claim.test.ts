@@ -46,6 +46,17 @@ describe('simulateClaim measures the gift key', () => {
     expect(r).toMatchObject({ ok: true, receivedRaw: 5_390_000n, giftPostLamports: 0, giftPostUsdcRaw: 0n });
   });
 
+  it('Solana coin: counts the swap only, not the wrapped SOL, rent or sweep that also reach the receiver', async () => {
+    // Stand-in: closing its wSOL account hands the receiver 16.07 SOL it already held, plus rent and a 0.001 SOL sweep.
+    const { watch, tx } = fixture();
+    const besidesRaw = 16_073_000_000n + 2_039_280n + 1_000_000n;
+    const r = await simulateClaim(
+      { tx, watch: { account: watch, kind: 'lamports', preRaw: 0n, besidesRaw } },
+      fakeConn([{ lamports: Number(243_900_000n + besidesRaw), data: ['', 'base64'] }, null, null], {}),
+    );
+    expect(r.receivedRaw).toBe(243_900_000n);
+  });
+
   it('stand-in wallet: reports what is really left, not 0', async () => {
     const { watch, tx } = fixture();
     const r = await simulateClaim(

@@ -431,7 +431,7 @@ export function DemoResult({ pick, plan, giftPubkey, usdcIn, onAnother, onContin
             ['lighthouse floor', `${plan.floorRaw} raw ${pick.symbol} (assertAccountDelta, at least)`],
             ...(maths ? [['floor maths', maths]] : []),
             ['expected out', `${plan.expectedOutRaw} raw ${pick.symbol} (Jupiter quote)`],
-            ['simulated in', plan.sim?.receivedRaw != null ? `${plan.sim.receivedRaw} raw ${pick.symbol} (receiver balance change)` : '--'],
+            ['simulated in', plan.sim?.receivedRaw != null ? `${plan.sim.receivedRaw} raw ${pick.symbol} (receiver's gain from the swap)` : '--'],
             ['decimals', String(pick.decimals)],
             ['mint', pick.mint],
             ['price', `$${plan.priceUsd} at ${formatDateWAT(plan.priceTs)}, ${formatTimeWAT(plan.priceTs)} WAT (${plan.priceSource ?? 'source unknown'})`],

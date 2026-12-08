@@ -5,6 +5,7 @@ import { PRESETS } from '@/lib/solana/constants';
 
 const usdc = PRESETS.find((p) => p.id === 'usdc')!;
 const aaplx = PRESETS.find((p) => p.id === 'aaplx')!;
+const sol = PRESETS.find((p) => p.id === 'sol')!;
 
 const plan = (over: Partial<ClaimPlanResponse> = {}): ClaimPlanResponse => ({
   floorRaw: '5330208', floorUi: 0.05330208, floorNgn: 19_700,
@@ -40,6 +41,18 @@ describe('demo result rows', () => {
     const promise = byLabel(demoRows(aaplx, plan()), /Promise/);
     expect(promise.value).toBe('₦19,960 ≥ ₦19,700');
     expect(promise.sub).toMatch(/AAPLx \(simulated\) ≥ .* floor$/);
+  });
+
+  it('Solana coin: a ₦20,000 gift reads about ₦20,000 received, not the stand-in wallet\'s whole balance', () => {
+    // 0.2439 SOL simulated × (₦20,000 / 0.244) = ₦19,992 → ₦19,990; floor ₦19,700.
+    const p = plan({
+      floorRaw: '240340000', floorUi: 0.24034, floorNgn: 19_700, expectedOutRaw: '244000000', expectedOutUi: 0.244, expectedNgn: 20_000,
+      sim: { ok: true, unitsConsumed: 250_000, receivedRaw: '243900000', receivedUi: 0.2439 },
+    });
+    const promise = byLabel(demoRows(sol, p), /Promise/);
+    expect(promise.state).toBe('ok');
+    expect(promise.value).toBe('₦19,990 ≥ ₦19,700');
+    expect(promise.sub).toBe('0.244 SOL (simulated) ≥ 0.24 floor');
   });
 
   it('never shows the raw route name on the result rows', () => {

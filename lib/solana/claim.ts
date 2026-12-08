@@ -194,7 +194,9 @@ export interface BuiltClaim extends ClaimPlan {
   sweepLamports: number;
   /** SOL pick: lamports reaching the receiver besides the swap output and the sweep. */
   extrasLamports: bigint;
-  watch: { account: PublicKey; kind: 'token' | 'lamports'; preRaw: bigint };
+  /** besidesRaw: what reaches the watch account besides the swap (SOL pick: the wSOL account's lamports, the closed
+   *  USDC account's rent and the sweep). simulateClaim takes it off, so receivedRaw is the swap output alone. */
+  watch: { account: PublicKey; kind: 'token' | 'lamports'; preRaw: bigint; besidesRaw?: bigint };
   quote?: JupQuote;
   /** The second memo, when it fit. */
   extraMemo?: string;
@@ -309,7 +311,11 @@ export async function buildClaim(req: ClaimRequest, opts: BuildOpts = {}): Promi
     return {
       tx: built.tx, mode: at.mode, kind, decimals: facts.decimals, multiplier: facts.multiplier, usdcRaw,
       sweepLamports: args.sweepLamports, extrasLamports: solExtras, quote,
-      watch: { account: watch, kind: kind === 'sol' ? 'lamports' : 'token', preRaw },
+      watch: {
+        account: watch, kind: kind === 'sol' ? 'lamports' : 'token', preRaw,
+        // A stand-in's wSOL account already holds SOL, and closing it hands all of it to the receiver: count only the swap.
+        besidesRaw: kind === 'sol' ? solExtras + BigInt(args.sweepLamports) : 0n,
+      },
       floorRaw, floorUi: rawToUi(floorRaw, facts.decimals, facts.multiplier),
       expectedOutRaw: quote ? BigInt(quote.outAmount) : usdcRaw,
       route: quote ? routeLabel(quote) : 'Direct transfer',
@@ -374,7 +380,7 @@ export async function simulateClaim(built: Pick<BuiltClaim, 'tx' | 'watch'>, con
   const giftPost = v.accounts?.[1];
   const giftUsdcPost = v.accounts?.[2];
   return {
-    ok: true, unitsConsumed: v.unitsConsumed, receivedRaw: postRaw - built.watch.preRaw, logs,
+    ok: true, unitsConsumed: v.unitsConsumed, receivedRaw: postRaw - built.watch.preRaw - (built.watch.besidesRaw ?? 0n), logs,
     giftPostLamports: giftPost ? giftPost.lamports : 0,
     giftPostUsdcRaw: giftUsdcPost ? (tokenAmountFromData(Buffer.from(giftUsdcPost.data[0], 'base64')) ?? 0n) : 0n,
   };
