@@ -114,7 +114,7 @@ export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }
           <Field label="Your name (on the party screen)" htmlFor="guest-name">
             <input id="guest-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={SPRAY_NAME_MAX} autoComplete="given-name" placeholder="Ada" />
           </Field>
-          <Caption>Your name shows on the party screen and is saved with the payment.</Caption>
+          <Caption>Your name shows on the party screen and is saved with the payment, where anyone can see it.</Caption>
           <Note>Anyone with this link can catch a share, like cash thrown at a party.</Note>
           <BottomActions><Button type="submit" disabled={!cleanName(name)}>Catch a share</Button></BottomActions>
         </form>
