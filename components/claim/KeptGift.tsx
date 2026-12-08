@@ -271,7 +271,7 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
         <div className="mt-5 flex flex-col gap-4">
           <div role="radiogroup" aria-label="Where the money goes" className="flex flex-wrap gap-2">
             {[...(paj?.enabled ? [BANK_LABEL] : []), ...EXCHANGES].map((x) => (
-              <button key={x} type="button" role="radio" aria-checked={exchange === x} disabled={mode === 'busy'} onClick={() => { setExchange(x); setMsg(''); }} className={cx('min-h-12 rounded-full border-[1.5px] px-4 text-sm font-semibold', exchange === x ? 'border-primary bg-secondary' : 'border-input')}>{x}</button>
+              <button key={x} type="button" role="radio" aria-checked={exchange === x} aria-label={x} disabled={mode === 'busy'} onClick={() => { setExchange(x); setMsg(''); }} className={cx('min-h-12 rounded-full border-[1.5px] px-4 text-sm font-semibold', exchange === x ? 'border-primary bg-secondary' : 'border-input')}>{x}</button>
             ))}
           </div>
           {toBank ? (

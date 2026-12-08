@@ -1,6 +1,6 @@
 'use client';
 // "Where should we keep it?" Keep it in this link (default) / I already have Phantom / Cash out to my bank.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { PhantomWalletName } from '@solana/wallet-adapter-phantom';
@@ -13,16 +13,17 @@ export type WhereKind = 'link' | 'phantom' | 'bank';
 export const EXCHANGES = ['Yellow Card', 'Breet', 'Quidax', 'Other'] as const;
 
 function Option({ selected, onSelect, title, tag, children }: { selected: boolean; onSelect: () => void; title: string; tag?: string; children: React.ReactNode }) {
+  const id = useId();
   return (
     <div
-      role="radio" aria-checked={selected} tabIndex={0} onClick={onSelect}
+      role="radio" aria-checked={selected} aria-label={tag ? `${title} (${tag})` : title} aria-describedby={id} tabIndex={0} onClick={onSelect}
       onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onSelect(); } }}
       className={cx('flex min-h-16 cursor-pointer items-start gap-3.5 rounded-[20px] bg-card p-4 text-card-foreground', selected ? 'border-[2.5px] border-primary p-[14.5px]' : 'border-[1.5px] border-border')}
     >
       <span aria-hidden className={cx('mt-0.5 flex h-6 w-6 flex-none items-center justify-center rounded-full border-2', selected ? 'border-primary bg-primary text-primary-foreground' : 'border-input')}>{selected ? <CheckIcon size={14} /> : null}</span>
       <span className="min-w-0">
         <span className="flex flex-wrap items-center gap-2 font-[650]">{title}{tag ? <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">{tag}</span> : null}</span>
-        <span className="mt-0.5 block text-sm leading-5 text-muted-foreground">{children}</span>
+        <span id={id} className="mt-0.5 block text-sm leading-5 text-muted-foreground">{children}</span>
         {selected ? <span className="sr-only">Selected</span> : null}
       </span>
     </div>
@@ -72,7 +73,7 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
       <h1 className="title mt-1">Where should we keep it?</h1>
       <p className="mt-2 text-muted-foreground">You can move it later.</p>
 
-      <div role="radiogroup" aria-label="Where to keep it" className="mt-5 flex flex-col gap-2.5">
+      <div role="radiogroup" aria-label="Where should we keep it?" className="mt-5 flex flex-col gap-2.5">
         <Option selected={where === 'link'} onSelect={() => setWhere('link')} title="Keep it in this link" tag="Easiest">
           No app needed. We&apos;ll help you save the link to your own WhatsApp chat, so it&apos;s always there.
         </Option>
@@ -112,7 +113,7 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
         <div className="enter mt-4 flex flex-col gap-3">
           <div role="radiogroup" aria-label="Your cash-out app" className="flex flex-wrap gap-2">
             {[...(bankOn ? [BANK_LABEL] : []), ...EXCHANGES].map((x) => (
-              <button key={x} type="button" role="radio" aria-checked={exchange === x} onClick={() => pickApp(x)}
+              <button key={x} type="button" role="radio" aria-checked={exchange === x} aria-label={x} onClick={() => pickApp(x)}
                 className={cx('min-h-12 rounded-full border-[1.5px] px-4 text-sm font-semibold', exchange === x ? 'border-primary bg-secondary text-secondary-foreground' : 'border-input')}>{x}</button>
             ))}
           </div>

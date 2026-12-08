@@ -1,7 +1,7 @@
 'use client';
 // "How do you want it?" Choice cards are a radiogroup. Badge lines show on the picked card.
 import { CoinLogo } from '@/components/CoinLogo';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
 import type { Pick, PickQuote } from '@/lib/types';
 import type { BadgeResponse, HistoryResponse } from '@/lib/api-contract';
@@ -46,7 +46,7 @@ const loadHistory = (id: string) => {
   return p;
 };
 export const prefetchHistory = (ids: string[]) => { ids.forEach((id) => { void loadHistory(id); }); };
-function HistoryLine({ pickId, amountNgn, nowPriceNgn }: { pickId: string; amountNgn: number; nowPriceNgn?: number }) {
+function HistoryLine({ id, pickId, amountNgn, nowPriceNgn }: { id?: string; pickId: string; amountNgn: number; nowPriceNgn?: number }) {
   const [hist, setHist] = useState<HistoryResponse | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
@@ -59,7 +59,7 @@ function HistoryLine({ pickId, amountNgn, nowPriceNgn }: { pickId: string; amoun
   // A move under 2% (Dollars, T-bills) is small change, not a loss or a win: grey, not red or green.
   const small = v != null && Math.abs(v - amountNgn) / amountNgn < 0.02;
   return (
-    <p className="col-span-3 min-h-5 text-[13px] leading-5 text-muted-foreground">
+    <p id={id} className="col-span-3 min-h-5 text-[13px] leading-5 text-muted-foreground">
       {v == null ? <Skeleton className="w-56" /> : (
         <>{formatNaira(amountNgn)} of this 6 months ago would be <span className={cx('tabular font-semibold', small ? 'text-muted-foreground' : up ? 'text-up' : 'text-down')}>{formatNaira(Math.round(v / 10) * 10)}</span> today</>
       )}
@@ -72,10 +72,14 @@ function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd, giftNgn, 
 }) {
   const w = words(pick);
   const pct = formatPct(quote?.change7dPct);
+  // A radio reads its children as one flat name, so name it by its title and read the rest as its description.
+  const id = useId();
   return (
     <div
       role="radio"
       aria-checked={selected}
+      aria-label={w.card}
+      aria-describedby={`${id}-price ${id}-steady ${id}-pct ${id}-closed ${id}-hist ${id}-badge`}
       tabIndex={0}
       onClick={onSelect}
       onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onSelect(); } }}
@@ -87,23 +91,23 @@ function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd, giftNgn, 
       <CoinLogo mint={pick.mint} mark={w.mark} />
       <span className="min-w-0">
         <span className="block font-[650] leading-5">{w.card}</span>
-        <span className="tabular block text-sm text-muted-foreground">
+        <span id={`${id}-price`} className="tabular block text-sm text-muted-foreground">
           {quote ? `${formatNairaPrice(quote.priceNgn)} ${perUnit(pick)}` : <Skeleton className="w-28" />}
           {pick.id === 'usdc' && giftUsd ? <span className="sr-only"> (about {formatUsd(giftUsd)})</span> : null}
         </span>
-        {w.steady ? <span className="block text-[13px] leading-5 text-muted-foreground">{w.steady}</span> : null}
+        {w.steady ? <span id={`${id}-steady`} className="block text-[13px] leading-5 text-muted-foreground">{w.steady}</span> : null}
       </span>
       <span className="flex flex-col items-end gap-1 text-right">
         {selected ? <span className="check-in flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground"><CheckIcon size={14} /><span className="sr-only">Selected</span></span> : <Sparkline points={quote?.sparkline7d} dir={pct.dir} />}
-        <span className={cx('tabular text-[13px] font-semibold', pct.dir === 'up' && 'text-up', pct.dir === 'down' && 'text-down')}>
+        <span id={`${id}-pct`} className={cx('tabular text-[13px] font-semibold', pct.dir === 'up' && 'text-up', pct.dir === 'down' && 'text-down')}>
           {pct.text} <span className="font-normal text-muted-foreground">7 days</span>
         </span>
       </span>
       {marketClosed && US_MARKET_PICKS.includes(pick.id) ? (
-        <p className="col-span-3 text-[13px] leading-5 text-muted-foreground">The US market is closed now. The price can jump when it opens. Dollars are the steadiest choice.</p>
+        <p id={`${id}-closed`} className="col-span-3 text-[13px] leading-5 text-muted-foreground">The US market is closed now. The price can jump when it opens. Dollars are the steadiest choice.</p>
       ) : null}
-      {findPick(pick.id) ? <HistoryLine pickId={pick.id} amountNgn={giftNgn && giftNgn > 0 ? Math.round(giftNgn / 100) * 100 : 20_000} nowPriceNgn={quote?.priceNgn} /> : null}
-      {selected ? <div className="col-span-3"><BadgeLines badge={badge} /></div> : null}
+      {findPick(pick.id) ? <HistoryLine id={`${id}-hist`} pickId={pick.id} amountNgn={giftNgn && giftNgn > 0 ? Math.round(giftNgn / 100) * 100 : 20_000} nowPriceNgn={quote?.priceNgn} /> : null}
+      {selected ? <div id={`${id}-badge`} className="col-span-3"><BadgeLines badge={badge} /></div> : null}
     </div>
   );
 }
