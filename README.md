@@ -35,7 +35,7 @@ The receiver is the hero. They need no app, no wallet and no crypto words. They 
 4. **Choose.** Cards for Dollars, Solana coin, Apple, Tesla, Nvidia, S&P 500, gold and T-bills, each priced in naira with a 7-day chart. A pasted token is checked by the "Safe to gift" badge first.
 5. **Promise.** The app simulates the claim and shows "You'll get at least X, or nothing happens". If the price moved, it says so and asks for a refresh.
 6. **Claim.** One transaction, signed in the browser by the gift key: swap through Jupiter, Lighthouse check, sweep, memo.
-7. **Keep it.** Default is "keep it in this link": a new link that the receiver saves to their own WhatsApp first. Or send to Phantom, or cash out by pasting a USDC (Solana) deposit address from an exchange. The receipt shows naira promised and naira received.
+7. **Keep it.** Default is "keep it in this link": a new link that the receiver saves to their own WhatsApp first. Or send to Phantom, or cash out: to a Nigerian bank account in naira through Paj (pick the bank, type the account number, confirm the name the bank returns), or to an exchange's USDC (Solana) deposit address. The receipt shows naira promised and naira received.
 8. **Spray.** One link, many shares. A red envelope for a group chat or a party screen. One transaction funds the shares; each guest claims the next free one; a TV view (the same Spray link with `&tv=1`) shows who caught what.
 
 ## Claims to commands
@@ -112,6 +112,7 @@ Every price, rate and safety line comes from CoinGecko. The browser never calls 
 | Scaled-UI multiplier | xStocks show balance = raw x multiplier. The floor is asserted in raw units, divided by the active multiplier | `lib/solana/floor.ts` |
 | Memo | `dash:v1:<gift>:<floorRaw>:<cgPriceUsd>:<cgTs>:<pool>` on every claim, so `verify-claim` can recompute the promise | `lib/solana/claim.ts`, `verify.ts` |
 | Spray | One transaction funds N share keys derived from the seed and an index | `lib/solana/spray*.ts` |
+| Paj (naira cash-out) | Paj's bank account address: register a bank code and account number, get a Solana address that pays that account in naira, any amount, any number of times. Cash-out sends USDC there in one or more transactions (one per coin, each with its own Lighthouse floor). The Paj key stays on the server; without `PAJ_API_KEY` the bank option is hidden | `lib/paj/client.ts`, `app/api/paj/*`, `components/claim/BankPayout.tsx` |
 
 Transaction sizes from the pre-flight on mainnet (limit 1,232 bytes, delta check): AAPLx 834 B, TSLAx 927 B, SPYx 930 B, BONK 1,133 B at 28 max accounts. Compute use measured 86k to 198k units; the limit is set to 300k. If a route is too big, the builder retries with fewer accounts, then uses the absolute assertion.
 
@@ -134,12 +135,14 @@ app/                     Next.js 15 App Router
   api/cg/*                CoinGecko proxy routes     api/og/* preview and receipt cards
   api/claim, send, spray, holding, reclaim, gift   build and submit transactions
   api/actions/claim/[pk], actions.json            Try-it Blink (Solana Actions)
+  api/paj/banks, api/paj/account                  bank cash-out (Paj): bank list, account check
 components/               send/ claim/ spray/ UI
 lib/coingecko/            rates, quotes, badge, history, fixtures
 lib/solana/               gift, claim, lighthouse, jupiter, floor, verify, spray, holding
 lib/blink/                Blink GET/POST handlers and CORS headers
+lib/paj/                  Paj client (naira payouts), server-only
 scripts/                  demo-claim, attack, verify-claim
-tests/                    vitest: coingecko, solana, og, ui, blink
+tests/                    vitest: coingecko, solana, og, ui, blink, paj
 ```
 
 Stack: Next.js 15, React 19, TypeScript, Tailwind 4, `@solana/web3.js` 1, Wallet Adapter. No database.
@@ -153,7 +156,7 @@ pnpm dev                      # http://localhost:3000
 pnpm typecheck && pnpm test && pnpm build
 ```
 
-`.env.example` variables: `COINGECKO_API_KEY` and `COINGECKO_PLAN` (empty key uses fixtures), `JUPITER_API_KEY` (empty uses the keyless lite-api), `SOLANA_RPC_URL` and `NEXT_PUBLIC_SOLANA_RPC_URL` (empty uses public RPCs), `NEXT_PUBLIC_SITE_URL`.
+`.env.example` variables: `COINGECKO_API_KEY` and `COINGECKO_PLAN` (empty key uses fixtures), `JUPITER_API_KEY` (empty uses the keyless lite-api), `SOLANA_RPC_URL` and `NEXT_PUBLIC_SOLANA_RPC_URL` (empty uses public RPCs), `NEXT_PUBLIC_SITE_URL`, `PAJ_API_KEY` (empty hides bank cash-out) and `PAJ_MOCK=1` (local dev only: fake banks and accounts, so the bank screens can be tried with no key).
 
 CI (`.github/workflows/ci.yml`) runs typecheck, tests and build, then a non-blocking mainnet simulation job (public RPCs rate-limit).
 

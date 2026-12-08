@@ -2,7 +2,7 @@
 // "Your gift since you got it": opened from her saved link (/k/<pk>#<seed>), days later.
 // Live value: GET /api/holding/<pk> (what the link holds on chain, priced in naira by CoinGecko).
 // Send it on: a new link key gets everything (POST /api/holding/send mode "link"); Cash out: swap to USDC into an
-// exchange's USDC deposit address (mode "exchange": one tx per coin, each with a Lighthouse floor at CoinGecko's price,
+// exchange's USDC deposit address, or the Solana address Paj gives for her bank account (naira payout) (mode "exchange": one tx per coin, each with a Lighthouse floor at CoinGecko's price,
 // then a last tx with the USDC and the leftover SOL). The kept key signs here, one tx after another.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
@@ -20,6 +20,7 @@ import { signWithKey } from '@/lib/client/tx';
 import type { HoldingResponse } from '@/lib/api-contract';
 import type { PickQuote } from '@/lib/types';
 import { EXCHANGES } from './Where';
+import { BANK_LABEL, BankPayout, usePajBanks, type BankAccount } from './BankPayout';
 
 type Mode = 'view' | 'cashout' | 'busy' | 'sent-on' | 'cashed' | 'error';
 
@@ -31,6 +32,15 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
   const [mode, setMode] = useState<Mode>('view');
   const [addr, setAddr] = useState('');
   const [exchange, setExchange] = useState<string>(EXCHANGES[0]);
+  const paj = usePajBanks();
+  const [account, setAccount] = useState<BankAccount | null>(null);
+  const toBank = !!paj?.enabled && exchange === BANK_LABEL;
+  const pajSeen = useRef(false);
+  useEffect(() => {
+    if (!paj || pajSeen.current) return;
+    pajSeen.current = true;
+    if (paj.enabled) setExchange(BANK_LABEL);
+  }, [paj]);
   const [newLink, setNewLink] = useState('');
   const [msg, setMsg] = useState('');
   const [progress, setProgress] = useState<{ n: number; total: number } | null>(null);
@@ -134,7 +144,8 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
   // Cash out: ask for the next step, sign, send, wait for it to confirm, repeat. Each step is built from what the
   // link holds now, so a reload or a failed step just picks up where it stopped.
   const cashOut = async () => {
-    const to = addr.trim();
+    const to = toBank ? (account?.address ?? '') : addr.trim();
+    if (toBank && !account) return;
     try { new PublicKey(to); } catch { setMsg("That address doesn't look right. Copy it again from your app."); return; }
     if (!kept) return;
     setMode('busy'); setCashing(true); setMsg(''); setProgress(null);
@@ -195,6 +206,8 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
   const heldQty = holding?.tokens.find((t) => t.pickId === kept.pickId)?.uiAmount ?? kept.qtyUi;
   const thenNgn = kept.ngnAtClaim ?? (claimUnitNgn != null && heldQty ? heldQty * claimUnitNgn : null);
   const pct = nowNgn != null && thenNgn ? formatPct(((nowNgn - thenNgn) / thenNgn) * 100) : null;
+  // Dollar value of what can be cashed out (priced coins), for the bank estimate.
+  const heldUsd = holding ? holding.tokens.reduce((s, t) => s + (t.priceUsd ? t.uiAmount * t.priceUsd : 0), 0) || null : null;
   const empty = holding != null && holding.lamports === 0 && holding.tokens.every((t) => t.amountRaw === '0');
 
   // The key holds nothing (cashed out or sent on, here or on another phone): no ₦0 chart, no buttons that can't work.
@@ -231,32 +244,47 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
     return (
       <Screen>
         <Wordmark />
-        <h1 className="title mt-8">On its way to {exchange}</h1>
-        <p className="mt-2 text-muted-foreground">It arrives as dollars (USDC). Sell it for naira in the {exchange} app.</p>
+        {toBank && account ? (
+          <>
+            <h1 className="title mt-8">On its way to your bank</h1>
+            <p className="mt-2 text-muted-foreground">Paj pays it as naira to {account.accountName} ({account.bank} ••••{account.last4}), usually within minutes, at Paj&apos;s rate when it pays.</p>
+          </>
+        ) : (
+          <>
+            <h1 className="title mt-8">On its way to {exchange}</h1>
+            <p className="mt-2 text-muted-foreground">It arrives as dollars (USDC). Sell it for naira in the {exchange} app.</p>
+          </>
+        )}
         {leftBehind > 0 ? <Note className="mt-4">{leftBehind === 1 ? 'One coin' : `${leftBehind} coins`} had no CoinGecko price, so we couldn&apos;t promise an amount. {leftBehind === 1 ? 'It stays' : 'They stay'} in your link.</Note> : null}
         <BottomActions><LinkButton href="/">Done</LinkButton></BottomActions>
       </Screen>
     );
   }
-  if (mode === 'cashout' || (mode === 'error' && addr) || cashing) {
+  if (mode === 'cashout' || (mode === 'error' && (addr || account)) || cashing) {
     return (
       <Screen>
         <BackButton onClick={() => { setMode('view'); setMsg(''); }} />
         <h1 className="title mt-1">Cash out to my bank</h1>
-        <p className="mt-2 text-muted-foreground">Paste your {exchange} USDC (Solana) deposit address. We change it to dollars first, at CoinGecko&apos;s price or better, or nothing moves.</p>
+        <p className="mt-2 text-muted-foreground">{toBank
+          ? <>We change it to dollars first, at CoinGecko&apos;s price or better, or nothing moves. Paj then pays it into your account as naira.</>
+          : <>Paste your {exchange} USDC (Solana) deposit address. We change it to dollars first, at CoinGecko&apos;s price or better, or nothing moves.</>}</p>
         <div className="mt-5 flex flex-col gap-4">
-          <div className="flex flex-wrap gap-2">
-            {EXCHANGES.map((x) => (
-              <button key={x} type="button" onClick={() => setExchange(x)} className={cx('min-h-12 rounded-full border-[1.5px] px-4 text-sm font-semibold', exchange === x ? 'border-primary bg-secondary' : 'border-input')}>{x}</button>
+          <div role="radiogroup" aria-label="Where the money goes" className="flex flex-wrap gap-2">
+            {[...(paj?.enabled ? [BANK_LABEL] : []), ...EXCHANGES].map((x) => (
+              <button key={x} type="button" role="radio" aria-checked={exchange === x} disabled={mode === 'busy'} onClick={() => { setExchange(x); setMsg(''); }} className={cx('min-h-12 rounded-full border-[1.5px] px-4 text-sm font-semibold', exchange === x ? 'border-primary bg-secondary' : 'border-input')}>{x}</button>
             ))}
           </div>
+          {toBank ? (
+            <BankPayout usd={heldUsd} account={account} onAccount={setAccount} />
+          ) : (
           <Field label="USDC (Solana) deposit address" htmlFor="cash-addr">
             <input id="cash-addr" className={inputCls} value={addr} onChange={(e) => setAddr(e.target.value)} autoComplete="off" spellCheck={false} />
           </Field>
+          )}
           {msg ? <Note>{msg}</Note> : null}
         </div>
         {mode === 'busy' && progress ? <p className="mt-4 text-sm text-muted-foreground" aria-live="polite">{progress.total > 1 ? `Changing to dollars: ${progress.n} of ${progress.total}` : 'Changing to dollars'}</p> : null}
-        <BottomActions><Button onClick={() => void cashOut()} disabled={!addr.trim() || mode === 'busy'}>{mode === 'busy' ? 'Moving it…' : `Cash out ${formatNaira(nowNgn)}`}</Button></BottomActions>
+        <BottomActions><Button onClick={() => void cashOut()} disabled={(toBank ? !account : !addr.trim()) || mode === 'busy'}>{mode === 'busy' ? 'Moving it…' : `Cash out ${formatNaira(nowNgn)}`}</Button></BottomActions>
       </Screen>
     );
   }

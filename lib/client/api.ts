@@ -5,6 +5,7 @@ import type {
   ClaimSubmitRequest, ClaimSubmitResponse, ReclaimPlanRequest, ReclaimPlanResponse,
   SprayBuildRequest, SprayBuildResponse, SprayStateResponse, SprayClaimRequest, SprayClaimResponse,
   HoldingResponse, HoldingSendRequest, HoldingSendResponse, HoldingWithSinceResponse,
+  PajBanksResponse, PajAccountRequest, PajAccountResponse,
 } from '@/lib/api-contract';
 
 export class ApiError extends Error {
@@ -75,3 +76,7 @@ export const getHolding = (pubkey: string) => call<HoldingResponse>(`/api/holdin
 /** Holding plus the claim memo that filled the key (for "since you got it" on a phone that didn't claim). */
 export const getHoldingSince = (pubkey: string) => call<HoldingWithSinceResponse>(`/api/holding/${enc(pubkey)}?since=1`);
 export const holdingSend = (req: HoldingSendRequest) => call<HoldingSendResponse>('/api/holding/send', { method: 'POST', json: req });
+
+// ---- Bank cash-out (Paj) ----
+export const pajBanks = () => call<PajBanksResponse>('/api/paj/banks');
+export const pajAccount = (req: PajAccountRequest) => call<PajAccountResponse>('/api/paj/account', { method: 'POST', json: req });

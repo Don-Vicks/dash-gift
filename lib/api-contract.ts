@@ -133,3 +133,10 @@ export type HoldingSendResponse = {
  *  The UI prices "since you got it" with /api/cg/history at priceTs. Absent when no claim memo is found (e.g. a sent-on link). */
 export type HoldingSince = { signature: string; giftPubkey: string; priceUsd: number; priceTs: number; blockTime?: number };
 export type HoldingWithSinceResponse = HoldingResponse & { since?: HoldingSince | null };
+
+// ---- Bank cash-out (Paj). The Paj key stays on the server.
+/** GET /api/paj/banks — enabled: false hides the bank option (no key set). ngnPerUsd: Paj's sell rate, for "about ₦X". */
+export type PajBanksResponse = { enabled: boolean; banks: Array<{ code: string; name: string }>; ngnPerUsd: number | null; mock?: boolean };
+/** POST /api/paj/account — checks the account with the bank; `address` is the Solana address that pays it in naira. */
+export type PajAccountRequest = { bankCode: string; accountNumber: string };
+export type PajAccountResponse = { accountName: string; bank: string; last4: string; address: string };

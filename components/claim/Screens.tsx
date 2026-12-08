@@ -13,6 +13,7 @@ import { capFirst, greet, isNamed } from '@/lib/client/sender';
 import { SHOWCASE_GIFT_PUBKEY } from '@/lib/solana/constants';
 import { qtyWords, words } from '@/lib/client/picks';
 import { whatsappShareUrl } from '@/lib/client/gift';
+import { BANK_LABEL } from './BankPayout';
 
 export const QUOTE_LOCK_S = 30;
 
@@ -158,6 +159,7 @@ export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, priceTs, kept
         {signature ? <Row label="Proof" value={<a className="text-primary underline underline-offset-[3px]" href={`https://solscan.io/tx/${signature}`} target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>} /> : null}
       </div>
       <Caption className="mt-3">We promised {formatPromise(floorNgn)}.</Caption>
+      {keptIn === 'bank' && exchange === BANK_LABEL ? <Note className="mt-3">{demo ? 'Paj would pay' : 'Paj is paying'} this into your bank account as naira, usually within minutes, at Paj&apos;s rate when it pays.</Note> : null}
       <BottomActions>
         {keptIn === 'link' && keptLink ? (
           <>

@@ -1,12 +1,13 @@
 'use client';
 // "Where should we keep it?" Keep it in this link (default) / I already have Phantom / Cash out to my bank.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { PhantomWalletName } from '@solana/wallet-adapter-phantom';
 import { BackButton, BottomActions, Button, Caption, CheckIcon, LinkButton, Note, Screen, cx, inputCls } from '@/components/ui';
 import { formatNaira } from '@/lib/client/format';
 import { whatsappShareUrl } from '@/lib/client/gift';
+import { BANK_LABEL, BankPayout, usePajBanks, type BankAccount } from './BankPayout';
 
 export type WhereKind = 'link' | 'phantom' | 'bank';
 export const EXCHANGES = ['Yellow Card', 'Breet', 'Quidax', 'Other'] as const;
@@ -28,8 +29,8 @@ function Option({ selected, onSelect, title, tag, children }: { selected: boolea
   );
 }
 
-export function Where({ pickName, giftNgn, streetNgn, where, setWhere, bankAddr, setBankAddr, exchange, setExchange, onNext, onBack, phantomAvailable, banner, demo }: {
-  pickName: string; giftNgn: number | null; streetNgn: number | null; where: WhereKind; setWhere: (w: WhereKind) => void;
+export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, bankAddr, setBankAddr, exchange, setExchange, onNext, onBack, phantomAvailable, banner, demo }: {
+  pickName: string; giftNgn: number | null; giftUsd?: number | null; streetNgn: number | null; where: WhereKind; setWhere: (w: WhereKind) => void;
   bankAddr: string; setBankAddr: (s: string) => void; exchange: string; setExchange: (s: string) => void;
   onNext: () => void; onBack: () => void; phantomAvailable: boolean;
   banner?: React.ReactNode;
@@ -37,6 +38,23 @@ export function Where({ pickName, giftNgn, streetNgn, where, setWhere, bankAddr,
   demo?: boolean;
 }) {
   const [addrErr, setAddrErr] = useState<string | null>(null);
+  const paj = usePajBanks();
+  const bankOn = !!paj?.enabled;
+  const toBank = bankOn && exchange === BANK_LABEL;
+  // The bank's address is only good once she has confirmed the name on this screen.
+  const [account, setAccount] = useState<BankAccount | null>(null);
+  const pajSeen = useRef(false);
+  useEffect(() => {
+    if (!paj || pajSeen.current) return;
+    pajSeen.current = true;
+    if (paj.enabled && !bankAddr) setExchange(BANK_LABEL); // naira straight to the bank is the default when it's on
+    if (exchange === BANK_LABEL && !paj.enabled) setExchange(EXCHANGES[0]);
+  }, [paj, bankAddr, exchange, setExchange]);
+  useEffect(() => { if (exchange === BANK_LABEL && !account && bankAddr) setBankAddr(''); }, [exchange, account, bankAddr, setBankAddr]);
+  const pickApp = (x: string) => {
+    if ((x === BANK_LABEL) !== (exchange === BANK_LABEL)) { setBankAddr(''); setAccount(null); setAddrErr(null); }
+    setExchange(x);
+  };
   const next = () => {
     if (where === 'bank' && !demo) {
       try { new PublicKey(bankAddr.trim()); } catch { setAddrErr("That address doesn't look right. Copy it again from your app."); return; }
@@ -62,7 +80,9 @@ export function Where({ pickName, giftNgn, streetNgn, where, setWhere, bankAddr,
           </Option>
         ) : null}
         <Option selected={where === 'bank'} onSelect={() => setWhere('bank')} title="Cash out to my bank">
-          Send it to Yellow Card, Breet or Quidax, then to your bank.{streetNgn ? ` About ${formatNaira(streetNgn)} at Luno's rate.` : ''}
+          {bankOn
+            ? <>Naira straight into your bank account, or through Yellow Card, Breet or Quidax.</>
+            : <>Send it to Yellow Card, Breet or Quidax, then to your bank.{streetNgn ? ` About ${formatNaira(streetNgn)} at Luno's rate.` : ''}</>}
         </Option>
       </div>
 
@@ -70,27 +90,36 @@ export function Where({ pickName, giftNgn, streetNgn, where, setWhere, bankAddr,
         <Note className="enter mt-4">In a real gift, Phantom would ask you to connect here. This is a demo, so no wallet connects.</Note>
       ) : null}
       {demo && where === 'bank' ? (
-        <Note className="enter mt-4">In a real gift, you&apos;d pick Yellow Card, Breet or Quidax and paste its USDC (Solana) address here. This is a demo, so there&apos;s nothing to paste.</Note>
+        <Note className="enter mt-4">{bankOn
+          ? <>In a real gift, you&apos;d pick your bank, type your account number and check the name the bank shows. Paj then pays the naira into that account. This is a demo, so there&apos;s nothing to type.</>
+          : <>In a real gift, you&apos;d pick Yellow Card, Breet or Quidax and paste its USDC (Solana) address here. This is a demo, so there&apos;s nothing to paste.</>}</Note>
       ) : null}
       {where === 'bank' && !demo ? (
         <div className="enter mt-4 flex flex-col gap-3">
           <div role="radiogroup" aria-label="Your cash-out app" className="flex flex-wrap gap-2">
-            {EXCHANGES.map((x) => (
-              <button key={x} type="button" role="radio" aria-checked={exchange === x} onClick={() => setExchange(x)}
+            {[...(bankOn ? [BANK_LABEL] : []), ...EXCHANGES].map((x) => (
+              <button key={x} type="button" role="radio" aria-checked={exchange === x} onClick={() => pickApp(x)}
                 className={cx('min-h-12 rounded-full border-[1.5px] px-4 text-sm font-semibold', exchange === x ? 'border-primary bg-secondary text-secondary-foreground' : 'border-input')}>{x}</button>
             ))}
           </div>
+          {toBank ? (
+            <>
+              <Note>Cash out sends your gift as Dollars (digital) to Paj, {pickName === 'Dollars' ? 'so nothing changes' : `so we won't change it into ${pickName}`}. Paj pays it into your account as naira.</Note>
+              <BankPayout usd={giftUsd ?? null} account={account} onAccount={(a) => { setAccount(a); setBankAddr(a?.address ?? ''); }} />
+            </>
+          ) : (<>
           <Note>
             Cash out sends your gift as Dollars (digital), so {pickName === 'Dollars' ? 'nothing changes.' : `we won't change it into ${pickName}.`} In {exchange === 'Other' ? 'your app' : exchange}, tap Receive and choose <b>USDC</b> on <b>Solana</b>. Check both words before you copy the address.
           </Note>
           <label htmlFor="bank-addr" className="text-sm font-medium text-muted-foreground">Your {exchange === 'Other' ? 'app' : exchange} receive address</label>
           <input id="bank-addr" className={cx(inputCls, 'font-mono text-sm')} value={bankAddr} onChange={(e) => setBankAddr(e.target.value)} placeholder="Paste it here" autoComplete="off" autoCapitalize="off" spellCheck={false} />
           {addrErr ? <p role="alert" className="text-sm text-accent-foreground">{addrErr}</p> : null}
+          </>)}
         </div>
       ) : null}
 
       <BottomActions>
-        <Button onClick={next} disabled={where === 'bank' && !demo && !bankAddr.trim()}>{demo ? (where === 'link' ? 'Next: save first (demo)' : 'Next: see the receipt (demo)') : 'Next'}</Button>
+        <Button onClick={next} disabled={where === 'bank' && !demo && (!bankAddr.trim() || (toBank && !account))}>{demo ? (where === 'link' ? 'Next: save first (demo)' : 'Next: see the receipt (demo)') : 'Next'}</Button>
       </BottomActions>
     </Screen>
   );
