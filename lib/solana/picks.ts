@@ -3,7 +3,7 @@ import { PublicKey, type Connection } from '@solana/web3.js';
 import type { Pick, PickQuote } from '@/lib/types';
 import { PRESETS, SHELF_EXTRAS } from './constants';
 import { readMintFacts } from './floor';
-import { getJupiterPriceUsd } from './jupiter';
+import { ClaimError } from './claim';
 
 const ALL: Pick[] = [...PRESETS, ...SHELF_EXTRAS];
 
@@ -25,7 +25,11 @@ export async function pickFromMint(conn: Connection, mint: string): Promise<Pick
   };
 }
 
-/** CoinGecko quote for a pick via the CoinGecko builder's module; Jupiter price only if that module fails. */
+/**
+ * CoinGecko quote for a pick (the CoinGecko module falls back to its own cache/fixtures). No CoinGecko price → no
+ * claim: the Lighthouse floor is a promise at CoinGecko's price, so we refuse rather than price it some other way.
+ * USDC is the one exception: dollars into dollars is a plain transfer at 1.
+ */
 export async function getQuoteForPick(pick: Pick): Promise<PickQuote> {
   try {
     const { getPickQuote } = await import('@/lib/coingecko/quotes');
@@ -34,7 +38,6 @@ export async function getQuoteForPick(pick: Pick): Promise<PickQuote> {
   } catch {
     // fall through
   }
-  // TODO(coingecko): fallback only. Claims should always be priced by CoinGecko.
-  const priceUsd = pick.id === 'usdc' ? 1 : await getJupiterPriceUsd(pick.mint);
-  return { pickId: pick.id, priceUsd, priceNgn: 0, source: 'fixture', ts: Math.floor(Date.now() / 1000) };
+  if (pick.id === 'usdc') return { pickId: pick.id, priceUsd: 1, priceNgn: 0, source: 'fixture', ts: Math.floor(Date.now() / 1000) };
+  throw new ClaimError('OTHER', "CoinGecko has no price for this coin right now, so we can't promise an amount. Pick another, or try again in a minute.");
 }
