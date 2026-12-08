@@ -14,10 +14,13 @@ import { getQuoteForPick } from '@/lib/solana/picks';
 import { clearCache } from '@/lib/coingecko/client';
 import { buildSprayMemo, envelopeKeypair, sharePubkeys } from '@/lib/solana/spray';
 import { arg, ClaimError, resolvePickOrExit, runClaimSim, sleep } from './_common';
-import { briefLine } from './_proof-format';
+import { briefFailText, briefLine } from './_proof-format';
 
-/** `line`: the full evidence line (default, and in proof.txt). `brief`: what the attack shows, for `--brief` (video). */
-type Result = { pass: boolean; skipped?: boolean; line: string; brief?: string };
+/**
+ * `line`: the full evidence line (default, and in proof.txt). `brief`: what the attack shows, for `--brief` (video).
+ * `why`: on a failure, the short reason `--brief` prints (defaults to the start of `line`).
+ */
+type Result = { pass: boolean; skipped?: boolean; line: string; brief?: string; why?: string };
 
 async function shortFill(): Promise<Result> {
   const pick = resolvePickOrExit(arg('pick', 'aaplx')!);
@@ -139,11 +142,14 @@ async function token2022Trap(): Promise<Result> {
   const { readMintRisk } = await import('@/lib/solana/mint-risk');
   const chain = await readMintRisk(getConnection(), PYUSD);
   await sleep(500);
+  // PYUSD has no saved fixture, so a keyless CoinGecko 429 (likely right after rug-token in `all`) or a failed mint read
+  // leaves the badge without the take-back reason (CG_UNAVAILABLE, TOKEN_NOT_FOUND, MINT_UNREADABLE). Ask again,
+  // up to three times over 75 s (the keyless limit is counted per minute) before judging. A live answer that still
+  // lacks PERMANENT_DELEGATE fails the attack.
   let trap = await getBadge(PYUSD);
-  // PYUSD has no saved fixture, so a CoinGecko 429 (likely right after rug-token in `all`) reads as CG_UNAVAILABLE.
-  // Wait out the rate limit and ask once more before judging.
-  if (trap.reasonCodes.includes('CG_UNAVAILABLE')) {
-    await sleep(20_000);
+  for (const wait of [15_000, 30_000, 30_000]) {
+    if (trap.reasonCodes.includes('PERMANENT_DELEGATE')) break;
+    await sleep(wait);
     trap = await getBadge(PYUSD);
   }
   await sleep(500);
@@ -154,6 +160,7 @@ async function token2022Trap(): Promise<Result> {
   return {
     pass,
     brief: 'PYUSD refused: maker can take it back',
+    why: `PYUSD → ${trap.verdict} [${trap.reasonCodes.join(', ')}]`,
     line: `token2022-trap: PYUSD (not allowlisted) on chain [${chain.codes.join(', ')}] → ${trap.verdict} [${trap.reasonCodes.join(', ')}]; AAPLx → ${aaplx.verdict} (Tier ${aaplx.tier}): "${issuerLine ?? 'no issuer line'}" ${pass ? '✔' : '✘'}`,
   };
 }
@@ -308,8 +315,8 @@ async function main() {
     try {
       const r = await ATTACKS[n]();
       const mark = r.skipped && r.pass ? '–' : r.pass ? '✔' : '✘';
-      // A failed attack's brief would claim what it didn't show: point to the full line instead.
-      console.log(brief ? briefLine(n, mark, r.pass ? (r.brief ?? 'ok') : 'failed; run without --brief') : r.line);
+      // A failed attack's brief would claim what it didn't show: print the reason it failed instead.
+      console.log(brief ? briefLine(n, mark, r.pass ? (r.brief ?? 'ok') : briefFailText(n, r.line, r.why)) : r.line);
       if (!r.pass) failed++;
     } catch (e) {
       failed++;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { briefLine, clip, findSecretLeak, MAX_COLS, parseAttackLine, rpcLabel, summaryTable } from '@/scripts/_proof-format';
+import { briefFailText, briefLine, clip, findSecretLeak, MAX_COLS, parseAttackLine, rpcLabel, summaryTable } from '@/scripts/_proof-format';
 
 describe('briefLine (pnpm attack --brief)', () => {
   it('fits every attack name and brief in 60 columns', () => {
@@ -13,6 +13,13 @@ describe('briefLine (pnpm attack --brief)', () => {
     expect([...l].length).toBe(MAX_COLS);
     expect(l.endsWith('…')).toBe(true);
     expect(clip('short')).toBe('short');
+  });
+
+  it('says why a failed attack failed, not just "failed"', () => {
+    expect(briefFailText('token2022-trap', 'token2022-trap: PYUSD … ✘', 'PYUSD → refused [CG_UNAVAILABLE]'))
+      .toBe('failed: PYUSD → refused [CG_UNAVAILABLE]');
+    expect(briefFailText('short-fill', 'short-fill: expected a Lighthouse revert, got success ✘'))
+      .toBe('failed: expected a Lighthouse revert, got success ✘');
   });
 });
 

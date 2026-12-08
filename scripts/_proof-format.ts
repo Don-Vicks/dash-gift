@@ -13,6 +13,11 @@ export function briefLine(name: string, mark: '✔' | '✘' | '–', text: strin
   return clip(`${mark} ${name.padEnd(14)}  ${text}`);
 }
 
+/** `--brief` text for a failed attack: its short reason if it gave one, else its full line without the name. */
+export function briefFailText(name: string, line: string, why?: string): string {
+  return `failed: ${why ?? (line.startsWith(`${name}: `) ? line.slice(name.length + 2) : line)}`;
+}
+
 /**
  * Which RPC a run used, safe to commit: the hostname only, never the path or query (paid RPC URLs carry keys there).
  * No SOLANA_RPC_URL: the public RPCs with failover.
