@@ -1,11 +1,11 @@
 # Dash: send ₦20,000 of anything as a link
 
-The receiver picks dollars, SOL, Apple stock or a safe token, priced live in naira by CoinGecko. A Lighthouse assertion inside the claim transaction makes the chain refuse any fill below that value. They get the full amount of what they pick, or nothing moves.
+The receiver picks dollars, SOL, Apple stock or a safe token, priced live in naira by CoinGecko. A Lighthouse assertion inside the claim transaction makes the chain refuse any fill below that value, less a 1.5% price buffer shown up front. They get at least that amount of what they pick, or nothing moves.
 
 "Dash" is Nigerian slang for a gift or tip. Hackathon prototype for the CoinGecko x Superteam "Long Tail" hackathon, Consumer Apps track.
 
 **Try it in 60 seconds, no wallet or money:** https://dashgift.vercel.app/demo
-Pick Apple, then watch the real mainnet simulation pass.
+Pick Apple, then watch the real mainnet simulation pass. Until the first funded showcase gift exists, the demo simulates against a public stand-in wallet, and says so.
 
 **Run it locally, no keys:**
 
@@ -13,7 +13,7 @@ Pick Apple, then watch the real mainnet simulation pass.
 pnpm i && pnpm demo-claim --pick aaplx && pnpm attack all
 ```
 
-**Proof:** [Claims to commands](#claims-to-commands) · [Status table](#status) · [PILOT.md](PILOT.md) (real people using it) · [How CoinGecko is used](#how-coingecko-is-used) · [How Solana is used](#how-solana-is-used)
+**Proof:** [Claims to commands](#claims-to-commands) · [Status table](#status) · [PILOT.md](PILOT.md) (real-user sessions, filled in as they happen) · [How CoinGecko is used](#how-coingecko-is-used) · [How Solana is used](#how-solana-is-used)
 
 Live app: https://dashgift.vercel.app
 
@@ -36,7 +36,7 @@ The receiver is the hero. They need no app, no wallet and no crypto words. They 
 5. **Promise.** The app simulates the claim and shows "You'll get at least X, or nothing happens". If the price moved, it says so and asks for a refresh.
 6. **Claim.** One transaction, signed in the browser by the gift key: swap through Jupiter, Lighthouse check, sweep, memo.
 7. **Keep it.** Default is "keep it in this link": a new link that the receiver saves to their own WhatsApp first. Or send to Phantom, or cash out by pasting a USDC (Solana) deposit address from an exchange. The receipt shows naira promised and naira received.
-8. **Spray.** One link, many shares. A red envelope for a group chat or a party screen. One transaction funds the shares; each guest claims the next free one; a TV view at `/s/<key>` shows who caught what.
+8. **Spray.** One link, many shares. A red envelope for a group chat or a party screen. One transaction funds the shares; each guest claims the next free one; a TV view (the same Spray link with `&tv=1`) shows who caught what.
 
 ## Claims to commands
 
@@ -71,7 +71,7 @@ Hackathon prototype. No legal or licensing work has been done.
 | Real gifts claimed by real people | Pending. See [PILOT.md](PILOT.md); filled in only when it happens |
 | CoinGecko live data | Works on the Demo plan. The Analyst key is optional. Without a key, dated fixtures are used |
 | PIN-locked links (`attack wrong-pin`) | Works: wrong PIN shows "That PIN doesn't open this gift" |
-| Claim Blink (`/api/actions/claim/[pk]`, `/actions.json`) | Works in mainnet simulation for the public showcase gift (Apple shares 1,042 B, SOL 785 B, Dollars 329 B; 7 Dec 2026). Registration in the Dialect registry pending. See [lib/blink/README.md](lib/blink/README.md) |
+| Try-it Blink (`/api/actions/claim/[pk]`, `/actions.json`) | A Blink, not a claim: the viewer spends about ₦2,000 of their own USDC into the pick they choose, with the same Lighthouse floor. Gift secrets live in link fragments, which a Blink cannot carry. Works in mainnet simulation (Apple shares 1,042 B, SOL 785 B, Dollars 329 B; 7 Dec 2026). Registration in the Dialect registry pending. See [lib/blink/README.md](lib/blink/README.md) |
 | SOL pick (checked with the receiver's lamport balance) | Built; verify with `pnpm demo-claim --pick sol` |
 | Not planned: Ask / chip-in, embed widget, WebSocket quotes | Cut on purpose |
 
@@ -119,7 +119,7 @@ Transaction sizes from the pre-flight on mainnet (limit 1,232 bytes, delta check
 
 - **The link is cash.** Anyone with the full link can claim. Say so when you send it. The sender can reclaim an unclaimed gift from "My Dashes".
 - **The seed lives in the URL fragment.** The fragment is never sent to a server or to WhatsApp's preview fetcher. The path carries only the public key. The page removes the fragment from the address bar after reading it.
-- **Strict CSP** on `/g`, `/k` and `/s`: no third-party scripts, `no-referrer`, `noindex`, no framing. See `next.config.ts`.
+- **CSP** on `/g`, `/k` and `/s`: scripts only from this site (Next.js needs `'unsafe-inline'`), connections only to this site and the RPC, `no-referrer`, `noindex`, no framing. See `next.config.ts`.
 - **Share text encodes `#` as `%23`.** Without that, WhatsApp cuts the seed off. This is tested (`tests/ui/whatsapp.test.ts`).
 - **Optional PIN.** The gift key is derived from the seed plus a 4-digit PIN with scrypt, so a leaked link alone opens nothing. The PIN goes by voice or SMS. Limit: a 4-digit PIN can be brute-forced offline (10,000 tries, minutes on a laptop), so it slows a thief, it does not stop a determined one.
 - **The chain enforces the promise,** not the app. A buggy or malicious front end still can't get a fill below the floor past Lighthouse.
@@ -133,7 +133,7 @@ app/                     Next.js 15 App Router
   s/[pk]/                 spray party view           demo/    zero-funds demo
   api/cg/*                CoinGecko proxy routes     api/og/* preview and receipt cards
   api/claim, send, spray, holding, reclaim, gift   build and submit transactions
-  api/actions/claim/[pk], actions.json            Claim Blink (Solana Actions)
+  api/actions/claim/[pk], actions.json            Try-it Blink (Solana Actions)
 components/               send/ claim/ spray/ UI
 lib/coingecko/            rates, quotes, badge, history, fixtures
 lib/solana/               gift, claim, lighthouse, jupiter, floor, verify, spray, holding
