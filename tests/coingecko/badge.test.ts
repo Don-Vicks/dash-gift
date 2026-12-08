@@ -107,6 +107,16 @@ describe('badge when CoinGecko does not answer', () => {
     expect(b.reasonCodes).not.toContain('POOL_TOO_NEW');
   });
 
+  it('pools rate-limited but the info already shows a problem: refused for that, with no pool blame and no "try again"', async () => {
+    const bad = { data: { attributes: { ...info.data.attributes, mint_authority: 'yes' } } };
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(String(url).endsWith('/info') ? reply(200, bad) : reply(429))));
+    const b = await getBadge(PASTED, { readMint });
+    expect(b.verdict).toBe('refused');
+    expect(b.reasonCodes).toEqual(['MINT_AUTHORITY_LIVE']);
+    expect(b.lines.map((l) => l.code)).not.toContain('POOL_TOO_NEW');
+    expect(b.lines.map((l) => l.code)).not.toContain('LOW_LIQUIDITY');
+  });
+
   it('once CoinGecko answers again, the same coin is judged on its own facts', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(429)));
     expect((await getBadge(PASTED, { readMint })).reasonCodes).toEqual(['CG_UNAVAILABLE']);

@@ -128,8 +128,8 @@ export async function getBadge(mint: string, opts: BadgeOpts = {}): Promise<Badg
   }
 
   // ---- Tier B (also: allowlisted but CoinGecko could not confirm it) ----
-  // Without the pools we would blame the coin for "too new" and "not enough trading". Say we couldn't check instead.
-  if (poolsUnanswered) return unavailable();
+  // If the pools lookup went unanswered, skip the pool checks rather than blame the coin for "too new" or
+  // "not enough trading". It is still refused: for what we did find, or else as CG_UNAVAILABLE.
   const lines: BadgeLine[] = [];
   const reasonCodes: string[] = [];
   const check = (failed: boolean, code: string, good: string, bad: string) => {
@@ -165,18 +165,23 @@ export async function getBadge(mint: string, opts: BadgeOpts = {}): Promise<Badg
   }
   const copycat = ALL_PICKS.some((p) => p.mint !== mint && p.symbol.toLowerCase() === (attrs.symbol ?? '').toLowerCase());
   if (copycat) check(true, 'LOOKALIKE_OF_LISTED_COIN', '', 'It has the same name as a real coin, but it is a copy.');
-  const created = pool?.pool_created_at ? Date.parse(pool.pool_created_at) : NaN;
-  const ageH = (Date.now() - created) / 3_600_000;
-  check(!(ageH >= THRESHOLDS.poolMinAgeHours), 'POOL_TOO_NEW', 'It has been trading for a while.', 'It only started trading a few days ago.');
-  const liq = Number(pool?.reserve_in_usd);
-  check(!(liq >= THRESHOLDS.liquidityMinUsd), 'LOW_LIQUIDITY', 'Plenty of people buy and sell it.', 'Not enough people buy and sell it.');
+  if (!poolsUnanswered) {
+    const created = pool?.pool_created_at ? Date.parse(pool.pool_created_at) : NaN;
+    const ageH = (Date.now() - created) / 3_600_000;
+    check(!(ageH >= THRESHOLDS.poolMinAgeHours), 'POOL_TOO_NEW', 'It has been trading for a while.', 'It only started trading a few days ago.');
+    const liq = Number(pool?.reserve_in_usd);
+    check(!(liq >= THRESHOLDS.liquidityMinUsd), 'LOW_LIQUIDITY', 'Plenty of people buy and sell it.', 'Not enough people buy and sell it.');
+  }
   const hasPrice = Number(pool?.token_price_usd) > 0;
   // A pool price only means CoinGecko sees it trade; "lists it" needs a CoinGecko coin page.
-  check(
-    !attrs.coingecko_coin_id && !hasPrice, 'NOT_ON_COINGECKO',
-    attrs.coingecko_coin_id ? 'CoinGecko lists it.' : 'CoinGecko tracks its trades.',
-    'It looks like a copy of a real coin. CoinGecko has no listing for it.',
-  );
+  // With no coin page and no pools answer we can't tell, so the check is skipped (the coin is refused below anyway).
+  if (attrs.coingecko_coin_id || !poolsUnanswered) {
+    check(
+      !attrs.coingecko_coin_id && !hasPrice, 'NOT_ON_COINGECKO',
+      attrs.coingecko_coin_id ? 'CoinGecko lists it.' : 'CoinGecko tracks its trades.',
+      'It looks like a copy of a real coin. CoinGecko has no listing for it.',
+    );
+  }
 
   if (!risk) {
     check(true, 'MINT_UNREADABLE', '', "We couldn't read this coin's rules on Solana.");
@@ -184,6 +189,9 @@ export async function getBadge(mint: string, opts: BadgeOpts = {}): Promise<Badg
     for (const code of risk.codes) check(true, code, '', MINT_RISK_TEXT[code]);
     if (!risk.codes.length) lines.push({ ok: true, code: 'NO_HIDDEN_RULES', text: 'No one can take it back or block it from moving.' });
   }
+
+  // Nothing found against it, but the pool checks never ran: refuse as "couldn't check", never pass.
+  if (poolsUnanswered && !reasonCodes.length) return unavailable();
 
   const name = (attrs.name ?? attrs.symbol ?? '').trim().slice(0, 40);
   const pick: Pick | undefined = risk ? {
