@@ -12,8 +12,8 @@ import {
 } from '@solana/spl-token';
 import type { ClaimPlan, ClaimRequest, SimResult } from '@/lib/types';
 import {
-  CU_LIMIT, CU_PRICE_MICROLAMPORTS, LIGHTHOUSE_ASSERTION_FAILED, MEMO_PROGRAM, RENT_EXEMPT_SYSTEM_MIN,
-  TX_SIZE_LIMIT, USDC_MINT, WSOL_MINT,
+  CU_HEADROOM, CU_LIMIT, CU_PRICE_MICROLAMPORTS, CU_SIM_LIMIT, JUPITER_SLIPPAGE_EXCEEDED, JUPITER_V6_PROGRAM,
+  LIGHTHOUSE_ASSERTION_FAILED, MEMO_PROGRAM, RENT_EXEMPT_SYSTEM_MIN, TX_SIZE_LIMIT, USDC_MINT, WSOL_MINT,
 } from './constants';
 import { computeFloorRaw, rawToUi, readMintFacts, USDC_DECIMALS } from './floor';
 import { firstPool, getQuote, getSwapInstructions, routeLabel, toIx, type JupQuote } from './jupiter';
@@ -33,6 +33,7 @@ export class ClaimError extends Error {
 /** Lamports a stand-in simulation sweeps (the stand-in wallet is not a real gift, so it can't end at 0). */
 const STANDIN_SWEEP = 1_000_000;
 const MEMO_ID = new PublicKey(MEMO_PROGRAM);
+const JUP_V6_ID = new PublicKey(JUPITER_V6_PROGRAM);
 const WSOL = new PublicKey(WSOL_MINT);
 
 export type PickKind = 'usdc' | 'sol' | 'token';
@@ -64,6 +65,14 @@ export interface AssembleArgs {
   /** Second memo after the dash:v1 one (Spray: `dash:spray:<envelope>:<i>:<name>`). */
   extraMemo?: string;
   cuPrice?: number;
+  /** Compute unit limit; defaults to CU_LIMIT. */
+  cuLimit?: number;
+}
+
+/** The limit a claim asks for after a sizing simulation: what it used plus headroom, within [CU_LIMIT, CU_SIM_LIMIT]. */
+export function cuLimitFor(unitsConsumed: number | undefined): number {
+  if (!unitsConsumed) return CU_SIM_LIMIT;
+  return Math.min(CU_SIM_LIMIT, Math.max(CU_LIMIT, Math.ceil(unitsConsumed * CU_HEADROOM)));
 }
 
 const memoIxs = (a: Pick<AssembleArgs, 'memo' | 'extraMemo'>): TransactionInstruction[] =>
@@ -79,7 +88,7 @@ export function assembleClaimIxs(a: AssembleArgs): TransactionInstruction[] {
   const [memory, bump] = memoryPda(a.gift);
   const giftUsdcAta = getAssociatedTokenAddressSync(USDC, a.gift, true);
   const ixs: TransactionInstruction[] = [
-    ComputeBudgetProgram.setComputeUnitLimit({ units: CU_LIMIT }),
+    ComputeBudgetProgram.setComputeUnitLimit({ units: a.cuLimit ?? CU_LIMIT }),
     ComputeBudgetProgram.setComputeUnitPrice({ microLamports: a.cuPrice ?? CU_PRICE_MICROLAMPORTS }),
   ];
   const tail = (): TransactionInstruction[] => [
@@ -229,9 +238,10 @@ export async function buildClaim(req: ClaimRequest, opts: BuildOpts = {}): Promi
     kind === 'usdc' ? [{ mode: 'delta', maxAccounts: 0 }]
     : kind === 'sol' ? [{ mode: 'delta', maxAccounts: 40 }, { mode: 'delta', maxAccounts: 28 }]
     : req.mode === 'abs' ? [{ mode: 'abs', maxAccounts: 40 }, { mode: 'abs', maxAccounts: 28 }]
-    : [{ mode: 'delta', maxAccounts: 40 }, { mode: 'delta', maxAccounts: 28 }, { mode: 'abs', maxAccounts: 28 }];
+    : [{ mode: 'delta', maxAccounts: 40 }, { mode: 'delta', maxAccounts: 28 }, { mode: 'delta', maxAccounts: 20 }, { mode: 'abs', maxAccounts: 28 }];
 
   let lastSize: number | null = null;
+  let computeFailed = false;
   for (const at of attempts) {
     let quote: JupQuote | undefined;
     let swap: SwapIxs | undefined;
@@ -249,6 +259,7 @@ export async function buildClaim(req: ClaimRequest, opts: BuildOpts = {}): Promi
     const args: AssembleArgs = {
       gift, receiver, kind, mint, tokenProgram: facts.programId, decimals: facts.decimals, usdcRaw, floorRaw, mode: at.mode,
       swap, absPreRaw: preRaw, solExtras, closeGiftUsdc, memo, extraMemo: opts.extraMemo, sweepLamports: opts.standIn ? STANDIN_SWEEP : 0,
+      cuLimit: kind === 'usdc' ? CU_LIMIT : CU_SIM_LIMIT,
     };
     const { blockhash } = await conn.getLatestBlockhash();
     let built = compileClaim(gift, assembleClaimIxs(args), alts, blockhash);
@@ -258,6 +269,21 @@ export async function buildClaim(req: ClaimRequest, opts: BuildOpts = {}): Promi
     }
     lastSize = built.size;
     if (built.size === null) continue;
+
+    // Compute: swap routes vary (a 2-hop gold route can pass 300k CU). Simulate at CU_SIM_LIMIT, then ask for what it
+    // used plus headroom. A route too heavy even then: try the next, lighter route. This runs before the sweep, which
+    // reads the gift's balance after fees, so the fee is final by then.
+    if (kind !== 'usdc') {
+      const sizing = await conn.simulateTransaction(built.tx, { sigVerify: false, replaceRecentBlockhash: true });
+      const failed = mapTxError(sizing.value.err as TransactionError | null, programIdsOf(built.tx), sizing.value.logs ?? []);
+      if (failed?.code === 'COMPUTE') { computeFailed = true; continue; }
+      // Any other failure: keep the high limit so the final simulation reports the real reason.
+      if (!failed) {
+        args.cuLimit = cuLimitFor(sizing.value.unitsConsumed);
+        built = compileClaim(gift, assembleClaimIxs(args), alts, blockhash);
+        if (built.size === null) continue;
+      }
+    }
 
     // Sweep: simulate with a 0 sweep, read the gift's post balance (fees already taken), then sweep exactly that.
     if (!opts.standIn) {
@@ -286,6 +312,7 @@ export async function buildClaim(req: ClaimRequest, opts: BuildOpts = {}): Promi
       txBase64: Buffer.from(built.tx.serialize()).toString('base64'),
     };
   }
+  if (computeFailed) throw new ClaimError('COMPUTE', 'Every swap route for this coin needs more compute than one transaction allows');
   throw new ClaimError('OVERSIZE', `claim transaction does not fit in ${TX_SIZE_LIMIT} bytes (last ${lastSize ?? 'over limit'})`);
 }
 
@@ -300,6 +327,14 @@ export function mapTxError(err: TransactionError | string | null | undefined, pr
     if (custom === LIGHTHOUSE_ASSERTION_FAILED && (!prog || prog.equals(LH_PROGRAM_ID))) {
       return { code: 'PRICE_MOVED', err: 'The price moved, nothing was sent (Lighthouse 0x1771)' };
     }
+    if (custom === JUPITER_SLIPPAGE_EXCEEDED && prog?.equals(JUP_V6_ID)) {
+      return { code: 'PRICE_MOVED', err: 'The price moved, nothing was sent (Jupiter slippage 0x1771)' };
+    }
+    if (e === 'ComputationalBudgetExceeded') return { code: 'COMPUTE', err: 'The swap route ran out of compute, nothing was sent' };
+  }
+  // A program that runs out of compute fails as ProgramFailedToComplete; the logs say why.
+  if (logs.some((l) => /exceeded CUs meter|computational budget exceeded/i.test(l))) {
+    return { code: 'COMPUTE', err: 'The swap route ran out of compute, nothing was sent' };
   }
   if (/AccountNotFound|InsufficientFundsForFee|InvalidAccountForFee|ProgramAccountNotFound/.test(text)) return { code: 'EMPTY_GIFT', err: 'This gift is empty: already claimed or never funded' };
   if (logs.some((l) => /insufficient funds/i.test(l))) return { code: 'EMPTY_GIFT', err: 'This gift has no funds left' };

@@ -1,6 +1,6 @@
 // HTTP contract between the UI (app/ pages, client components) and the server routes.
 // BigInts travel as decimal strings. All routes return ApiError with a non-2xx status on failure.
-export type ApiErrorCode = 'EMPTY_GIFT' | 'PRICE_MOVED' | 'PRICE_STALE' | 'OVERSIZE' | 'REFUSED';
+export type ApiErrorCode = 'EMPTY_GIFT' | 'PRICE_MOVED' | 'PRICE_STALE' | 'OVERSIZE' | 'COMPUTE' | 'REFUSED';
 export type ApiError = { error: string; code?: ApiErrorCode };
 import type { NairaRates, PickQuote, SafetyBadge, Pick } from '@/lib/types';
 
@@ -44,7 +44,7 @@ export type ClaimPlanResponse = {
   route: string; sizeBytes: number; memo: string; txBase64: string;
   priceUsd: number; priceTs: number; quoteExpiresAt: number;   // 30 s lock
   sim?: {
-    ok: boolean; code?: 'PRICE_MOVED' | 'EMPTY_GIFT' | 'OVERSIZE' | 'OTHER'; err?: string; unitsConsumed?: number;
+    ok: boolean; code?: 'PRICE_MOVED' | 'EMPTY_GIFT' | 'OVERSIZE' | 'COMPUTE' | 'OTHER'; err?: string; unitsConsumed?: number;
     receivedRaw?: string; receivedUi?: number;           // measured in the simulation (receiver's balance change)
     giftLeftLamports?: number; giftLeftUsdcRaw?: string; // measured on the gift key after the simulated claim
   };

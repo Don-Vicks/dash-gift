@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AddressLookupTableAccount, Keypair, PublicKey, TransactionInstruction } from '@solana/web3.js';
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from '@solana/spl-token';
-import { assembleClaimIxs, buildMemo, compileClaim, mapTxError, parseMemo, type AssembleArgs } from '@/lib/solana/claim';
-import { TX_SIZE_LIMIT, USDC_MINT, WSOL_MINT } from '@/lib/solana/constants';
+import { assembleClaimIxs, buildMemo, compileClaim, cuLimitFor, mapTxError, parseMemo, type AssembleArgs } from '@/lib/solana/claim';
+import { CU_LIMIT, CU_SIM_LIMIT, JUPITER_V6_PROGRAM, TX_SIZE_LIMIT, USDC_MINT, WSOL_MINT } from '@/lib/solana/constants';
 import { LH_PROGRAM_ID } from '@/lib/solana/lighthouse';
 
 const pk = () => Keypair.generate().publicKey;
@@ -76,5 +76,38 @@ describe('memo + errors', () => {
     expect(mapTxError('InvalidAccountForFee')?.code).toBe('EMPTY_GIFT');
     expect(mapTxError({ InstructionError: [3, { Custom: 1 }] })?.code).toBe('OTHER');
     expect(mapTxError(null)).toBeNull();
+  });
+
+  it('maps Jupiter v6 6001 to PRICE_MOVED, but 6001 from another program stays OTHER', () => {
+    const jup = new PublicKey(JUPITER_V6_PROGRAM);
+    expect(jup.equals(JUP)).toBe(true);
+    expect(mapTxError({ InstructionError: [5, { Custom: 6001 }] }, Array(8).fill(jup))?.code).toBe('PRICE_MOVED');
+    expect(mapTxError({ InstructionError: [5, { Custom: 6001 }] }, Array(8).fill(pk()))?.code).toBe('OTHER');
+  });
+
+  it('maps running out of compute to COMPUTE, not a moved price', () => {
+    const logs = [
+      'Program JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4 consumed 299850 of 299850 compute units',
+      'Program JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4 failed: exceeded CUs meter at BPF instruction',
+    ];
+    expect(mapTxError({ InstructionError: [10, 'ProgramFailedToComplete'] }, [], logs)?.code).toBe('COMPUTE');
+    expect(mapTxError({ InstructionError: [10, 'ComputationalBudgetExceeded'] })?.code).toBe('COMPUTE');
+    // A program that fails to complete for another reason (a panic) is not a compute problem.
+    expect(mapTxError({ InstructionError: [10, 'ProgramFailedToComplete'] }, [], ['Program log: panicked'])?.code).toBe('OTHER');
+  });
+
+  it('sizes the compute limit to what the simulation used, plus 20%, within the bounds', () => {
+    expect(cuLimitFor(100_000)).toBe(CU_LIMIT);
+    expect(cuLimitFor(400_000)).toBe(480_000);
+    expect(cuLimitFor(1_300_000)).toBe(CU_SIM_LIMIT);
+    expect(cuLimitFor(undefined)).toBe(CU_SIM_LIMIT);
+  });
+
+  it('puts the chosen compute limit in the transaction', () => {
+    const data = (units: number) => {
+      const ix = assembleClaimIxs({ ...args('usdc', pk()), cuLimit: units })[0];
+      return ix.data.readUInt32LE(1);
+    };
+    expect(data(480_000)).toBe(480_000);
   });
 });

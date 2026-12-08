@@ -6,7 +6,7 @@ export const json = <T>(body: T, status = 200) => NextResponse.json(body, { stat
 
 export function fail(e: unknown, status = 400) {
   if (e instanceof ClaimError) {
-    const s = e.code === 'EMPTY_GIFT' ? 409 : e.code === 'OVERSIZE' ? 422 : e.code === 'PRICE_MOVED' ? 409 : status;
+    const s = e.code === 'EMPTY_GIFT' ? 409 : e.code === 'OVERSIZE' || e.code === 'COMPUTE' ? 422 : e.code === 'PRICE_MOVED' ? 409 : status;
     return json({ error: e.message, code: e.code }, s);
   }
   const msg = e instanceof Error ? e.message : String(e);

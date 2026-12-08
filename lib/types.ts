@@ -90,7 +90,7 @@ export interface ClaimPlan {
 export interface SimResult {
   ok: boolean;
   err?: string;
-  code?: 'PRICE_MOVED' | 'EMPTY_GIFT' | 'OVERSIZE' | 'OTHER';
+  code?: 'PRICE_MOVED' | 'EMPTY_GIFT' | 'OVERSIZE' | 'COMPUTE' | 'OTHER';
   unitsConsumed?: number;
   receivedRaw?: bigint;
   /** Gift key's lamports after the simulated claim (0 when the account is gone). */

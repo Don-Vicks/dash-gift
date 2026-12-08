@@ -6,7 +6,7 @@ import {
   sharePubkeys, splitAmounts, SPRAY_MAX_SHARES,
 } from '@/lib/solana/spray';
 import { planFundingTxs } from '@/lib/solana/spray-fund';
-import { CU_LIMIT, CU_PRICE_MICROLAMPORTS, RENT_EXEMPT_SYSTEM_MIN, SPRAY_SHARE_SOL_LAMPORTS, TX_SIZE_LIMIT } from '@/lib/solana/constants';
+import { CU_LIMIT, CU_PRICE_MICROLAMPORTS, CU_SIM_LIMIT, RENT_EXEMPT_SYSTEM_MIN, SPRAY_SHARE_SOL_LAMPORTS, TX_SIZE_LIMIT } from '@/lib/solana/constants';
 import { agrees } from '@/lib/solana/history-check';
 
 const seed = Uint8Array.from({ length: 32 }, (_, i) => (i * 7 + 3) & 0xff);
@@ -104,6 +104,12 @@ describe('spray share SOL budget', () => {
   it('covers the costliest preset claim (PAXG: two 187-byte Token-2022 accounts + Lighthouse memory + fee) with room', () => {
     const peak = 2 * rent(187) + rent(8) + fee;
     expect(peak).toBe(3_902_280); // matches the 8 Dec 2026 mainnet simulation
+    expect(SPRAY_SHARE_SOL_LAMPORTS - peak).toBeGreaterThanOrEqual(500_000);
+  });
+
+  it('still has room when a heavy route asks for the most compute a claim can', () => {
+    const heavyFee = 5_000 + Math.ceil((CU_SIM_LIMIT * CU_PRICE_MICROLAMPORTS) / 1e6);
+    const peak = 2 * rent(187) + rent(8) + heavyFee;
     expect(SPRAY_SHARE_SOL_LAMPORTS - peak).toBeGreaterThanOrEqual(500_000);
   });
 });
