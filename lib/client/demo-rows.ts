@@ -39,11 +39,16 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
     // Naira first (what the receiver understands), token units underneath (what the chain checked).
     const receivedNgn = unitNgn != null && sim.receivedUi != null ? sim.receivedUi * unitNgn : null;
     const units = `${formatQty(sim.receivedUi)} ${unit} (simulated) ${op} ${formatQty(plan.floorUi)} floor`;
+    // Rounding (received to ₦10, promise down to ₦100) can flip a near miss: never show "₦19,750 < ₦19,700".
+    // When the rounded naira figures would contradict the chain's check, show the token units only.
+    const recvShown = receivedNgn != null ? Math.round(receivedNgn / 10) * 10 : null;
+    const floorShown = plan.floorNgn > 0 ? floorNaira100(plan.floorNgn) : null;
+    const nairaAgrees = recvShown != null && floorShown != null && (passed ? recvShown >= floorShown : recvShown < floorShown);
     promise = {
       state: passed ? 'ok' : 'no',
       label: passed ? 'Promise check passed' : 'Promise check failed',
-      ...(receivedNgn != null && plan.floorNgn > 0
-        ? { value: `${formatNairaReceived(receivedNgn)} ${op} ${formatNaira(floorNaira100(plan.floorNgn))}`, sub: units }
+      ...(nairaAgrees
+        ? { value: `${formatNairaReceived(receivedNgn)} ${op} ${formatNaira(floorShown)}`, sub: units }
         : { value: units }),
     };
   } else if (sim.code === 'COMPUTE') {

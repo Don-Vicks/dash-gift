@@ -76,6 +76,15 @@ describe('demo result rows', () => {
     expect(promise.sub).toContain('<');
   });
 
+  it('a near miss never reads as a naira contradiction', () => {
+    // 0.0533 simulated is under the 0.05330208 floor, but rounds to ₦19,740 against a ₦19,700 promise: token units only.
+    const promise = byLabel(demoRows(aaplx, plan({ sim: { ok: true, receivedRaw: '5330000', receivedUi: 0.0533 } })), /Promise/);
+    expect(promise.state).toBe('no');
+    expect(promise.value).not.toContain('₦');
+    expect(promise.value).toMatch(/AAPLx \(simulated\) < .* floor$/);
+    expect(promise.sub).toBeUndefined();
+  });
+
   it('no simulation means no ticks on the result rows', () => {
     const rows = demoRows(aaplx, plan({ sim: undefined }));
     expect(byLabel(rows, /Promise/).state).toBe('info');
