@@ -375,6 +375,8 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
     if (snap.where === 'link') {
       const k = newKey ? findKept(newKey.kp.publicKey.toBase58()) : listKept().find((x) => x.fromGift === giftPubkey);
       if (k) upsertKept({ ...k, ngnAtClaim: receivedNgn, qtyUi: receivedUi, pickId: p.id });
+      // After a reload the new key is gone from memory: the receipt offers the saved link instead.
+      if (k && !newKey) setKeptHref(k.link);
     }
   };
 
@@ -476,7 +478,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
       }
       return p && result ? (
         <Receipt pick={p} receivedNgn={result.receivedNgn} receivedUi={result.receivedUi} floorNgn={result.floorNgn} priceTs={result.priceTs}
-          keptIn={where} exchange={exchange} signature={result.signature} keptLink={keptLinkStr} from={from} onNext={() => setStep('thanks')} />
+          keptIn={where} exchange={exchange} signature={result.signature} keptLink={keptLinkStr ?? keptHref} from={from} onNext={() => setStep('thanks')} />
       ) : null;
     case 'thanks':
       if (demo) return p && plan ? <ThankYou demo from={from} receivedNgn={where === 'bank' ? giftNgn ?? plan.p.expectedNgn : plan.p.expectedNgn} pick={where === 'bank' ? findPick('usdc')! : p} /> : null;
