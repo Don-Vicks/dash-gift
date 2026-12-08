@@ -3,6 +3,7 @@ import { WalletProvider } from '@/components/WalletProvider';
 import { SpraySkin } from '@/components/spray/SpraySkin';
 import { SpraySetup } from '@/components/spray/SpraySetup';
 import { SprayDemo } from '@/components/spray/SprayDemo';
+import { SprayDemoGuest } from '@/components/spray/SprayDemoGuest';
 
 export const metadata: Metadata = { title: 'Spray at the party' };
 
@@ -25,8 +26,10 @@ const STEPS = (
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
 // /spray?demo=1 is the zero-funds party screen: simulated guests, no wallet, no transactions.
+// /spray?demo=1&guest=1 is the guest side of that demo: catch a pretend share, then the /demo claim simulation.
 export default async function SprayPage({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
+  if (sp.demo === '1' && sp.guest === '1') return <SpraySkin><SprayDemoGuest /></SpraySkin>;
   if (sp.demo === '1') return <>{STEPS}<SpraySkin><SprayDemo /></SpraySkin></>;
   return <>{STEPS}<WalletProvider><SpraySkin><SpraySetup /></SpraySkin></WalletProvider></>;
 }

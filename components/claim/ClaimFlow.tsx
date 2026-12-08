@@ -48,8 +48,12 @@ function errorWords(e: unknown): { code?: string; text: string } {
   return { text: 'Something got in the way. You can try again now.' };
 }
 
-export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Victor', message, ngnHint, seed: seedProp, planner, onEmpty, onClaimed, pageLink, pinLocked = false }: {
+export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Victor', message, ngnHint, seed: seedProp, planner, onEmpty, onClaimed, pageLink, pinLocked = false, demoNgn = 20_000, onDemoDone }: {
   mode: 'real' | 'demo'; giftPubkey?: string; from?: string; message?: string; ngnHint?: number;
+  /** Demo only: the gift's size in naira (the Spray demo guest passes the share they caught). */
+  demoNgn?: number;
+  /** Demo only: the simulated claim ran (the Spray demo guest then shows on the demo party screen). */
+  onDemoDone?: () => void;
   /** Spray: called once the claim confirms (the one-share-per-phone mark goes on only then). */
   onClaimed?: (signature: string) => void;
   /** Spray: the full page link with the envelope seed (the address bar has dropped it), for "open in Phantom". */
@@ -192,10 +196,10 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
 
   const giftUsd = usdcRaw ? rawToUi(usdcRaw, 6) : null;
   const ref = market.rates?.referenceNgnPerUsd;
-  // Demo without a showcase gift: size it to exactly ₦20,000 at today's CoinGecko reference rate.
+  // Demo without a showcase gift: size it to exactly demoNgn (₦20,000 unless a Spray demo share) at today's CoinGecko reference rate.
   useEffect(() => {
-    if (demo && !SHOWCASE_GIFT_PUBKEY && ref) setUsdcRaw(String(Math.round((20_000 / ref) * 1e6)));
-  }, [demo, ref]);
+    if (demo && !SHOWCASE_GIFT_PUBKEY && ref) setUsdcRaw(String(Math.round((demoNgn / ref) * 1e6)));
+  }, [demo, ref, demoNgn]);
   const giftNgn = giftUsd != null && ref ? giftUsd * ref : (ngnHint ?? null);
   const streetNgn = giftUsd != null && market.rates?.streetNgnPerUsd ? giftUsd * market.rates.streetNgnPerUsd : null;
   const picks = useMemo(() => [...ALL_PICKS, ...customPicks], [customPicks]);
@@ -319,7 +323,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
   // ---- Confirm: sign with the gift key in the browser, relay ----
   const confirm = async () => {
     if (!plan || submitting.current) return;
-    if (demo) { setStep('demo-result'); return; }
+    if (demo) { setStep('demo-result'); onDemoDone?.(); return; }
     if (!giftKey) return;
     if (plan.p.sim && !plan.p.sim.ok) {
       // Only a moved price gets the "price moved" sheet. Anything else: plan once more, then say nothing moved.

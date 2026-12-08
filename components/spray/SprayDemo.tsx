@@ -1,37 +1,46 @@
 'use client';
-// Zero-funds Spray demo (/spray?demo=1): the party screen with simulated guests catching shares.
-// Client only: no wallet, no network calls, no transactions. The QR opens the demo gift.
+// Zero-funds Spray demo (/spray?demo=1): the party screen with pretend guests catching shares. It opens with a few
+// already caught, so it is never an empty screen. The QR opens the demo guest (/spray?demo=1&guest=1): a visitor who
+// catches there in another tab of this browser shows up here at the top, live.
+// Client only: no wallet, no network calls, no transactions.
 import { useEffect, useState } from 'react';
 import { PartyScreen, type Catch } from './PartyScreen';
+import { DEMO_HEAD_START, DEMO_HOST, DEMO_MESSAGE, DEMO_SHARES, DEMO_TOTAL_NGN, onDemoCatch, type DemoCatch } from '@/lib/client/spray-demo';
 
-const TOTAL = 50_000;
-// A "Lucky" split of ₦50,000 into 10 shares, every share ≥ ₦1,000.
-const SHARES: Array<[string, number]> = [
-  ['Ada', 7_400], ['Tunde', 3_100], ['Chioma', 9_800], ['Emeka', 1_600], ['Bisi', 5_200],
-  ['Kemi', 2_300], ['Ifeanyi', 6_900], ['Funke', 1_200], ['Segun', 4_700], ['Ngozi', 7_800],
-];
-const STEP_MS = 2_200;
-const REST_MS = 5_000;
+const STEP_MS = 3_000;
+const REST_MS = 9_000;
 
 export function SprayDemo() {
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useState(DEMO_HEAD_START);
+  const [visitors, setVisitors] = useState<Array<DemoCatch & { id: number }>>([]);
   const [qr, setQr] = useState('');
-  useEffect(() => { setQr(`${window.location.origin}/demo`); }, []);
+  useEffect(() => { setQr(`${window.location.origin}/spray?demo=1&guest=1`); }, []);
+  useEffect(() => onDemoCatch((c) => setVisitors((v) => [{ ...c, id: Date.now() }, ...v])), []);
 
+  const n = DEMO_SHARES.length;
+  // Each visitor takes one of the remaining pretend shares, so the count never passes 10.
+  const pretend = Math.max(0, Math.min(count, n - visitors.length));
   useEffect(() => {
-    const t = setTimeout(() => setCount((c) => (c >= SHARES.length ? 0 : c + 1)), count >= SHARES.length ? REST_MS : STEP_MS);
+    const full = pretend + visitors.length >= n;
+    const t = setTimeout(() => {
+      if (full) { setVisitors([]); setCount(DEMO_HEAD_START); } else setCount((c) => c + 1);
+    }, full ? REST_MS : STEP_MS);
     return () => clearTimeout(t);
-  }, [count]);
+  }, [pretend, visitors.length, n]);
 
-  const caught: Catch[] = SHARES.slice(0, count).map(([name, ngn]) => ({ key: name, name, ngn })).reverse();
-  const left = TOTAL - SHARES.slice(0, count).reduce((a, [, n]) => a + n, 0);
+  const caught: Catch[] = [
+    ...visitors.map((v) => ({ key: `v${v.id}`, name: v.name, ngn: v.ngn })),
+    ...DEMO_SHARES.slice(0, pretend).map(([name, ngn]) => ({ key: name, name, ngn })).reverse(),
+  ];
+  const left = DEMO_TOTAL_NGN - caught.reduce((a, c) => a + (c.ngn ?? 0), 0);
 
   return (
     <PartyScreen
-      qr={qr} qrLabel="Scan to try a demo gift" message="Happy 40th, Tolu!" host="Victor" totalNgn={TOTAL} leftNgn={left} n={SHARES.length} caught={caught}
+      qr={qr} qrLabel="Scan to catch a demo share" message={DEMO_MESSAGE} host={DEMO_HOST} totalNgn={DEMO_TOTAL_NGN} leftNgn={Math.max(0, left)} n={n} caught={caught}
       banner={
         <div className="relative z-[4] flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2.5 text-center text-sm font-semibold text-accent-foreground" role="note">
           <span>Demo party screen: the guests are pretend and no money moves.</span>
+          <a href="/spray?demo=1&guest=1" className="underline underline-offset-[3px]">Catch one yourself</a>
           <a href="/spray" className="underline underline-offset-[3px]">Make a real Spray</a>
           <a href="/" className="underline underline-offset-[3px]">Dash home</a>
         </div>

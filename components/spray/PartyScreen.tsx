@@ -24,7 +24,7 @@ export function PartyScreen(p: {
     <main className="relative min-h-dvh overflow-hidden" style={{ background: 'radial-gradient(ellipse at 30% 40%, #5B2A86 0%, #150F1F 70%)' }}>
       <div className="notes" aria-hidden>
         {NOTES.map((x, i) => (
-          <div key={i} className={`note-n${i % 3 === 1 ? ' paper' : ''}`}
+          <div key={i} className={`note-n${i % 3 === 1 ? ' paper' : ''}${i >= 4 ? ' max-lg:hidden' : ''}`}
             style={{ left: x.left, '--dur': `${x.dur}s`, '--delay': `${x.delay}s`, '--spin': `${x.spin}deg`, '--rest-top': x.rest } as CSSProperties}>₦1,000</div>
         ))}
       </div>
@@ -35,9 +35,9 @@ export function PartyScreen(p: {
           <div className="relative z-[3] rounded-[28px] bg-white p-5 shadow-[0_0_0_10px_var(--primary)]">
             {p.qr ? <QrCode value={p.qr} size={300} label={p.qrLabel} dark="#150F1F" /> : <span className="block h-[300px] w-[300px]" />}
           </div>
-          <p className="text-center text-2xl font-semibold">{p.qrLabel}</p>
+          <p className="relative z-[3] rounded-full bg-[#150F1F]/80 px-4 py-1 text-center text-2xl font-semibold">{p.qrLabel}</p>
         </div>
-        <div className="rounded-[20px] bg-[#150F1F]/70 p-4 lg:bg-transparent lg:p-0">
+        <div className="relative z-[3] rounded-[20px] bg-[#150F1F]/80 p-4 lg:bg-transparent lg:p-0">
           <h1 className="title-xl" style={{ fontSize: 'clamp(40px, 5vw, 64px)', lineHeight: 1.05 }}>{p.message}</h1>
           <p className="mt-3 text-xl text-muted-foreground lg:text-2xl">{p.host} is spraying {formatNaira(p.totalNgn)}</p>
           {p.filling ? <p className="mt-3 text-lg text-muted-foreground" aria-live="polite">Filling the envelope… (waiting for the network)</p> : null}
