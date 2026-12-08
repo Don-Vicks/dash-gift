@@ -66,6 +66,21 @@ export function formatUsd(n: number | null | undefined): string {
   return `$${two.format(clean(n))}`;
 }
 
+/** Share held by the top 10 wallets: "over 99.9" rather than a rounded "100", which would not be literally true. */
+export const top10Words = (pct: number) => (pct >= 99.95 ? 'over 99.9' : pct.toFixed(1).replace(/\.0$/, ''));
+
+/** Big dollar sums in short form: "$409M", "$171k", "$2.5B", "$950". */
+export function formatUsdShort(n: number | null | undefined): string {
+  if (!ok(n)) return DASHES;
+  const a = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  const short = (v: number, unit: string) => `${sign}$${v >= 100 ? int.format(v) : one.format(v).replace(/\.0$/, '')}${unit}`;
+  if (a >= 1e9) return short(a / 1e9, 'B');
+  if (a >= 1e6) return short(a / 1e6, 'M');
+  if (a >= 1e3) return short(a / 1e3, 'k');
+  return `${sign}$${int.format(a)}`;
+}
+
 export type PctDir = 'up' | 'down' | 'flat';
 /** Signed percent with an arrow, one decimal: "▲ 2.4%", "▼ 1.1%", "0.0%". The arrow carries the meaning, not colour alone. */
 export function formatPct(p: number | null | undefined): { text: string; dir: PctDir } {

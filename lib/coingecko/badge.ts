@@ -3,13 +3,30 @@
 //           (gt_verified or a coingecko_coin_id). Live mint/freeze authority is expected and explained.
 //   Tier B: anything else. Refused if any hard check fails.
 // Lines are plain English for a receiver who has never used crypto (brand.md plain-words table).
-import type { BadgeLine, SafetyBadge } from '@/lib/types';
+import type { BadgeFacts, BadgeLine, SafetyBadge } from '@/lib/types';
 import { ALL_PICKS, getTokenInfo, getTokenPools, isAllowlisted, topPool, type PoolAttrs, type TokenInfoAttrs } from './tokens';
 import type { Source } from './client';
+import { top10Words } from '@/lib/client/format';
 
 export const THRESHOLDS = { gtScoreMin: 50, top10MaxPct: 50, poolMinAgeHours: 72, liquidityMinUsd: 50_000, holdersMin: 100 } as const;
 
 const line = (ok: boolean, code: string, good: string, bad: string): BadgeLine => ({ ok, code, text: ok ? good : bad });
+
+const num = (v: unknown): number | undefined => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : undefined;
+};
+
+/** CoinGecko's numbers behind the lines, shown on the refusal screen. Display only. */
+function factsOf(attrs: TokenInfoAttrs, pool: PoolAttrs | undefined): BadgeFacts {
+  return {
+    holders: num(attrs.holders?.count),
+    top10Pct: num(attrs.holders?.distribution_percentage?.top_10),
+    poolUsd: num(pool?.reserve_in_usd),
+    vol24hUsd: num(pool?.volume_usd?.h24),
+    onCoinGecko: Boolean(attrs.coingecko_coin_id),
+  };
+}
 
 export async function getBadge(mint: string): Promise<SafetyBadge> {
   const allow = isAllowlisted(mint);
@@ -57,7 +74,7 @@ export async function getBadge(mint: string): Promise<SafetyBadge> {
     if (!mintLive && !freezeLive) lines.push({ ok: true, code: 'NO_ISSUER_POWERS', text: 'No one can create more of it or freeze it.' });
     const liq = Number(pool?.reserve_in_usd);
     if (liq >= THRESHOLDS.liquidityMinUsd) lines.push({ ok: true, code: 'LIQUIDITY_OK', text: 'Plenty of people buy and sell it.' });
-    return { mint, tier: 'A', verdict: mintLive || freezeLive ? 'explained' : 'safe', lines, reasonCodes, source };
+    return { mint, tier: 'A', verdict: mintLive || freezeLive ? 'explained' : 'safe', lines, reasonCodes, source, facts: factsOf(attrs, pool) };
   }
 
   // ---- Tier B (also: allowlisted but CoinGecko could not confirm it) ----
@@ -86,13 +103,13 @@ export async function getBadge(mint: string): Promise<SafetyBadge> {
   );
   const top10 = Number(attrs.holders?.distribution_percentage?.top_10);
   if (Number.isFinite(top10) && attrs.holders?.distribution_percentage?.top_10 != null) {
-    check(top10 > THRESHOLDS.top10MaxPct, 'TOP10_OVER_50', 'Many different people hold it.', 'A few people own almost all of it.');
+    check(top10 > THRESHOLDS.top10MaxPct, 'TOP10_OVER_50', 'Many different people hold it.', `A few people own almost all of it: the top 10 wallets hold ${top10Words(top10)}%.`);
   } else {
     check(true, 'HOLDERS_UNKNOWN', '', "We can't see who holds this coin.");
   }
   const holders = attrs.holders?.count;
   if (typeof holders === 'number') {
-    check(holders < THRESHOLDS.holdersMin, 'FEW_HOLDERS', 'Lots of people hold it.', 'Hardly anyone holds this coin.');
+    check(holders < THRESHOLDS.holdersMin, 'FEW_HOLDERS', 'Lots of people hold it.', `Hardly anyone holds this coin: only ${holders.toLocaleString('en-GB')} ${holders === 1 ? 'wallet' : 'wallets'}.`);
   }
   const copycat = ALL_PICKS.some((p) => p.mint !== mint && p.symbol.toLowerCase() === (attrs.symbol ?? '').toLowerCase());
   if (copycat) check(true, 'LOOKALIKE_OF_LISTED_COIN', '', 'It has the same name as a real coin, but it is a copy.');
@@ -102,7 +119,12 @@ export async function getBadge(mint: string): Promise<SafetyBadge> {
   const liq = Number(pool?.reserve_in_usd);
   check(!(liq >= THRESHOLDS.liquidityMinUsd), 'LOW_LIQUIDITY', 'Plenty of people buy and sell it.', 'Not enough people buy and sell it.');
   const hasPrice = Number(pool?.token_price_usd) > 0;
-  check(!attrs.coingecko_coin_id && !hasPrice, 'NOT_ON_COINGECKO', 'CoinGecko lists it.', 'It looks like a copy of a real coin. CoinGecko has no listing for it.');
+  // A pool price only means CoinGecko sees it trade; "lists it" needs a CoinGecko coin page.
+  check(
+    !attrs.coingecko_coin_id && !hasPrice, 'NOT_ON_COINGECKO',
+    attrs.coingecko_coin_id ? 'CoinGecko lists it.' : 'CoinGecko tracks its trades.',
+    'It looks like a copy of a real coin. CoinGecko has no listing for it.',
+  );
 
-  return { mint, tier: 'B', verdict: reasonCodes.length ? 'refused' : 'safe', lines, reasonCodes, source };
+  return { mint, tier: 'B', verdict: reasonCodes.length ? 'refused' : 'safe', lines, reasonCodes, source, facts: factsOf(attrs, pool) };
 }

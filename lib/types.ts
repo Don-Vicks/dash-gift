@@ -48,6 +48,14 @@ export interface SafetyBadge {
   lines: BadgeLine[];
   reasonCodes: string[];    // e.g. ['MINT_AUTHORITY_LIVE','TOP10_OVER_50']
   source: 'coingecko' | 'fixture';
+  facts?: BadgeFacts;       // CoinGecko's own numbers behind the lines, for display only (never changes the verdict)
+}
+export interface BadgeFacts {
+  holders?: number;         // wallets holding it
+  top10Pct?: number;        // % held by the top 10 wallets
+  poolUsd?: number;         // money in its biggest pool, USD
+  vol24hUsd?: number;       // traded in that pool in the last 24 hours, USD
+  onCoinGecko: boolean;     // has a CoinGecko coin page (coingecko_coin_id)
 }
 
 /** What the link fragment decodes to. */

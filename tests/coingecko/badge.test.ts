@@ -37,6 +37,24 @@ describe('badge from fixtures', () => {
     expect(b.reasonCodes.every((c) => /^[A-Z0-9_]+$/.test(c))).toBe(true);
   });
 
+  it("the fake PAXG refusal carries CoinGecko's own numbers", async () => {
+    const b = await getBadge(DEMO_FAKES.fakePaxg);
+    expect(b.verdict).toBe('refused');
+    const bad = b.lines.filter((l) => !l.ok).map((l) => l.text);
+    expect(bad).toContain('A few people own almost all of it: the top 10 wallets hold over 99.9%.');
+    expect(bad).toContain('Hardly anyone holds this coin: only 17 wallets.');
+    expect(b.facts).toMatchObject({ holders: 17, onCoinGecko: false });
+    expect(b.facts?.top10Pct).toBeGreaterThan(99.9);
+    expect(b.facts?.poolUsd).toBeGreaterThan(400_000_000);
+    expect(b.facts?.vol24hUsd).toBeGreaterThan(100_000);
+  });
+
+  it('never says "CoinGecko lists it" for a coin with no CoinGecko coin page', async () => {
+    const b = await getBadge(DEMO_FAKES.fakePaxg);
+    const cg = b.lines.find((l) => l.code === 'NOT_ON_COINGECKO');
+    expect(cg?.text).not.toMatch(/lists/i);
+  });
+
   it('an unknown mint is refused, never passed', async () => {
     const b = await getBadge('11111111111111111111111111111112');
     expect(b.verdict).toBe('refused');

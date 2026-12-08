@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cgStamp, floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatQty, formatRate, quoteParts, rateParts, sixMonthValue } from '@/lib/client/format';
+import { cgStamp, floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatQty, formatRate, formatUsdShort, quoteParts, rateParts, sixMonthValue } from '@/lib/client/format';
 
 describe('formatNaira', () => {
   it('prefixes ₦ with comma thousands and no kobo', () => {
@@ -94,5 +94,16 @@ describe('cgStamp (what follows "Data by CoinGecko API")', () => {
   it('shows no time when none is known', () => {
     expect(cgStamp([])).toBe('');
     expect(cgStamp([{ source: 'none', ts: now }, { source: 'coingecko', ts: null }])).toBe('');
+  });
+});
+
+describe('formatUsdShort', () => {
+  it('shortens big sums without false precision', () => {
+    expect(formatUsdShort(409_156_343)).toBe('$409M');
+    expect(formatUsdShort(171_063)).toBe('$171k');
+    expect(formatUsdShort(2_500_000_000)).toBe('$2.5B');
+    expect(formatUsdShort(4_000_000)).toBe('$4M');
+    expect(formatUsdShort(950)).toBe('$950');
+    expect(formatUsdShort(undefined)).toBe('--');
   });
 });

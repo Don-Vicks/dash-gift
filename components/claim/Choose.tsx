@@ -8,7 +8,7 @@ import type { BadgeResponse, HistoryResponse } from '@/lib/api-contract';
 import { getHistory } from '@/lib/client/api';
 import { BottomActions, Button, Caption, CgCredit, CheckIcon, Screen, Skeleton, cx, inputCls } from '@/components/ui';
 import { Sparkline } from '@/components/Sparkline';
-import { formatNaira, formatNairaPrice, formatPct, formatUsd, quoteParts, sixMonthValue } from '@/lib/client/format';
+import { formatNaira, formatNairaPrice, formatPct, formatUsd, formatUsdShort, quoteParts, sixMonthValue, top10Words } from '@/lib/client/format';
 import { FIRST_PICKS, findPick, perUnit, words } from '@/lib/client/picks';
 
 export function BadgeLines({ badge }: { badge?: BadgeResponse | null }) {
@@ -171,6 +171,26 @@ export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSe
   );
 }
 
+/** CoinGecko's own numbers behind a refusal, so anyone can check them. */
+function FactsTable({ facts }: { facts: NonNullable<BadgeResponse['facts']> }) {
+  const rows: Array<[string, string]> = [];
+  if (facts.holders != null) rows.push(['Wallets holding it', facts.holders.toLocaleString('en-GB')]);
+  if (facts.top10Pct != null) rows.push(['Share the top 10 wallets own', `${top10Words(facts.top10Pct)}%`]);
+  if (facts.poolUsd != null) rows.push(['Money in its pool', formatUsdShort(facts.poolUsd)]);
+  if (facts.vol24hUsd != null) rows.push(['Bought and sold in the last day', formatUsdShort(facts.vol24hUsd)]);
+  rows.push(['CoinGecko coin page', facts.onCoinGecko ? 'Yes' : 'None']);
+  return (
+    <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 border-t border-border pt-3 text-sm leading-5">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="tabular text-right font-semibold">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function Refused({ name, badge, giftNgn, onBack }: { name?: string; badge: BadgeResponse; giftNgn: number | null; onBack: () => void }) {
   const bad = badge.lines.filter((l) => !l.ok);
   return (
@@ -187,8 +207,11 @@ export function Refused({ name, badge, giftNgn, onBack }: { name?: string; badge
             <li key={l.code} className="flex gap-2"><span aria-hidden className="font-bold text-down">✕</span><span>{l.text}</span></li>
           ))}
         </ul>
+        {badge.facts ? <FactsTable facts={badge.facts} /> : null}
       </div>
-      <Caption className="mt-3">Checked with CoinGecko&apos;s coin data. Your {giftNgn == null ? 'gift' : formatNaira(giftNgn)} hasn&apos;t moved.</Caption>
+      <Caption className="mt-3">
+        <CgCredit />{badge.source === 'fixture' ? ' · saved data, not live' : ''}. Your {giftNgn == null ? 'gift' : formatNaira(giftNgn)} hasn&apos;t moved.
+      </Caption>
       <BottomActions><Button onClick={onBack}>Pick something else</Button></BottomActions>
     </Screen>
   );
