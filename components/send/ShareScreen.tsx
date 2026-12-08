@@ -42,7 +42,7 @@ export function ShareScreen({ dash, onAnother }: { dash: MyDash; onAnother: () =
           <p className="text-sm text-muted-foreground">Tell them by voice or SMS, not in the same chat as the link.</p>
         </div>
       ) : null}
-      <Note className="mt-4" icon="!"><b>Wait for the picture.</b> After you paste the link, wait until the card appears, then press send.</Note>
+      <Note className="mt-4" icon="!"><b>Wait for the picture.</b> When WhatsApp opens, your message and link are already filled in. Wait until the gift card shows above it, then press send. A quick voice note helps them know it&apos;s really you.</Note>
       <div className="mt-5 flex items-center gap-4">
         <div className="flex-none rounded-[16px] border border-border bg-white p-2"><QrCode value={dash.link} size={128} label="QR code for the gift link" /></div>
         <p className="text-sm leading-5 text-muted-foreground">

@@ -107,7 +107,7 @@ export function BankPayout({ usd, account, onAccount }: {
           {err ? <p role="alert" className="text-sm text-accent-foreground">{err}</p> : null}
         </>
       )}
-      <Caption>Paj (paj.cash) checks the account and pays the naira. Dash doesn&apos;t keep your account number.</Caption>
+      <Caption>Paj (paj.cash) checks the account and pays the naira. Dash only needs your account number. It never asks for your BVN, card, bank PIN or OTP, and doesn&apos;t keep your account number.</Caption>
     </div>
   );
 }

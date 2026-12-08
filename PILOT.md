@@ -22,6 +22,7 @@ Task script (tick when done without help):
 
 | Step | Done without help? | Seconds | Notes |
 |---|---|---|---|
+| First reaction to the WhatsApp message: did they trust it or think it was a scam? (their words) | | | |
 | Open the link and understand what it is | | | |
 | Tear the envelope, see the amount in naira | | | |
 | Choose a pick (Dollars / Solana coin / shares) | | | |

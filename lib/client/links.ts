@@ -46,11 +46,16 @@ export function keptLink(pubkey: string, seed: Uint8Array, meta: { from?: string
   return `${origin.replace(/\/$/, '')}/k/${pubkey}${qs ? `?${qs}` : ''}#${bs58.encode(seed)}`;
 }
 
-/** Text the sender shares on WhatsApp. */
+/**
+ * Text the sender shares on WhatsApp. Plain and specific, so it doesn't read like a "money for you, tap here"
+ * scam message. The link stays last so WhatsApp builds the card preview from it.
+ */
 export function shareText(link: string, meta: CardMeta): string {
   const amount = meta.ngn ? `₦${Math.round(meta.ngn).toLocaleString('en-US')}` : 'a gift';
-  const lead = meta.message ? `${meta.message}, ${amount} for you` : `${amount} for you`;
-  return `${lead} ${link}`;
+  const msg = meta.message?.trim();
+  const lead = msg ? (/[.!?]$/.test(msg) ? `${msg} ` : `${msg}. `) : '';
+  const pin = /[?&]p=1(&|#|$)/.test(link) ? " I'll tell you the 4-digit PIN to open it." : '';
+  return `${lead}I sent you ${amount} on Dash. Open it and choose what to keep it as: dollars, gold, Apple shares (digital) and more.${pin} ${link}`;
 }
 
 export const shareOnWhatsApp = (text: string) => whatsappShareUrl(text);

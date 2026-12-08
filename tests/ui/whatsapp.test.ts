@@ -20,3 +20,26 @@ describe('wa.me share encoding', () => {
     expect(decodeURIComponent(url.split('text=')[1])).toContain(link);
   });
 });
+
+describe('shareText', () => {
+  const link = 'https://dash.app/g/ABC?f=Victor&n=20000#SeEd123';
+  it('names the amount and Dash, and ends with the link so WhatsApp builds the card', () => {
+    const t = shareText(link, { message: 'Merry Christmas Mum', ngn: 20000 });
+    expect(t).toBe('Merry Christmas Mum. I sent you ₦20,000 on Dash. Open it and choose what to keep it as: dollars, gold, Apple shares (digital) and more. ' + link);
+    expect(t.endsWith(link)).toBe(true);
+    expect(t).not.toMatch(/for you/);
+  });
+  it('does not double the full stop after a message that already ends in one', () => {
+    expect(shareText(link, { message: 'Happy birthday!', ngn: 5000 }).startsWith('Happy birthday! I sent you ₦5,000 on Dash.')).toBe(true);
+  });
+  it('works with no message or amount', () => {
+    expect(shareText(link, {}).startsWith('I sent you a gift on Dash.')).toBe(true);
+  });
+  it('says a PIN is coming only for PIN links', () => {
+    const pinLink = 'https://dash.app/g/ABC?p=1&f=Victor#SeEd123';
+    const t = shareText(pinLink, { ngn: 20000 });
+    expect(t).toContain("I'll tell you the 4-digit PIN to open it.");
+    expect(t.endsWith(pinLink)).toBe(true);
+    expect(shareText(link, { ngn: 20000 })).not.toContain('PIN');
+  });
+});
