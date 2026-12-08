@@ -26,13 +26,16 @@ export function expiresAtMs(plan: ClaimPlanResponse, receivedAt: number): number
   return receivedAt + QUOTE_LOCK_S * 1000;
 }
 
+// Worked out from `until` on every render, so a fresh price lock shows its full time at once (a stored count
+// read 0 for one render after "see the new price" and fired "price moved" straight back).
 function useSecondsLeft(until: number) {
-  const [left, setLeft] = useState(() => Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setLeft(Math.max(0, Math.ceil((until - Date.now()) / 1000))), 250);
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
   }, [until]);
-  return left;
+  return Math.max(0, Math.ceil((until - now) / 1000));
 }
 
 export type KeptIn = 'link' | 'phantom' | 'bank';
