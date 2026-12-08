@@ -13,6 +13,8 @@ Pick Apple, then watch the real mainnet simulation pass. Until the first funded 
 pnpm i && pnpm demo-claim --pick aaplx && pnpm attack all
 ```
 
+[![CI](https://github.com/Don-Vicks/dash-gift/actions/workflows/ci.yml/badge.svg)](https://github.com/Don-Vicks/dash-gift/actions/workflows/ci.yml)
+
 **Proof:** [Claims to commands](#claims-to-commands) · [Status table](#status) · [PILOT.md](PILOT.md) (real-user sessions, filled in as they happen) · [How CoinGecko API is used](#how-coingecko-api-is-used) · [How Solana is used](#how-solana-is-used)
 
 Live app: https://dashgift.vercel.app
@@ -79,6 +81,7 @@ Hackathon prototype. No legal or licensing work has been done.
 | PIN-locked links (`attack wrong-pin`) | Works: wrong PIN shows "That PIN doesn't open this gift" |
 | Try-it Blink (`/api/actions/claim/[pk]`, `/actions.json`) | A Blink, not a claim: the viewer spends about ₦2,000 of their own USDC into the pick they choose, with the same Lighthouse floor. Gift secrets live in link fragments, which a Blink cannot carry. Works in mainnet simulation (Apple shares 1,042 B, SOL 785 B, Dollars 329 B; 7 Dec 2026). Registration in the Dialect registry pending. See [lib/blink/README.md](lib/blink/README.md) |
 | SOL pick (checked with the receiver's lamport balance) | Works in mainnet simulation, keyless with a live price (8 Dec 2026: 14.2 USDC, receive 0.2371 SOL ≥ floor 0.2312). Verify with `pnpm demo-claim --pick sol` |
+| Attack suite in CI | Every push runs `pnpm attack all`, `pnpm demo-claim` for Dollars, SOL and Apple shares, and a 3-share Spray, all as mainnet simulations. A failed attack turns the `mainnet-simulation` job red; the logs are saved with each run as `mainnet-simulation-logs`. See the [latest runs](https://github.com/Don-Vicks/dash-gift/actions/workflows/ci.yml?query=branch%3Amain) |
 | Not planned: Ask / chip-in, embed widget, WebSocket quotes | Cut on purpose |
 
 Known limits:
@@ -164,7 +167,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 `.env.example` variables: `COINGECKO_API_KEY` and `COINGECKO_PLAN` (empty key uses fixtures), `JUPITER_API_KEY` (empty uses the keyless lite-api), `SOLANA_RPC_URL` and `NEXT_PUBLIC_SOLANA_RPC_URL` (empty uses public RPCs), `NEXT_PUBLIC_SITE_URL`, `PAJ_API_KEY` (empty hides bank cash-out) and `PAJ_MOCK=1` (local dev only: fake banks and accounts, so the bank screens can be tried with no key).
 
-CI (`.github/workflows/ci.yml`) runs typecheck, tests and build, then a non-blocking mainnet simulation job (public RPCs rate-limit).
+CI (`.github/workflows/ci.yml`) runs typecheck, tests and build, a gitleaks scan of every commit, and a mainnet simulation job: the full attack suite, three demo claims and a Spray, with the logs uploaded as a run artifact. A failed attack turns that job red. It does not block a merge, because public RPCs rate-limit; set an optional `SOLANA_RPC_URL` repo secret to use your own RPC.
 
 ## Notes
 
