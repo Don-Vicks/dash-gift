@@ -62,8 +62,8 @@ const STEPS = [
 ];
 
 const PROMISES = [
-  { t: 'The link is the gift', d: 'No app, no sign-up, no seed words. The key lives in the part of the link after the #, which never reaches our server.' },
-  { t: 'At least the value, or nothing moves', d: 'A Lighthouse check on Solana compares what arrived with the promised amount. Short by a kobo and the whole transaction undoes itself.' },
+  { t: 'The link is the gift', d: 'No app, no sign-up, no secret words to write down. The key lives in the part of the link after the #, which never reaches our server.' },
+  { t: 'At least the value, or nothing moves', d: 'A check built into the payment compares what arrived with the promised amount. Short by a kobo and the whole transaction undoes itself.' },
   { t: 'Only safe coins', d: 'Pasted coins are checked with CoinGecko data: listing, holders, who can mint or freeze. Look-alikes and thin coins are refused with a reason.' },
   { t: 'Not opened? Take it back', d: 'Until it is opened, the sender can take a gift back in one tap. An optional PIN keeps a forwarded link from being opened by the wrong person.' },
 ];

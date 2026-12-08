@@ -12,7 +12,7 @@ import {
 import { capFirst, greet, isNamed } from '@/lib/client/sender';
 import { SHOWCASE_GIFT_PUBKEY } from '@/lib/solana/constants';
 import { qtyWords, words } from '@/lib/client/picks';
-import { demoRows, floorMaths, type DemoRowData } from '@/lib/client/demo-rows';
+import { demoRows, floorMaths, promiseUnits, type DemoRowData } from '@/lib/client/demo-rows';
 import { whatsappShareUrl } from '@/lib/client/gift';
 import { explorerInspectorUrl } from '@/lib/solana/demo-attack';
 import { BANK_LABEL, useBankNaira } from './BankPayout';
@@ -69,7 +69,7 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
         </span>
       </div>
       <p className="mt-3 text-sm font-semibold uppercase tracking-wide text-gold-text">Our promise</p>
-      <h1 className="title mt-1">You&apos;ll get {formatMinimum(plan.floorNgn)} of {w.short}, or nothing happens.</h1>
+      <h1 className="title mt-1">You&apos;ll get {formatMinimum(plan.floorNgn)} of {w.receipt}, or nothing happens.</h1>
       <p className="mt-1 text-sm text-muted-foreground">{capFirst(promiseBasis(pick.id, plan.floorUi))}.</p>
 
       <div className="mt-5 rounded-[20px] border border-border bg-card px-4 py-1.5">
@@ -107,7 +107,7 @@ export function PriceMovedSheet({ pick, wasNgn, nowNgn, floorNgn, onRefresh, onP
       <div className="sheet-in w-full max-w-[440px] rounded-t-[28px] bg-card px-5 pb-7 pt-3 text-card-foreground">
         <div aria-hidden className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-border" />
         <h2 id="moved-title" className="font-display text-[22px] font-bold leading-7">The price moved</h2>
-        <p className="mt-1 text-muted-foreground">{w.short} changed a little while you were deciding. Nothing has moved yet.</p>
+        <p className="mt-1 text-muted-foreground">The {w.receipt} price changed a little while you were deciding. Nothing has moved yet.</p>
         {pick.id !== 'usdc' ? (
           <div className="mt-4 rounded-[20px] border border-border px-4 py-1.5">
             <Row label="Was" value={`${formatNairaPrice(wasNgn)} per ${w.one}`} />
@@ -207,7 +207,7 @@ export function ThankYou({ from, receivedNgn, pick, demo }: { from: string; rece
       <div className="mt-5 overflow-hidden rounded-[20px] border border-border bg-card">
         <div className="bg-primary px-5 py-6 text-primary-foreground">
           <p className="font-display text-2xl font-extrabold tracking-[-0.02em]">{thanks}</p>
-          <p className="mt-1 tabular">I got {formatNairaReceived(receivedNgn)} of {w.short}</p>
+          <p className="mt-1 tabular">I got {formatNairaReceived(receivedNgn)} of {w.receipt}</p>
           {words_.trim() ? <p className="mt-2 break-words italic">“{words_.trim()}”</p> : null}
         </div>
         <div className="flex justify-between px-5 py-3 text-[13px] text-muted-foreground"><span>dash<span className="text-gold-text">.</span></span><span>{today}</span></div>
@@ -374,7 +374,8 @@ export function DemoResult({ pick, plan, giftPubkey, usdcIn, onAnother, onContin
       <div className="enter pt-4">
         {ok ? (
           <>
-            <h1 className="title">Simulated on Solana mainnet ✔</h1>
+            <h1 className="title">It worked. This is what you&apos;d get.</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Tested on Solana, no money moved.</p>
             <p className="mt-2 text-lg">If this were your gift, you&apos;d get about <b className="tabular">{formatNairaReceived(plan.expectedNgn)}</b> of <b>{w.receipt}</b>.</p>
           </>
         ) : plan.sim?.code === 'COMPUTE' ? (
@@ -397,7 +398,7 @@ export function DemoResult({ pick, plan, giftPubkey, usdcIn, onAnother, onContin
           {attack && refused ? (
             <>
               <h2 className="font-[650]"><span aria-hidden>✘ </span>Solana refused it. Nothing moved.</h2>
-              <p className="mt-1 text-muted-foreground">We asked for 5% more {unit} than the CoinGecko price allows. The check inside the transaction said no, so the whole transaction stopped.</p>
+              <p className="mt-1 text-muted-foreground">We asked for 5% more {w.many} than the CoinGecko price allows. The check inside the transaction said no, so the whole transaction stopped.</p>
               {attack.lhLog ? <pre className="mt-3 whitespace-pre-wrap break-all rounded-[12px] bg-accent px-3 py-2 font-mono text-[12.5px] leading-[18px] text-accent-foreground">{attack.lhLog}</pre> : null}
               {attack.inspectorMessage ? (
                 <a className="mt-3 inline-flex min-h-12 items-center text-primary underline underline-offset-[3px]" href={explorerInspectorUrl(attack.inspectorMessage)} target="_blank" rel="noopener noreferrer">Open this exact transaction in Solana Explorer ↗</a>
@@ -405,11 +406,11 @@ export function DemoResult({ pick, plan, giftPubkey, usdcIn, onAnother, onContin
             </>
           ) : (
             <>
-              <h2 className="font-[650]">Try to break the promise</h2>
+              <h2 className="font-[650]">Test the promise yourself</h2>
               <p className="mt-1 text-muted-foreground">
                 {attack ? `The test did not give a clear answer this time (${attack.sim?.ok ? 'it passed' : attack.sim?.err ?? 'not simulated'}). Nothing moved. Try it again.`
                   : attackErr ? `The test could not run this time: ${attackErr}. Nothing moved.`
-                  : 'Ask Solana for 5% more than the CoinGecko price allows. The check inside the transaction should refuse it.'}
+                  : 'We ask for 5% more than the price allows. Solana should say no, and nothing moves.'}
               </p>
               <Button variant="ghost" className="mt-3" disabled={attackBusy} onClick={() => void breakPromise()}>
                 {attackBusy ? 'Asking Solana…' : 'Ask for 5% more than CoinGecko'}
@@ -432,6 +433,7 @@ export function DemoResult({ pick, plan, giftPubkey, usdcIn, onAnother, onContin
             [SHOWCASE_GIFT_PUBKEY ? 'showcase gift' : 'stand-in wallet', giftPubkey],
             ['route', plan.route || '--'],
             ['tx size', `${plan.sizeBytes} / 1232 bytes`],
+            ['promise check', promiseUnits(pick, plan)],
             ['lighthouse floor', `${plan.floorRaw} raw ${pick.symbol} (assertAccountDelta, at least)`],
             ...(maths ? [['floor maths', maths]] : []),
             ['expected out', `${plan.expectedOutRaw} raw ${pick.symbol} (Jupiter quote)`],
@@ -466,7 +468,7 @@ export function DemoResult({ pick, plan, giftPubkey, usdcIn, onAnother, onContin
   );
 }
 
-function DemoRow({ state, label, value, sub }: DemoRowData) {
+function DemoRow({ state, label, value }: DemoRowData) {
   // Short values stay on one line; a long one drops under its label instead of squeezing the label to 3 lines.
   const short = value.length <= 24;
   return (
@@ -475,14 +477,12 @@ function DemoRow({ state, label, value, sub }: DemoRowData) {
         state === 'ok' ? 'bg-primary text-primary-foreground' : state === 'no' ? 'bg-accent text-accent-foreground' : 'border border-border text-muted-foreground')}>
         {state === 'ok' ? <CheckIcon size={14} /> : state === 'no' ? '!' : '–'}
       </span>
-      {/* The label keeps at least 6.5rem: if the value doesn't fit beside it, the value drops under it. The small line
-          sits outside the label/value row, so its width can never squeeze the label. */}
+      {/* The label keeps at least 6.5rem: if the value doesn't fit beside it, the value drops under it. */}
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline justify-between gap-x-3">
           <span className="min-w-0 grow basis-[6.5rem] text-[15px]">{label}<span className="sr-only">{state === 'ok' ? ': passed' : state === 'no' ? ': not passed' : ': not checked'}</span></span>
           <span className={cx('tabular ml-auto text-right text-[15px] font-semibold', short ? 'whitespace-nowrap' : 'min-w-0')}>{value}</span>
         </span>
-        {sub ? <span className="tabular block text-right text-[12.5px] leading-[18px] text-muted-foreground">{sub}</span> : null}
       </span>
     </li>
   );

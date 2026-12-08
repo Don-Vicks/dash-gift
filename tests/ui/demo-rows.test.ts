@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClaimPlanResponse } from '@/lib/api-contract';
-import { demoRows, floorMaths } from '@/lib/client/demo-rows';
+import { demoRows, floorMaths, promiseUnits } from '@/lib/client/demo-rows';
 import { PRESETS } from '@/lib/solana/constants';
 
 const usdc = PRESETS.find((p) => p.id === 'usdc')!;
@@ -24,23 +24,28 @@ describe('demo result rows', () => {
     const rows = demoRows(aaplx, plan());
     const empties = byLabel(rows, /empties/);
     expect(empties.state).toBe('info');
-    expect(empties.value).toBe('Skipped: stand-in wallet, not a real gift');
+    expect(empties.value).toBe('Skipped: practice gift, nothing to empty');
     expect(rows.some((r) => /0 left/.test(r.value))).toBe(false);
   });
 
-  it('promise row shows the simulated amount, not the quote', () => {
-    const promise = byLabel(demoRows(aaplx, plan()), /Promise/);
-    expect(promise.state).toBe('ok');
-    expect(promise.sub).toContain('0.0539');
-    expect(promise.sub).toContain('(simulated)');
-    expect(promise.sub).not.toContain('0.054 ');
+  it('the token units behind the promise show the simulated amount, not the quote', () => {
+    const units = promiseUnits(aaplx, plan());
+    expect(units).toContain('0.0539');
+    expect(units).toMatch(/AAPLx \(simulated\) ≥ .* floor$/);
+    expect(units).not.toContain('0.054 ');
   });
 
-  it('promise row reads in naira first, token units underneath', () => {
+  it('promise row reads in naira only, with no token words', () => {
     // 0.0539 simulated × (₦20,000 / 0.054) = ₦19,963 → ₦19,960; floor ₦19,700.
     const promise = byLabel(demoRows(aaplx, plan()), /Promise/);
+    expect(promise.state).toBe('ok');
     expect(promise.value).toBe('₦19,960 ≥ ₦19,700');
-    expect(promise.sub).toMatch(/AAPLx \(simulated\) ≥ .* floor$/);
+  });
+
+  it('no token or wallet words on any result row', () => {
+    const cases = [demoRows(aaplx, plan()), demoRows(usdc, plan({ priceSource: 'fixture' })), demoRows(aaplx, plan({ sim: undefined })),
+      demoRows(aaplx, plan({ sim: { ok: true, receivedRaw: '5330000', receivedUi: 0.0533 } }))];
+    for (const rows of cases) for (const r of rows) expect(r.label + ' ' + r.value).not.toMatch(/USDC|SOL\b|AAPLx|stand-in|floor|Jupiter/);
   });
 
   it('Solana coin: a ₦20,000 gift reads about ₦20,000 received, not the stand-in wallet\'s whole balance', () => {
@@ -52,13 +57,13 @@ describe('demo result rows', () => {
     const promise = byLabel(demoRows(sol, p), /Promise/);
     expect(promise.state).toBe('ok');
     expect(promise.value).toBe('₦19,990 ≥ ₦19,700');
-    expect(promise.sub).toBe('0.244 SOL (simulated) ≥ 0.24 floor');
+    expect(promiseUnits(sol, p)).toBe('0.244 SOL (simulated) ≥ 0.24 SOL floor');
   });
 
   it('never shows the raw route name on the result rows', () => {
     const rows = demoRows(aaplx, plan({ route: 'GoonFi V2' }));
     expect(rows.some((r) => /GoonFi|Jupiter\)/.test(r.label + r.value))).toBe(false);
-    expect(byLabel(rows, /Best price/)).toMatchObject({ state: 'ok', value: 'via Jupiter' });
+    expect(byLabel(rows, /Best price/)).toMatchObject({ state: 'ok', value: 'Found' });
     const u = demoRows(usdc, plan({ route: 'Direct transfer' }));
     expect(u.some((r) => /Direct transfer/.test(r.value))).toBe(false);
     expect(byLabel(u, /Swap/)).toMatchObject({ value: 'No swap needed' });
@@ -86,16 +91,16 @@ describe('demo result rows', () => {
     expect(promise.state).toBe('no');
     expect(promise.value).toContain('<');
     expect(promise.value).not.toContain('≥');
-    expect(promise.sub).toContain('<');
   });
 
   it('a near miss never reads as a naira contradiction', () => {
-    // 0.0533 simulated is under the 0.05330208 floor, but rounds to ₦19,740 against a ₦19,700 promise: token units only.
-    const promise = byLabel(demoRows(aaplx, plan({ sim: { ok: true, receivedRaw: '5330000', receivedUi: 0.0533 } })), /Promise/);
+    // 0.0533 simulated is under the 0.05330208 floor, but rounds to ₦19,740 against a ₦19,700 promise: words, no naira.
+    const p = plan({ sim: { ok: true, receivedRaw: '5330000', receivedUi: 0.0533 } });
+    const promise = byLabel(demoRows(aaplx, p), /Promise/);
     expect(promise.state).toBe('no');
     expect(promise.value).not.toContain('₦');
-    expect(promise.value).toMatch(/AAPLx \(simulated\) < .* floor$/);
-    expect(promise.sub).toBeUndefined();
+    expect(promise.value).toBe('Just short of the promise');
+    expect(promiseUnits(aaplx, p)).toMatch(/AAPLx \(simulated\) < .* floor$/);
   });
 
   it('no simulation means no ticks on the result rows', () => {
@@ -118,6 +123,6 @@ describe('demo result rows', () => {
     const recorded = demoRows(aaplx, plan({ priceSource: 'fixture' }))[0];
     expect(recorded.state).toBe('info');
     expect(recorded.label).toMatch(/^Recorded price from /);
-    expect(demoRows(usdc, plan({ priceSource: 'fixture' }))[0]).toMatchObject({ state: 'info', value: '1 USDC = $1 (no swap)' });
+    expect(demoRows(usdc, plan({ priceSource: 'fixture' }))[0]).toMatchObject({ state: 'info', value: '1 digital dollar = $1' });
   });
 });

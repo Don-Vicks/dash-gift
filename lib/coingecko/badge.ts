@@ -7,6 +7,7 @@
 // Lines are plain English for a receiver who has never used crypto (brand.md plain-words table).
 import type { BadgeFacts, BadgeLine, Pick, SafetyBadge } from '@/lib/types';
 import { readMintRisk, type MintRisk, type MintRiskCode } from '@/lib/solana/mint-risk';
+import { WSOL_MINT } from '@/lib/solana/constants';
 import { ALL_PICKS, getTokenInfo, getTokenPools, isAllowlisted, topPool, type PoolAttrs, type TokenInfoAttrs } from './tokens';
 import { cgDidNotAnswer, type Source } from './client';
 import { top10Words } from '@/lib/client/format';
@@ -121,7 +122,8 @@ export async function getBadge(mint: string, opts: BadgeOpts = {}): Promise<Badg
     if (freezeLive) reasonCodes.push('FREEZE_AUTHORITY_LIVE');
     if (mintLive) lines.push({ ok: true, code: 'MINT_AUTHORITY_LIVE', text: 'The issuer can create more of it when people buy, like a bank can.' });
     if (freezeLive) lines.push({ ok: true, code: 'FREEZE_AUTHORITY_LIVE', text: 'The issuer can freeze this, like a bank can.' });
-    if (!mintLive && !freezeLive) lines.push({ ok: true, code: 'NO_ISSUER_POWERS', text: 'No one can create more of it or freeze it.' });
+    // Solana coin itself: new coins are issued to stakers over time, so "no one can create more" would not be true.
+    if (!mintLive && !freezeLive) lines.push({ ok: true, code: 'NO_ISSUER_POWERS', text: mint === WSOL_MINT ? 'No company can print more of it or freeze it.' : 'No one can create more of it or freeze it.' });
     const liq = Number(pool?.reserve_in_usd);
     if (liq >= THRESHOLDS.liquidityMinUsd) lines.push({ ok: true, code: 'LIQUIDITY_OK', text: 'Plenty of people buy and sell it.' });
     return { mint, tier: 'A', verdict: reasonCodes.length ? 'explained' : 'safe', lines, reasonCodes, source, facts: factsOf(attrs, pool) };

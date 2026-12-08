@@ -1,5 +1,6 @@
 // The four check rows on the /demo result screen. Each row shows only what was measured: a tick needs a real result
 // behind it, and anything not checked says so (state 'info') instead of showing a tick.
+// The rows use plain words and naira only; token units (AAPLx, USDC, SOL) and the floor go in "For the curious" (promiseUnits).
 import type { ClaimPlanResponse } from '@/lib/api-contract';
 import type { Pick } from '@/lib/types';
 import { DEFAULT_TOLERANCE_PCT } from '@/lib/solana/constants';
@@ -7,11 +8,9 @@ import { floorNaira100, formatDateWAT, formatNaira, formatNairaPrice, formatNair
 import { words } from './picks';
 
 export type DemoRowState = 'ok' | 'no' | 'info';
-/** `sub`: optional small line under the value (token units behind a naira figure). */
-export type DemoRowData = { state: DemoRowState; label: string; value: string; sub?: string };
+export type DemoRowData = { state: DemoRowState; label: string; value: string };
 
 export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
-  const unit = pick.symbol || 'tokens';
   const sim = plan.sim;
   const simOk = sim?.ok === true;
   const unitNgn = plan.expectedOutUi > 0 && plan.expectedNgn > 0 ? plan.expectedNgn / plan.expectedOutUi : null;
@@ -20,47 +19,43 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
     plan.priceSource === 'coingecko'
       ? { state: 'ok', label: 'Price from CoinGecko', value: unitNgn ? `${formatNairaPrice(unitNgn)} per ${words(pick).one}` : '--' }
       : pick.id === 'usdc'
-        ? { state: 'info', label: 'Price', value: '1 USDC = $1 (no swap)' }
+        ? { state: 'info', label: 'Price', value: '1 digital dollar = $1' }
         : { state: 'info', label: `Recorded price from ${formatDateWAT(plan.priceTs)}`, value: unitNgn ? `${formatNairaPrice(unitNgn)} per ${words(pick).one}` : '--' };
 
   // Plain words only: the raw route name (pool names, "Direct transfer") stays in the "For the curious" panel.
   const noSwap = pick.id === 'usdc' || plan.route === 'Direct transfer';
   const route: DemoRowData = noSwap
     ? { state: 'info', label: 'Swap', value: 'No swap needed' }
-    : { state: plan.route ? 'ok' : 'no', label: 'Best price found', value: plan.route ? 'via Jupiter' : '--' };
+    : { state: plan.route ? 'ok' : 'no', label: 'Best price', value: plan.route ? 'Found' : 'Not found' };
 
-  const floor = `${formatQty(plan.floorUi)} ${unit}`;
   let promise: DemoRowData;
   if (!sim) {
-    promise = { state: 'info', label: 'Promise check: not simulated', value: `Quoted ${formatQty(plan.expectedOutUi)} ${unit}, floor ${floor}` };
+    promise = { state: 'info', label: 'Promise check: not simulated', value: 'Not tested this time' };
   } else if (simOk && sim.receivedRaw != null) {
     const passed = BigInt(sim.receivedRaw) >= BigInt(plan.floorRaw);
     const op = passed ? '≥' : '<';
-    // Naira first (what the receiver understands), token units underneath (what the chain checked).
+    // Naira only (what the receiver understands); the token units the chain checked are in promiseUnits.
     const receivedNgn = unitNgn != null && sim.receivedUi != null ? sim.receivedUi * unitNgn : null;
-    const units = `${formatQty(sim.receivedUi)} ${unit} (simulated) ${op} ${formatQty(plan.floorUi)} floor`;
     // Rounding (received to ₦10, promise down to ₦100) can flip a near miss: never show "₦19,750 < ₦19,700".
-    // When the rounded naira figures would contradict the chain's check, show the token units only.
+    // When the rounded naira figures would contradict the chain's check, say it in words (units are in "For the curious").
     const recvShown = receivedNgn != null ? Math.round(receivedNgn / 10) * 10 : null;
     const floorShown = plan.floorNgn > 0 ? floorNaira100(plan.floorNgn) : null;
     const nairaAgrees = recvShown != null && floorShown != null && (passed ? recvShown >= floorShown : recvShown < floorShown);
     promise = {
       state: passed ? 'ok' : 'no',
       label: passed ? 'Promise check passed' : 'Promise check failed',
-      ...(nairaAgrees
-        ? { value: `${formatNairaReceived(receivedNgn)} ${op} ${formatNaira(floorShown)}`, sub: units }
-        : { value: units }),
+      value: nairaAgrees ? `${formatNairaReceived(receivedNgn)} ${op} ${formatNaira(floorShown)}` : passed ? 'At least the promise' : 'Just short of the promise',
     };
   } else if (sim.code === 'COMPUTE') {
     // Ran out of compute before the check: the promise was never tested, so it did not fail.
     promise = { state: 'info', label: 'Promise check: not reached', value: 'Route too heavy, try another' };
   } else {
-    promise = { state: 'no', label: 'Promise check', value: `Not passed. Floor ${floor}` };
+    promise = { state: 'no', label: 'Promise check', value: 'Not passed, so nothing would move' };
   }
 
   let empties: DemoRowData;
   if (plan.standIn) {
-    empties = { state: 'info', label: 'Gift empties to zero', value: 'Skipped: stand-in wallet, not a real gift' };
+    empties = { state: 'info', label: 'Gift empties to zero', value: 'Skipped: practice gift, nothing to empty' };
   } else if (simOk && sim?.giftLeftLamports != null && sim.giftLeftUsdcRaw != null) {
     const zero = sim.giftLeftLamports === 0 && BigInt(sim.giftLeftUsdcRaw) === 0n;
     empties = {
@@ -74,6 +69,18 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
   }
 
   return [price, route, promise, empties];
+}
+
+/** The promise check in token units, for the "For the curious" panel: what the chain compared. */
+export function promiseUnits(pick: Pick, plan: ClaimPlanResponse): string {
+  const unit = pick.symbol || 'tokens';
+  const floor = `${formatQty(plan.floorUi)} ${unit} floor`;
+  const sim = plan.sim;
+  if (sim?.ok === true && sim.receivedRaw != null) {
+    const op = BigInt(sim.receivedRaw) >= BigInt(plan.floorRaw) ? '≥' : '<';
+    return `${formatQty(sim.receivedUi)} ${unit} (simulated) ${op} ${floor}`;
+  }
+  return `quoted ${formatQty(plan.expectedOutUi)} ${unit}, ${floor}`;
 }
 
 /**

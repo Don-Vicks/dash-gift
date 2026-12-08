@@ -328,7 +328,7 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
     <Screen>
       <Wordmark><span className="text-sm text-muted-foreground">From {senderName(kept.from ?? from)}{dateKnown ? ` · ${formatDateWAT(kept.claimedAt)}` : ''}</span></Wordmark>
       <div className="enter pt-8">
-        <p className="text-lg text-muted-foreground">Your {w.short} gift is now worth</p>
+        <p className="text-lg text-muted-foreground">Your {w.receipt} gift is now worth</p>
         <p className="title-xl mt-1" aria-label={nairaAria(nowNgn)}>{nowNgn == null ? <Skeleton className="h-12 w-48" /> : formatNaira(nowNgn)}</p>
         {pct && !empty ? (
           <p className={cx('tabular mt-1 font-semibold', pct.dir === 'up' && 'text-up', pct.dir === 'down' && 'text-down')}>

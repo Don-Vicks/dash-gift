@@ -30,8 +30,9 @@ function Option({ selected, onSelect, title, tag, children }: { selected: boolea
   );
 }
 
-export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, addrError, bankAddr, setBankAddr, exchange, setExchange, onNext, onBack, phantomAvailable, banner, demo }: {
-  pickName: string; giftNgn: number | null; giftUsd?: number | null; streetNgn: number | null; where: WhereKind; setWhere: (w: WhereKind) => void;
+export function Where({ pickName, dollars, giftNgn, giftUsd, streetNgn, where, setWhere, addrError, bankAddr, setBankAddr, exchange, setExchange, onNext, onBack, phantomAvailable, banner, demo }: {
+  /** Full pick name ("Apple shares"), and whether the pick is already digital dollars. */
+  pickName: string; dollars?: boolean; giftNgn: number | null; giftUsd?: number | null; streetNgn: number | null; where: WhereKind; setWhere: (w: WhereKind) => void;
   /** The server refused the pasted address (a token account or program): shown under the address box. */
   addrError?: string | null;
   bankAddr: string; setBankAddr: (s: string) => void; exchange: string; setExchange: (s: string) => void;
@@ -40,6 +41,10 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
   /** Demo: every option is shown, nothing connects and no address is asked for. */
   demo?: boolean;
 }) {
+  // She picked this a screen ago and may not know Paj: say what happens to the pick, and who pays her.
+  const pajNote = dollars
+    ? 'Your digital dollars go to Paj, and Paj pays naira into your account.'
+    : `Cashing out skips ${pickName}. Your gift goes to Paj as digital dollars, and Paj pays naira into your account.`;
   const [addrErr, setAddrErr] = useState<string | null>(addrError ?? null);
   const paj = usePajBanks();
   const bankOn = !!paj?.enabled;
@@ -87,7 +92,7 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
           {paj === null
             ? <><span className="sr-only">Checking how you can cash out</span><span className="block"><Skeleton className="w-11/12" /></span><span className="mt-1.5 block"><Skeleton className="w-2/3" /></span></>
             : bankOn
-            ? <>Paj pays it into your bank account as naira. Or use Yellow Card, Breet or Quidax.</>
+            ? <>Paj, a Nigerian payout company, pays it into your bank account as naira. Or use Yellow Card, Breet or Quidax.</>
             : <>Send it to Yellow Card, Breet or Quidax, then to your bank.{streetNgn ? ` About ${formatNaira(streetNgn)} at Luno's rate.` : ''}</>}
         </Option>
       </div>
@@ -102,7 +107,7 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
       {demo && where === 'bank' && paj !== null ? (
         bankOn ? (
           <div className="enter mt-4 flex flex-col gap-3">
-            <Note>Cash out sends your gift as Dollars (digital) to Paj, {pickName === 'Dollars' ? 'so nothing changes' : `so we won't change it into ${pickName}`}. Paj pays it into your account as naira.</Note>
+            <Note>{pajNote}</Note>
             <BankPayout demo usd={giftUsd ?? null} account={account} onAccount={setAccount} />
           </div>
         ) : (
@@ -119,12 +124,12 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
           </div>
           {toBank ? (
             <>
-              <Note>Cash out sends your gift as Dollars (digital) to Paj, {pickName === 'Dollars' ? 'so nothing changes' : `so we won't change it into ${pickName}`}. Paj pays it into your account as naira.</Note>
+              <Note>{pajNote}</Note>
               <BankPayout usd={giftUsd ?? null} account={account} onAccount={(a) => { setAccount(a); setBankAddr(a?.address ?? ''); }} />
             </>
           ) : (<>
           <Note>
-            Cash out sends your gift as Dollars (digital), so {pickName === 'Dollars' ? 'nothing changes.' : `we won't change it into ${pickName}.`} In {exchange === 'Other' ? 'your app' : exchange}, tap Receive and choose <b>USDC</b> on <b>Solana</b>. Check both words before you copy the address.
+            {dollars ? 'Your gift goes as digital dollars.' : `Cashing out skips ${pickName}: your gift goes as digital dollars.`} In {exchange === 'Other' ? 'your app' : exchange}, tap Receive and choose <b>USDC</b> on <b>Solana</b>. Check both words before you copy the address.
           </Note>
           <label htmlFor="bank-addr" className="text-sm font-medium text-muted-foreground">Your {exchange === 'Other' ? 'app' : exchange} receive address</label>
           <input id="bank-addr" className={cx(inputCls, 'font-mono text-sm')} value={bankAddr} onChange={(e) => setBankAddr(e.target.value)} placeholder="Paste it here" autoComplete="off" autoCapitalize="off" spellCheck={false} />

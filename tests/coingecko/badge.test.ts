@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCache } from '@/lib/coingecko/client';
 import { CG_UNAVAILABLE_TEXT, getBadge } from '@/lib/coingecko/badge';
-import { DEMO_FAKES, PRESETS, USDC_MINT } from '@/lib/solana/constants';
+import { DEMO_FAKES, PRESETS, USDC_MINT, WSOL_MINT } from '@/lib/solana/constants';
 
 const AAPLX = PRESETS.find((p) => p.id === 'aaplx')!.mint;
 
@@ -18,6 +18,13 @@ describe('badge from fixtures', () => {
     expect(['safe', 'explained']).toContain(b.verdict);
     expect(b.source).toBe('fixture');
     expect(b.lines.every((l) => l.ok)).toBe(true);
+  });
+
+  it('Solana coin never claims "no one can create more of it" (new SOL goes to stakers)', async () => {
+    const b = await getBadge(WSOL_MINT);
+    expect(b.tier).toBe('A');
+    expect(b.lines.some((l) => /no one can create more/i.test(l.text))).toBe(false);
+    expect(b.lines.some((l) => l.text === 'No company can print more of it or freeze it.')).toBe(true);
   });
 
   it('AAPLx is Tier A, explained, with the freeze line in plain words', async () => {
