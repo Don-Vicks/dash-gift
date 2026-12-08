@@ -82,7 +82,7 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
         <CgCredit parts={credit ?? [{ source: plan.priceSource, ts: plan.priceTs }]} />.
       </Caption>
       <BottomActions sticky>
-        <Button onClick={onConfirm} disabled={busy || left === 0}>{demo ? 'Run it, no money' : giftNgn != null ? `Get my ${formatNaira(giftNgn)}` : 'Get my gift'}</Button>
+        <Button onClick={onConfirm} disabled={busy || left === 0}>{demo ? 'Run it, no money' : giftNgn != null && Number.isFinite(giftNgn) ? `Get my ${formatNaira(giftNgn)}` : 'Get my gift'}</Button>
       </BottomActions>
     </Screen>
   );

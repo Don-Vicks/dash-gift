@@ -43,10 +43,16 @@ export function promiseBasis(pickId: string, floorUi?: number | null): string {
   return 'prices move a little every second, so we promise a bit under today’s CoinGecko price (1.5% less, rounded down to ₦100)';
 }
 
-/** "at least ₦19,700 (prices move a little every second, so we promise …)" */
+/**
+ * Inline form for sentences that already say "we promised": one pair of brackets, no "so we promise" echo.
+ * "at least ₦19,700 (today’s CoinGecko price less 1.5%, rounded down to ₦100)"
+ */
 export function formatPromise(n: number | null | undefined, pickId: string, floorUi?: number | null): string {
   if (!ok(n)) return DASHES;
-  return `${formatMinimum(n)} (${promiseBasis(pickId, floorUi)})`;
+  const basis = pickId === 'usdc'
+    ? `the full ${ok(floorUi) ? formatUsd(floorUi) : 'amount'} in digital dollars, no swap`
+    : 'today’s CoinGecko price less 1.5%, rounded down to ₦100';
+  return `${formatMinimum(n)} (${basis})`;
 }
 
 /** Receipt value: exact received value rounded to the nearest ₦10 ("₦20,140"). */

@@ -77,11 +77,19 @@ describe('sender name fallback', () => {
 import { formatPromise, promiseBasis } from '@/lib/client/format';
 describe('formatPromise', () => {
   it('states the floor and its basis in one wording', () => {
-    expect(formatPromise(19_745, 'aaplx')).toBe('at least ₦19,700 (prices move a little every second, so we promise a bit under today’s CoinGecko price (1.5% less, rounded down to ₦100))');
+    expect(formatPromise(19_745, 'aaplx')).toBe('at least ₦19,700 (today’s CoinGecko price less 1.5%, rounded down to ₦100)');
+    expect(promiseBasis('aaplx')).toBe('prices move a little every second, so we promise a bit under today’s CoinGecko price (1.5% less, rounded down to ₦100)');
+  });
+  it('reads as one bracket, never brackets inside brackets', () => {
+    for (const s of [formatPromise(19_745, 'aaplx'), formatPromise(19_987, 'usdc', 14.75), formatPromise(19_987, 'usdc')]) {
+      expect(s.match(/\(/g)?.length).toBe(1);
+      expect(s.match(/\)/g)?.length).toBe(1);
+    }
   });
   it('never mentions a 1.5% buffer for digital dollars, where there is no swap', () => {
     expect(promiseBasis('usdc', 14.75)).toBe('no swap, so you get the full $14.75 in digital dollars');
     expect(promiseBasis('usdc')).toBe('no swap, so you get the full amount in digital dollars');
+    expect(formatPromise(19_987, 'usdc', 14.75)).toBe('at least ₦19,900 (the full $14.75 in digital dollars, no swap)');
     expect(formatPromise(19_987, 'usdc', 14.75)).not.toContain('1.5%');
   });
 });

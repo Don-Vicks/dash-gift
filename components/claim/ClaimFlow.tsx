@@ -469,12 +469,13 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
     case 'receipt':
       if (demo) {
         if (!p || !plan) return null;
-        // Cash out turns the gift into dollars (Where says so), so the demo receipt shows the gift's dollars.
+        // Cash out turns the gift into dollars (Where says so), so the demo receipt shows the gift's dollars, and its
+        // promise is the full gift (no swap), as the real cash-out plan for digital dollars would assert.
         const bank = where === 'bank';
         const rp = bank ? findPick('usdc')! : p;
         return (
           <Receipt demo pick={rp} receivedNgn={bank ? giftNgn ?? plan.p.expectedNgn : plan.p.expectedNgn} receivedUi={bank ? giftUsd ?? 0 : plan.p.expectedOutUi}
-            floorNgn={plan.p.floorNgn} priceTs={plan.p.priceTs} keptIn={where} exchange={exchange} from={from} onNext={() => setStep('thanks')} />
+            floorNgn={bank ? giftNgn ?? plan.p.floorNgn : plan.p.floorNgn} priceTs={plan.p.priceTs} keptIn={where} exchange={exchange} from={from} onNext={() => setStep('thanks')} />
         );
       }
       return p && result ? (
