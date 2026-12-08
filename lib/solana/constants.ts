@@ -47,8 +47,9 @@ export const DEMO_FAKES = {
 // ---- Appended by the Solana core builder ----
 /** Priority fee for claim/reclaim txs (micro-lamports per CU). 300k CU x 20k = 6,000 lamports. */
 export const CU_PRICE_MICROLAMPORTS = 20_000;
-/** Rent for a 165-byte SPL token account (USDC ATA, wSOL ATA). */
-export const TOKEN_ACCOUNT_RENT = 2_039_280;
+/** Rent for a 165-byte SPL token account (USDC ATA, wSOL ATA), checked 8 Dec 2026 (was 2,039,280 before the rent cut).
+ *  Estimates use this; claims read the live figure from the RPC. */
+export const TOKEN_ACCOUNT_RENT = 1_488_440;
 /** Lighthouse custom error for a failed assertion (0x1771). */
 export const LIGHTHOUSE_ASSERTION_FAILED = 6001;
 /** Seconds a claim quote stays valid in the UI. */

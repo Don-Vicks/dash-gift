@@ -12,7 +12,6 @@ import { getQuote, getSwapInstructions, routeLabel, toIx } from '@/lib/solana/ju
 import { IntegerOperator, assertTokenAmountIx } from '@/lib/solana/lighthouse';
 import { findPick } from '@/lib/solana/picks';
 import { tokenAmountFromData, USDC } from '@/lib/solana/state';
-import { TOKEN_ACCOUNT_RENT } from '@/lib/solana/constants';
 import { BLINK_NGN } from './actions';
 
 export const blinkMemo = (pick: string, floorRaw: bigint) => `dash:blink:v1:${pick}:${floorRaw}`;
@@ -58,6 +57,7 @@ export async function buildBlinkTx(account: string, pickId: string, deps: BlinkD
   const memo = blinkMemo(pick.id, floorRaw);
 
   const { blockhash } = await conn.getLatestBlockhash();
+  const wsolRent = kind === 'sol' && !wsolInfo ? await conn.getMinimumBalanceForRentExemption(165) : 0;
 
   if (kind === 'usdc') {
     // Nothing to swap: the wallet proves it still holds the dollars, then memo. Keeps the same shape of tx.
@@ -84,7 +84,7 @@ export async function buildBlinkTx(account: string, pickId: string, deps: BlinkD
       decimals, usdcRaw, floorRaw, mode: 'delta',
       swap: { setup: (si.setupInstructions ?? []).map(toIx), swap: toIx(si.swapInstruction), cleanup: si.cleanupInstruction ? toIx(si.cleanupInstruction) : undefined },
       // SOL: the wSOL account is closed back to the viewer, so its rent returns with the output (unless it already existed).
-      solExtras: kind === 'sol' ? BigInt(wsolInfo ? wsolInfo.lamports : TOKEN_ACCOUNT_RENT) : 0n,
+      solExtras: kind === 'sol' ? BigInt(wsolInfo ? wsolInfo.lamports : wsolRent) : 0n,
       closeGiftUsdc: false, sweepLamports: 0, memo, cuPrice: CU_PRICE_MICROLAMPORTS,
     }).filter((ix) => !(ix.programId.equals(new PublicKey('11111111111111111111111111111111')) && ix.data.length === 12 && ix.data.readBigUInt64LE(4) === 0n)); // drop the 0-lamport self-sweep
     const { tx, size } = compileClaim(viewer, ixs, alts, blockhash);

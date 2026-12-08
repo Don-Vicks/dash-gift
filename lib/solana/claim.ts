@@ -13,7 +13,7 @@ import {
 import type { ClaimPlan, ClaimRequest, SimResult } from '@/lib/types';
 import {
   CU_LIMIT, CU_PRICE_MICROLAMPORTS, LIGHTHOUSE_ASSERTION_FAILED, MEMO_PROGRAM, RENT_EXEMPT_SYSTEM_MIN,
-  TOKEN_ACCOUNT_RENT, TX_SIZE_LIMIT, USDC_MINT, WSOL_MINT,
+  TX_SIZE_LIMIT, USDC_MINT, WSOL_MINT,
 } from './constants';
 import { computeFloorRaw, rawToUi, readMintFacts, USDC_DECIMALS } from './floor';
 import { firstPool, getQuote, getSwapInstructions, routeLabel, toIx, type JupQuote } from './jupiter';
@@ -220,7 +220,7 @@ export async function buildClaim(req: ClaimRequest, opts: BuildOpts = {}): Promi
   const [watchInfo, receiverInfo, wsolInfo] = await conn.getMultipleAccountsInfo([watch, receiver, giftWsol]);
   const preRaw = kind === 'sol' ? BigInt(watchInfo?.lamports ?? 0) : (tokenAmountFromData(watchInfo?.data) ?? 0n);
   const solExtras = kind === 'sol'
-    ? BigInt(wsolInfo ? wsolInfo.lamports : TOKEN_ACCOUNT_RENT) + BigInt(closeGiftUsdc ? state.usdcAtaLamports : 0)
+    ? BigInt(wsolInfo ? wsolInfo.lamports : await conn.getMinimumBalanceForRentExemption(165)) + BigInt(closeGiftUsdc ? state.usdcAtaLamports : 0)
     : 0n;
 
   const attempts: Array<{ mode: 'delta' | 'abs'; maxAccounts: number }> =

@@ -40,6 +40,7 @@ const deps = (usdcRaw = 10_000_000n): BlinkDeps => ({
   conn: {
     getMultipleAccountsInfo: async () => [usdcAccount(usdcRaw), null],
     getLatestBlockhash: async () => ({ blockhash: pk().toBase58(), lastValidBlockHeight: 1 }),
+    getMinimumBalanceForRentExemption: async () => 1_488_440,
   } as unknown as Connection,
   ngnPerUsd: async () => 1500,
   priceUsd: async (p) => (p.id === 'sol' ? 150 : 262.41),

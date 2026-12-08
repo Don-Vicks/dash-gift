@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SenderError, friendlySendError, fundsShortfall, solCost, solNeeded } from '@/components/send/funds';
+import { GIFT_SOL_LAMPORTS, TOKEN_ACCOUNT_RENT } from '@/lib/solana/constants';
 
 describe('sender funds and errors', () => {
   it('says what is short, in plain words', () => {
@@ -9,7 +10,7 @@ describe('sender funds and errors', () => {
     expect(fundsShortfall({ usdcRaw: 20_000_000n, lamports: 0 }, need)[0]).toMatch(/^You have 0 SOL; you need about 0\.00\d+ SOL/);
   });
   it('counts the gift SOL, dollar-account rent and fees', () => {
-    expect(solCost()).toBeGreaterThan(6_000_000 + 2_039_280);
+    expect(solCost()).toBeGreaterThan(GIFT_SOL_LAMPORTS + TOKEN_ACCOUNT_RENT);
     expect(solNeeded(10, 2)).toBeGreaterThan(solCost(10, 2));
   });
   it('never shows raw wallet errors', () => {
