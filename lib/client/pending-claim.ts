@@ -14,6 +14,7 @@ export type PendingClaim = {
   where: 'link' | 'phantom' | 'bank';
   exchange: string;
   floorNgn: number; priceTs: number;
+  floorUi?: number;  // optional: claims remembered before this field existed lack it
   expectedOutRaw: string; expectedOutUi: number; expectedNgn: number;
 };
 

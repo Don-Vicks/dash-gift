@@ -88,10 +88,13 @@ describe('formatPromise', () => {
     }
   });
   it('never mentions a 1.5% buffer for digital dollars, where there is no swap', () => {
-    expect(promiseBasis('usdc', 14.75)).toBe('no swap, so you get the full $14.75 in digital dollars');
-    expect(promiseBasis('usdc')).toBe('no swap, so you get the full amount in digital dollars');
+    expect(promiseBasis('usdc', 14.75)).toBe('the full $14.75 in digital dollars, no swap');
+    expect(promiseBasis('usdc')).toBe('the full amount in digital dollars, no swap');
     expect(formatPromise(19_987, 'usdc', 14.75)).toBe('at least ₦19,900 (the full $14.75 in digital dollars, no swap)');
     expect(formatPromise(19_987, 'usdc', 14.75)).not.toContain('1.5%');
+  });
+  it('uses the same dollars wording, with the dollar amount, on the Promise screen and the Receipt', () => {
+    expect(formatPromise(19_987, 'usdc', 14.75)).toContain(`(${promiseBasis('usdc', 14.75)})`);
   });
 });
 

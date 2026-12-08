@@ -36,11 +36,17 @@ export function formatMinimum(n: number | null | undefined): string {
 }
 
 /**
- * Why the floor is what it is: the one wording used wherever the promise is stated. Digital dollars (USDC) need no
- * swap, so there is no 1.5% buffer to explain; `floorUi` is the asserted dollar amount from the plan.
+ * The digital dollars (USDC) promise, word for word the same on the Promise screen and the Receipt. No swap, so
+ * there is no 1.5% buffer to explain; `floorUi` is the asserted dollar amount from the plan.
+ * "the full $14.75 in digital dollars, no swap"
  */
+function dollarsBasis(floorUi?: number | null): string {
+  return `the full ${ok(floorUi) ? formatUsd(floorUi) : 'amount'} in digital dollars, no swap`;
+}
+
+/** Why the floor is what it is: the one wording used wherever the promise is stated. */
 export function promiseBasis(pickId: string, floorUi?: number | null): string {
-  if (pickId === 'usdc') return `no swap, so you get the full ${ok(floorUi) ? formatUsd(floorUi) : 'amount'} in digital dollars`;
+  if (pickId === 'usdc') return dollarsBasis(floorUi);
   return 'prices move a little every second, so we promise a bit under today’s CoinGecko price (1.5% less, rounded down to ₦100)';
 }
 
@@ -50,9 +56,7 @@ export function promiseBasis(pickId: string, floorUi?: number | null): string {
  */
 export function formatPromise(n: number | null | undefined, pickId: string, floorUi?: number | null): string {
   if (!ok(n)) return DASHES;
-  const basis = pickId === 'usdc'
-    ? `the full ${ok(floorUi) ? formatUsd(floorUi) : 'amount'} in digital dollars, no swap`
-    : 'today’s CoinGecko price less 1.5%, rounded down to ₦100';
+  const basis = pickId === 'usdc' ? dollarsBasis(floorUi) : 'today’s CoinGecko price less 1.5%, rounded down to ₦100';
   return `${formatMinimum(n)} (${basis})`;
 }
 

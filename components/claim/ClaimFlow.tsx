@@ -92,7 +92,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
   const [moved, setMoved] = useState<{ wasNgn: number | null; nowNgn: number | null } | null>(null);
   const [replanning, setReplanning] = useState(false);
   const [workStep, setWorkStep] = useState<0 | 1 | 2>(0);
-  const [result, setResult] = useState<{ signature?: string; receivedUi: number; receivedNgn: number; floorNgn: number; priceTs: number } | null>(null);
+  const [result, setResult] = useState<{ signature?: string; receivedUi: number; receivedNgn: number; floorNgn: number; floorUi?: number; priceTs: number } | null>(null);
   const [err, setErr] = useState<string | undefined>();
   const [addrError, setAddrError] = useState<string | null>(null);
   const [keptHref, setKeptHref] = useState<string | undefined>();
@@ -346,7 +346,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
       // The signature is known before sending: whatever happens to the reply, we can ask the chain about this claim.
       const snap: PendingClaim = {
         signature: signatureOf(signed), lastValidBlockHeight: plan.p.lastValidBlockHeight, pickId: pick?.id ?? chosen.id, where, exchange,
-        floorNgn: plan.p.floorNgn, priceTs: plan.p.priceTs, expectedOutRaw: plan.p.expectedOutRaw, expectedOutUi: plan.p.expectedOutUi, expectedNgn: plan.p.expectedNgn,
+        floorNgn: plan.p.floorNgn, floorUi: plan.p.floorUi, priceTs: plan.p.priceTs, expectedOutRaw: plan.p.expectedOutRaw, expectedOutUi: plan.p.expectedOutUi, expectedNgn: plan.p.expectedNgn,
       };
       rememberPending(giftPubkey, snap);
       setWorkStep(1);
@@ -377,7 +377,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
     forgetPending(giftPubkey);
     onClaimed?.(r.signature);
     const { receivedUi, receivedNgn } = receiptFrom(snap, r.receivedRaw, p.decimals);
-    setResult({ signature: r.signature, receivedUi, receivedNgn, floorNgn: snap.floorNgn, priceTs: snap.priceTs });
+    setResult({ signature: r.signature, receivedUi, receivedNgn, floorNgn: snap.floorNgn, floorUi: snap.floorUi, priceTs: snap.priceTs });
     if (snap.where === 'link') {
       const k = newKey ? findKept(newKey.kp.publicKey.toBase58()) : listKept().find((x) => x.fromGift === giftPubkey);
       if (k) upsertKept({ ...k, ngnAtClaim: receivedNgn, qtyUi: receivedUi, pickId: p.id });
@@ -495,11 +495,11 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
         const rp = bank ? findPick('usdc')! : p;
         return (
           <Receipt demo pick={rp} receivedNgn={bank ? giftNgn ?? plan.p.expectedNgn : plan.p.expectedNgn} receivedUi={bank ? giftUsd ?? 0 : plan.p.expectedOutUi}
-            floorNgn={bank ? giftNgn ?? plan.p.floorNgn : plan.p.floorNgn} priceTs={plan.p.priceTs} keptIn={where} exchange={exchange} from={from} onNext={() => setStep('thanks')} />
+            floorNgn={bank ? giftNgn ?? plan.p.floorNgn : plan.p.floorNgn} floorUi={bank ? giftUsd ?? undefined : plan.p.floorUi} priceTs={plan.p.priceTs} keptIn={where} exchange={exchange} from={from} onNext={() => setStep('thanks')} />
         );
       }
       return p && result ? (
-        <Receipt pick={p} receivedNgn={result.receivedNgn} receivedUi={result.receivedUi} floorNgn={result.floorNgn} priceTs={result.priceTs}
+        <Receipt pick={p} receivedNgn={result.receivedNgn} receivedUi={result.receivedUi} floorNgn={result.floorNgn} floorUi={result.floorUi} priceTs={result.priceTs}
           keptIn={where} exchange={exchange} signature={result.signature} keptLink={keptLinkStr ?? keptHref} from={from} onNext={() => setStep('thanks')} />
       ) : null;
     case 'thanks':

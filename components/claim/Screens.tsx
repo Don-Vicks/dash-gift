@@ -143,8 +143,10 @@ export function Working({ pick, step }: { pick: Pick; step: 0 | 1 | 2 }) {
   );
 }
 
-export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, priceTs, keptIn, exchange, signature, keptLink, from, onNext, onSave, demo }: {
+export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, floorUi, priceTs, keptIn, exchange, signature, keptLink, from, onNext, onSave, demo }: {
   pick: Pick; receivedNgn: number; receivedUi: number; floorNgn: number; priceTs: number; keptIn: KeptIn; exchange?: string;
+  /** The asserted amount in the pick's units: digital dollars name it ("the full $14.75"), as the Promise screen did. */
+  floorUi?: number;
   signature?: string; keptLink?: string; from: string; onNext: () => void; onSave?: () => void;
   /** Demo: a sample of the real receipt, built from the simulated plan. Nothing was received. */
   demo?: boolean;
@@ -169,7 +171,7 @@ export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, priceTs, kept
         {bankNgn != null ? <Row label={demo ? 'Would land in your bank' : 'On its way to your bank'} value={`about ${formatNaira(bankNgn)}`} strong /> : null}
         {signature ? <Row label="Proof" value={<a className="text-primary underline underline-offset-[3px]" href={`https://solscan.io/tx/${signature}`} target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>} /> : null}
       </div>
-      <Caption className="mt-3">We promised {formatPromise(floorNgn, pick.id)}.</Caption>
+      <Caption className="mt-3">We promised {formatPromise(floorNgn, pick.id, floorUi)}.</Caption>
       {toBank ? <Note className="mt-3">{demo ? 'Paj would pay' : 'Paj is paying'} this into your bank account as naira, usually within minutes, at Paj&apos;s rate when it pays.</Note> : null}
       <BottomActions>
         {keptIn === 'link' && keptLink ? (
