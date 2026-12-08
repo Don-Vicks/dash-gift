@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPick, qtyWords } from '@/lib/client/picks';
+import { findPick, qtyWords, usMarketOpen, words } from '@/lib/client/picks';
 
 describe('qtyWords', () => {
   it('shows dollars with cents', () => {
@@ -9,5 +9,25 @@ describe('qtyWords', () => {
   });
   it('keeps other picks as count and unit', () => {
     expect(qtyWords(findPick('aaplx')!, '0.0406', 0.0406)).toBe('0.0406 shares');
+  });
+});
+
+describe('usMarketOpen', () => {
+  it('is open on a weekday afternoon in New York, winter and summer', () => {
+    expect(usMarketOpen(new Date('2026-12-08T15:00:00Z'))).toBe(true); // Tue 10:00 EST
+    expect(usMarketOpen(new Date('2026-07-07T13:45:00Z'))).toBe(true); // Tue 9:45 EDT
+  });
+  it('is closed before 9:30, from 4pm, and at weekends', () => {
+    expect(usMarketOpen(new Date('2026-12-08T14:29:00Z'))).toBe(false); // Tue 9:29 EST
+    expect(usMarketOpen(new Date('2026-12-08T21:00:00Z'))).toBe(false); // Tue 16:00 EST
+    expect(usMarketOpen(new Date('2026-12-12T17:00:00Z'))).toBe(false); // Saturday
+    expect(usMarketOpen(new Date('2026-12-13T17:00:00Z'))).toBe(false); // Sunday
+  });
+});
+
+describe('steady words', () => {
+  it('says Dollars follow the US dollar and Solana coin moves a lot', () => {
+    expect(words(findPick('usdc')!).steady).toBe('Follows the US dollar');
+    expect(words(findPick('sol')!).steady).toBe('Goes up and down a lot');
   });
 });

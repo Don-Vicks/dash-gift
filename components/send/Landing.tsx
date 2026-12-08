@@ -42,7 +42,7 @@ function Phone() {
       <p className="font-display text-[28px] font-extrabold leading-8 tracking-[-0.02em]">₦20,000</p>
       <p className="mt-1 text-[15px] font-[650]">How do you want it?</p>
       <div className="mt-3 flex flex-col gap-2">
-        <PhonePick mint={USDC} name="Dollars (digital)" note="Holds its value" />
+        <PhonePick mint={USDC} name="Dollars (digital)" note="Follows the US dollar" />
         <PhonePick mint={AAPLX} name="Apple shares" note="Priced live in naira" selected />
         <PhonePick mint={SOL} name="Solana coin" note="Priced live in naira" />
         <PhonePick mint={GLDX} name="Gold" note="Priced live in naira" />

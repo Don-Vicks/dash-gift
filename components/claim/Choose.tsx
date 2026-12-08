@@ -9,14 +9,14 @@ import { getHistory } from '@/lib/client/api';
 import { BottomActions, Button, Caption, CgCredit, CheckIcon, Screen, Skeleton, cx, inputCls } from '@/components/ui';
 import { Sparkline } from '@/components/Sparkline';
 import { formatNaira, formatNairaPrice, formatPct, formatUsd, formatUsdShort, quoteParts, sixMonthValue, top10Words } from '@/lib/client/format';
-import { FIRST_PICKS, findPick, perUnit, words } from '@/lib/client/picks';
+import { FIRST_PICKS, US_MARKET_PICKS, findPick, perUnit, usMarketOpen, words } from '@/lib/client/picks';
 
 export function BadgeLines({ badge }: { badge?: BadgeResponse | null }) {
   if (badge === undefined) return null;
   if (badge === null) return <div className="mt-2 flex flex-col gap-1.5 border-t border-border pt-2.5"><Skeleton className="w-40" /><Skeleton className="w-52" /></div>;
   return (
     <div className="mt-2 border-t border-border pt-2.5 text-sm leading-[22px]">
-      {badge.verdict !== 'refused' ? <p className="mb-1 font-[650] text-gold-text">★ Safe to gift</p> : null}
+      {badge.verdict !== 'refused' ? <p className="mb-1 font-[650] text-gold-text">★ Checked: a real coin, not a copy</p> : null}
       <ul className="flex flex-col gap-0.5">
         {badge.lines.slice(0, 3).map((l) => (
           <li key={l.code} className="flex items-start gap-2">
@@ -56,17 +56,19 @@ function HistoryLine({ pickId, amountNgn, nowPriceNgn }: { pickId: string; amoun
   const v = hist ? sixMonthValue(hist.points, amountNgn, nowPriceNgn) : null;
   if (hist === null || (hist && v == null)) return null;
   const up = v != null && v >= amountNgn;
+  // A move under 2% (Dollars, T-bills) is small change, not a loss or a win: grey, not red or green.
+  const small = v != null && Math.abs(v - amountNgn) / amountNgn < 0.02;
   return (
     <p className="col-span-3 min-h-5 text-[13px] leading-5 text-muted-foreground">
       {v == null ? <Skeleton className="w-56" /> : (
-        <>{formatNaira(amountNgn)} of this 6 months ago would be <span className={cx('tabular font-semibold', up ? 'text-up' : 'text-down')}>{formatNaira(Math.round(v / 10) * 10)}</span> today</>
+        <>{formatNaira(amountNgn)} of this 6 months ago would be <span className={cx('tabular font-semibold', small ? 'text-muted-foreground' : up ? 'text-up' : 'text-down')}>{formatNaira(Math.round(v / 10) * 10)}</span> today</>
       )}
     </p>
   );
 }
 
-function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd, giftNgn }: {
-  pick: Pick; quote?: PickQuote; selected: boolean; onSelect: () => void; badge?: BadgeResponse | null; giftUsd: number | null; giftNgn: number | null;
+function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd, giftNgn, marketClosed }: {
+  pick: Pick; quote?: PickQuote; selected: boolean; onSelect: () => void; badge?: BadgeResponse | null; giftUsd: number | null; giftNgn: number | null; marketClosed: boolean;
 }) {
   const w = words(pick);
   const pct = formatPct(quote?.change7dPct);
@@ -89,6 +91,7 @@ function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd, giftNgn }
           {quote ? `${formatNairaPrice(quote.priceNgn)} ${perUnit(pick)}` : <Skeleton className="w-28" />}
           {pick.id === 'usdc' && giftUsd ? <span className="sr-only"> (about {formatUsd(giftUsd)})</span> : null}
         </span>
+        {w.steady ? <span className="block text-[13px] leading-5 text-muted-foreground">{w.steady}</span> : null}
       </span>
       <span className="flex flex-col items-end gap-1 text-right">
         {selected ? <span className="check-in flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground"><CheckIcon size={14} /><span className="sr-only">Selected</span></span> : <Sparkline points={quote?.sparkline7d} dir={pct.dir} />}
@@ -96,6 +99,9 @@ function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd, giftNgn }
           {pct.text} <span className="font-normal text-muted-foreground">7 days</span>
         </span>
       </span>
+      {marketClosed && US_MARKET_PICKS.includes(pick.id) ? (
+        <p className="col-span-3 text-[13px] leading-5 text-muted-foreground">The US market is closed now. The price can jump when it opens. Dollars are the steadiest choice.</p>
+      ) : null}
       {findPick(pick.id) ? <HistoryLine pickId={pick.id} amountNgn={giftNgn && giftNgn > 0 ? Math.round(giftNgn / 100) * 100 : 20_000} nowPriceNgn={quote?.priceNgn} /> : null}
       {selected ? <div className="col-span-3"><BadgeLines badge={badge} /></div> : null}
     </div>
@@ -109,6 +115,9 @@ export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSe
   banner?: React.ReactNode; onBack?: () => void;
 }) {
   const [more, setMore] = useState(false);
+  // Checked after load, in the browser, so the server and browser render the same first screen.
+  const [marketClosed, setMarketClosed] = useState(false);
+  useEffect(() => { setMarketClosed(!usMarketOpen()); }, []);
   useEffect(() => { prefetchHistory(picks.filter((p) => findPick(p.id)).map((p) => p.id)); }, [picks]);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [mint, setMint] = useState('');
@@ -136,7 +145,7 @@ export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSe
 
       <div role="radiogroup" aria-label="How do you want your gift?" className="enter-2 mt-5 flex flex-col gap-2.5">
         {shown.map((p) => (
-          <ChoiceCard key={p.id} pick={p} quote={quotes[p.id]} selected={selectedId === p.id} onSelect={() => onSelect(p)} badge={selectedId === p.id ? badges[p.mint] : undefined} giftUsd={giftUsd} giftNgn={giftNgn} />
+          <ChoiceCard key={p.id} pick={p} quote={quotes[p.id]} selected={selectedId === p.id} onSelect={() => onSelect(p)} badge={selectedId === p.id ? badges[p.mint] : undefined} giftUsd={giftUsd} giftNgn={giftNgn} marketClosed={marketClosed} />
         ))}
         {!more && rest.length > 0 ? (
           <button type="button" onClick={() => setMore(true)} className="grid min-h-[64px] grid-cols-[44px_1fr_auto] items-center gap-3 rounded-[20px] border-[1.5px] border-dashed border-input bg-transparent p-3.5 text-left">

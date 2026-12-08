@@ -74,7 +74,7 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
 
       <div className="mt-5 rounded-[20px] border border-border bg-card px-4 py-1.5">
         <Row label={`Gift from ${from}`} value={formatNaira(giftNgn)} />
-        {pick.id !== 'usdc' ? <Row label={`${w.short} price now`} value={`${formatNairaPrice(unitPriceNgn(plan))} a ${w.one}`} /> : null}
+        {pick.id !== 'usdc' ? <Row label={`${w.short} price now`} value={`${formatNairaPrice(unitPriceNgn(plan))} per ${w.one}`} /> : null}
         <Row label="You get about" value={<>{formatNaira(plan.expectedNgn)} <span className="text-muted-foreground">({qtyWords(pick, formatQty(plan.expectedOutUi), plan.expectedOutUi)})</span></>} />
         <Row label="At least" value={formatNaira(floorNaira100(plan.floorNgn))} strong />
         <Row label="It goes to" value={keptLabel(keptIn, exchange)} />
@@ -106,8 +106,8 @@ export function PriceMovedSheet({ pick, wasNgn, nowNgn, floorNgn, onRefresh, onP
         <p className="mt-1 text-muted-foreground">{w.short} changed a little while you were deciding. Nothing has moved yet.</p>
         {pick.id !== 'usdc' ? (
           <div className="mt-4 rounded-[20px] border border-border px-4 py-1.5">
-            <Row label="Was" value={`${formatNairaPrice(wasNgn)} a ${w.one}`} />
-            <Row label="Now" value={<>{formatNairaPrice(nowNgn)} a {w.one} {pct ? <span className={cx('ml-1 text-[13px]', pct.dir === 'up' && 'text-up', pct.dir === 'down' && 'text-down')}>{pct.text}</span> : null}</>} />
+            <Row label="Was" value={`${formatNairaPrice(wasNgn)} per ${w.one}`} />
+            <Row label="Now" value={<>{formatNairaPrice(nowNgn)} per {w.one} {pct ? <span className={cx('ml-1 text-[13px]', pct.dir === 'up' && 'text-up', pct.dir === 'down' && 'text-down')}>{pct.text}</span> : null}</>} />
             {floorNgn ? <Row label="You still get" value={formatMinimum(floorNgn)} strong /> : null}
           </div>
         ) : null}

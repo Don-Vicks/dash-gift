@@ -18,10 +18,10 @@ export function demoRows(pick: Pick, plan: ClaimPlanResponse): DemoRowData[] {
 
   const price: DemoRowData =
     plan.priceSource === 'coingecko'
-      ? { state: 'ok', label: 'Price from CoinGecko', value: unitNgn ? `${formatNairaPrice(unitNgn)} a ${words(pick).one}` : '--' }
+      ? { state: 'ok', label: 'Price from CoinGecko', value: unitNgn ? `${formatNairaPrice(unitNgn)} per ${words(pick).one}` : '--' }
       : pick.id === 'usdc'
         ? { state: 'info', label: 'Price', value: '1 USDC = $1 (no swap)' }
-        : { state: 'info', label: `Recorded price from ${formatDateWAT(plan.priceTs)}`, value: unitNgn ? `${formatNairaPrice(unitNgn)} a ${words(pick).one}` : '--' };
+        : { state: 'info', label: `Recorded price from ${formatDateWAT(plan.priceTs)}`, value: unitNgn ? `${formatNairaPrice(unitNgn)} per ${words(pick).one}` : '--' };
 
   // Plain words only: the raw route name (pool names, "Direct transfer") stays in the "For the curious" panel.
   const noSwap = pick.id === 'usdc' || plan.route === 'Direct transfer';
