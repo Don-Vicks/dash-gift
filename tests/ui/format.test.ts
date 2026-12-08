@@ -19,6 +19,11 @@ describe('promise and receipt rounding', () => {
     expect(floorNaira100(19_799.99)).toBe(19_700);
     expect(formatMinimum(19_799.99)).toBe('at least ₦19,700');
   });
+  it('absorbs float noise only, never rounding a real shortfall up', () => {
+    expect(formatMinimum(19_700 - 1e-9)).toBe('at least ₦19,700');
+    expect(formatMinimum(19_699.4)).toBe('at least ₦19,600');
+    expect(floorNaira100(19_698.5)).toBe(19_600);
+  });
   it('rounds the receipt to the nearest ₦10', () => {
     expect(formatNairaReceived(20_136)).toBe('₦20,140');
   });
@@ -69,10 +74,15 @@ describe('sender name fallback', () => {
   });
 });
 
-import { formatPromise } from '@/lib/client/format';
+import { formatPromise, promiseBasis } from '@/lib/client/format';
 describe('formatPromise', () => {
   it('states the floor and its basis in one wording', () => {
-    expect(formatPromise(19_745)).toBe('at least ₦19,700 (CoinGecko price, less a 1.5% buffer)');
+    expect(formatPromise(19_745, 'aaplx')).toBe('at least ₦19,700 (prices move a little every second, so we promise a bit under today’s CoinGecko price (1.5% less, rounded down to ₦100))');
+  });
+  it('never mentions a 1.5% buffer for digital dollars, where there is no swap', () => {
+    expect(promiseBasis('usdc', 14.75)).toBe('no swap, so you get the full $14.75 in digital dollars');
+    expect(promiseBasis('usdc')).toBe('no swap, so you get the full amount in digital dollars');
+    expect(formatPromise(19_987, 'usdc', 14.75)).not.toContain('1.5%');
   });
 });
 

@@ -7,7 +7,7 @@ import { BackButton, BottomActions, Button, Caption, CgCredit, CheckIcon, ChatIc
 import { Confetti } from '@/components/Confetti';
 import {
   floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatPromise, formatQty, formatTimeWAT, formatDateWAT, nairaAria, type CgPart,
-  PROMISE_BASIS,
+  promiseBasis,
 } from '@/lib/client/format';
 import { capFirst, greet, isNamed } from '@/lib/client/sender';
 import { SHOWCASE_GIFT_PUBKEY } from '@/lib/solana/constants';
@@ -41,7 +41,7 @@ function useSecondsLeft(until: number) {
 }
 
 export type KeptIn = 'link' | 'phantom' | 'bank';
-const keptLabel = (k: KeptIn, exchange?: string) => (k === 'link' ? 'This link' : k === 'phantom' ? 'Phantom' : exchange && exchange !== 'Other' ? exchange : 'Your cash-out app');
+const keptLabel = (k: KeptIn, exchange?: string) => (k === 'link' ? 'Your own new link' : k === 'phantom' ? 'Phantom' : exchange && exchange !== 'Other' ? exchange : 'Your cash-out app');
 
 function unitPriceNgn(plan: ClaimPlanResponse) {
   return plan.expectedOutUi > 0 ? plan.expectedNgn / plan.expectedOutUi : null;
@@ -67,22 +67,22 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
       </div>
       <p className="mt-3 text-sm font-semibold uppercase tracking-wide text-gold-text">Our promise</p>
       <h1 className="title mt-1">You&apos;ll get {formatMinimum(plan.floorNgn)} of {w.short}, or nothing happens.</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{capFirst(PROMISE_BASIS)}.</p>
+      <p className="mt-1 text-sm text-muted-foreground">{capFirst(promiseBasis(pick.id, plan.floorUi))}.</p>
 
       <div className="mt-5 rounded-[20px] border border-border bg-card px-4 py-1.5">
         <Row label={`Gift from ${from}`} value={formatNaira(giftNgn)} />
         {pick.id !== 'usdc' ? <Row label={`${w.short} price now`} value={`${formatNairaPrice(unitPriceNgn(plan))} a ${w.one}`} /> : null}
         <Row label="You get about" value={<>{formatNaira(plan.expectedNgn)} <span className="text-muted-foreground">({qtyWords(pick, formatQty(plan.expectedOutUi), plan.expectedOutUi)})</span></>} />
         <Row label="At least" value={formatNaira(floorNaira100(plan.floorNgn))} strong />
-        <Row label="Kept in" value={keptLabel(keptIn, exchange)} />
+        <Row label="It goes to" value={keptLabel(keptIn, exchange)} />
         <Row label="Cost to you" value="Free" />
       </div>
       <Caption className="mt-3">
-        If the price drops further before it lands, nothing moves and your {formatNaira(giftNgn)} stays safe{keptIn === 'link' ? ' in the link' : ''}.{' '}
+        If the price falls below that before it lands, nothing moves and your {formatNaira(giftNgn)} stays safe{keptIn === 'link' ? ' in the link' : ''}.{' '}
         <CgCredit parts={credit ?? [{ source: plan.priceSource, ts: plan.priceTs }]} />.
       </Caption>
       <BottomActions sticky>
-        <Button onClick={onConfirm} disabled={busy || left === 0}>{demo ? 'Run it, no money' : 'Claim it'}</Button>
+        <Button onClick={onConfirm} disabled={busy || left === 0}>{demo ? 'Run it, no money' : giftNgn != null ? `Get my ${formatNaira(giftNgn)}` : 'Get my gift'}</Button>
       </BottomActions>
     </Screen>
   );
@@ -158,10 +158,10 @@ export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, priceTs, kept
       <div className="enter-2 mt-6 rounded-[20px] border border-border bg-card px-4 py-1.5">
         <Row label="We promised" value={formatMinimum(floorNgn)} />
         <Row label={demo ? 'You’d receive about' : 'You received'} value={<span className="text-up">{formatNairaReceived(receivedNgn)} ✓</span>} strong />
-        <Row label="Kept in" value={keptLabel(keptIn, exchange)} />
+        <Row label="It went to" value={keptLabel(keptIn, exchange)} />
         {signature ? <Row label="Proof" value={<a className="text-primary underline underline-offset-[3px]" href={`https://solscan.io/tx/${signature}`} target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>} /> : null}
       </div>
-      <Caption className="mt-3">We promised {formatPromise(floorNgn)}.</Caption>
+      <Caption className="mt-3">We promised {formatPromise(floorNgn, pick.id)}.</Caption>
       {keptIn === 'bank' && exchange === BANK_LABEL ? <Note className="mt-3">{demo ? 'Paj would pay' : 'Paj is paying'} this into your bank account as naira, usually within minutes, at Paj&apos;s rate when it pays.</Note> : null}
       <BottomActions>
         {keptIn === 'link' && keptLink ? (
@@ -365,7 +365,7 @@ export function DemoResult({ pick, plan, giftPubkey, onAnother, onContinue }: {
           {SHOWCASE_GIFT_PUBKEY
             ? <>We built the real claim transaction for the showcase gift and ran it with <code className="font-mono text-[13px]">simulateTransaction</code> on mainnet.</>
             : <>Simulated against a public stand-in wallet holding USDC (no showcase gift funded yet). We built the same claim transaction a gift would use and ran it with <code className="font-mono text-[13px]">simulateTransaction</code> on mainnet. Nothing was signed or sent.</>}
-          {' '}A Lighthouse check inside it refuses any fill below the promise: {formatQty(plan.floorUi)} {unit}, worth {formatPromise(plan.floorNgn)}.
+          {' '}A Lighthouse check inside it refuses any fill below the promise: {formatQty(plan.floorUi)} {unit}, worth {formatPromise(plan.floorNgn, pick.id, plan.floorUi)}.
           {' '}{plan.sim?.unitsConsumed ? `Compute used: ${plan.sim.unitsConsumed.toLocaleString('en-US')}. ` : ''}Size: {plan.sizeBytes} of 1,232 bytes.
         </p>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[12.5px] leading-[18px]">

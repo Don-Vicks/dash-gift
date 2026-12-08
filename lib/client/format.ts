@@ -20,9 +20,12 @@ export function formatNaira(n: number | null | undefined): string {
   return (r < 0 ? '-₦' : '₦') + int.format(Math.abs(r));
 }
 
-/** Promise floor: always rounded DOWN to the nearest ₦100, so the shown floor is never above the asserted one. */
+/**
+ * Promise floor: always rounded DOWN to the nearest ₦100, so the shown floor is never above the asserted one.
+ * The tiny epsilon only absorbs float noise (₦19,699.9999999 from floorUi × price is ₦19,700, not ₦19,600).
+ */
 export function floorNaira100(n: number): number {
-  return clean(Math.floor(n / 100) * 100);
+  return clean(Math.floor((n + 1e-6) / 100) * 100);
 }
 
 /** "at least ₦19,700" */
@@ -31,13 +34,19 @@ export function formatMinimum(n: number | null | undefined): string {
   return `at least ${formatNaira(floorNaira100(n))}`;
 }
 
-/** Why the floor sits below the quote: the one wording used wherever the promise is stated. */
-export const PROMISE_BASIS = 'CoinGecko price, less a 1.5% buffer';
+/**
+ * Why the floor is what it is: the one wording used wherever the promise is stated. Digital dollars (USDC) need no
+ * swap, so there is no 1.5% buffer to explain; `floorUi` is the asserted dollar amount from the plan.
+ */
+export function promiseBasis(pickId: string, floorUi?: number | null): string {
+  if (pickId === 'usdc') return `no swap, so you get the full ${ok(floorUi) ? formatUsd(floorUi) : 'amount'} in digital dollars`;
+  return 'prices move a little every second, so we promise a bit under today’s CoinGecko price (1.5% less, rounded down to ₦100)';
+}
 
-/** "at least ₦19,700 (CoinGecko price, less a 1.5% buffer)" */
-export function formatPromise(n: number | null | undefined): string {
+/** "at least ₦19,700 (prices move a little every second, so we promise …)" */
+export function formatPromise(n: number | null | undefined, pickId: string, floorUi?: number | null): string {
   if (!ok(n)) return DASHES;
-  return `${formatMinimum(n)} (${PROMISE_BASIS})`;
+  return `${formatMinimum(n)} (${promiseBasis(pickId, floorUi)})`;
 }
 
 /** Receipt value: exact received value rounded to the nearest ₦10 ("₦20,140"). */
