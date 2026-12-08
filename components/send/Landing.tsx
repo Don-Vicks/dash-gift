@@ -140,7 +140,7 @@ export function Landing({ onSend }: { onSend: () => void }) {
         <div className="grid gap-4 md:grid-cols-2">
           <div className="rounded-[20px] border border-border bg-card p-6">
             <h3 className="text-lg font-[650]">Keep it in the link</h3>
-            <p className="mt-1.5 leading-6 text-muted-foreground">They save the link to their own WhatsApp chat. Opening it later shows what the gift is worth today in naira, and how much it has moved since they got it. They can send it on to someone else at any time.</p>
+            <p className="mt-1.5 leading-6 text-muted-foreground">They save the link to their own WhatsApp chat. Opening it later shows what the gift is worth today in naira, and how much it has moved since they got it. From that page they can also pass the whole gift to someone else as a new link, at any time.</p>
           </div>
           <div className="rounded-[20px] border border-border bg-card p-6">
             <h3 className="text-lg font-[650]">Naira to any Nigerian bank</h3>

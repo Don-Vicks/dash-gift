@@ -20,10 +20,10 @@ import { moveErrorWords, partialCashOutWords } from '@/lib/client/move-errors';
 import { signWithKey } from '@/lib/client/tx';
 import type { HoldingResponse } from '@/lib/api-contract';
 import type { PickQuote } from '@/lib/types';
-import { EXCHANGES } from './Where';
+import { EXCHANGES, whatsAppSelf } from './Where';
 import { BANK_LABEL, BankPayout, usePajBanks, type BankAccount } from './BankPayout';
 
-type Mode = 'view' | 'cashout' | 'busy' | 'sent-on' | 'cashed' | 'error';
+type Mode = 'view' | 'confirm-send' | 'cashout' | 'busy' | 'sent-on' | 'cashed' | 'error';
 
 export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pickId?: string }) {
   const [state, setState] = useState<'loading' | 'bad' | 'ok'>('loading');
@@ -43,6 +43,8 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
     if (paj.enabled) setExchange(BANK_LABEL);
   }, [paj]);
   const [newLink, setNewLink] = useState('');
+  const [newPk, setNewPk] = useState('');
+  const [newSaved, setNewSaved] = useState(false);
   const [msg, setMsg] = useState('');
   const [progress, setProgress] = useState<{ n: number; total: number } | null>(null);
   const [leftBehind, setLeftBehind] = useState(0);
@@ -137,12 +139,13 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
 
   const sendOn = async () => {
     if (!kept) return;
+    setNewSaved(false);
     const seed = newSeed();
     const to = keypairFromSeed(seed).publicKey.toBase58();
     const link = keptLink(to, seed, { pick: kept.pickId });
     // Keep the new seed on this phone BEFORE anything moves, so a closed tab can't lose the gift.
     upsertKept({ pubkey: to, seed: bs58.encode(seed), link, pickId: kept.pickId, fromGift: pk, claimedAt: Date.now(), saved: false });
-    setNewLink(link);
+    setNewLink(link); setNewPk(to);
     if (await move(to, 'link')) { forgetLinkSeed('kept', pk); setMode('sent-on'); }
   };
 
@@ -236,14 +239,37 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
     );
   }
 
+  if (mode === 'confirm-send') {
+    return (
+      <Screen>
+        <BackButton onClick={() => setMode('view')} />
+        <h1 className="title mt-1">Send the whole gift to a new link?</h1>
+        <p className="mt-2 text-muted-foreground">Everything in this link moves to a new link. Whoever you give the new link to gets all of it. This link will be empty.</p>
+        <BottomActions>
+          <Button onClick={() => void sendOn()}>Yes, make the new link</Button>
+          <Button variant="ghost" onClick={() => setMode('view')}>No, keep it here</Button>
+        </BottomActions>
+      </Screen>
+    );
+  }
   if (mode === 'sent-on') {
+    // The new link lives only in this phone's storage until she shares or saves it.
+    const saveNew = () => {
+      setNewSaved(true);
+      const k = findKept(newPk);
+      if (k) upsertKept({ ...k, saved: true });
+    };
     return (
       <Screen>
         <Wordmark />
         <h1 className="title mt-8">Sent on</h1>
-        <p className="mt-2 text-muted-foreground">Share the new link. Whoever opens it gets the whole gift. This link is now empty.</p>
+        <p className="mt-2 text-muted-foreground">Share the new link now. Until you share or save it, it only lives on this phone. Whoever opens it gets the whole gift. This link is now empty.</p>
         <BottomActions>
           <LinkButton href={whatsappShareUrl('A gift for you', newLink)}>Share on WhatsApp</LinkButton>
+          <a href={whatsAppSelf(newLink, senderName(kept.from ?? from))} target="_blank" rel="noopener noreferrer" onClick={saveNew}
+            className="inline-flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-[14px] border-[1.5px] border-input px-[18px] font-[650] text-primary">
+            {newSaved ? 'Saved. Send it again' : 'Save it to my WhatsApp first'}
+          </a>
           <LinkButton variant="ghost" href="/">Done</LinkButton>
         </BottomActions>
       </Screen>
@@ -318,7 +344,7 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
       <Note className="mt-4">This link holds your gift. Keep it private, like cash in an envelope.</Note>
       {mode === 'error' && msg ? <Note className="mt-3">{msg}</Note> : null}
       <BottomActions>
-        <Button onClick={() => void sendOn()} disabled={mode === 'busy' || empty || !holding}>{mode === 'busy' ? 'Moving it…' : 'Send it on'}</Button>
+        <Button onClick={() => { setMsg(''); setMode('confirm-send'); }} disabled={mode === 'busy' || empty || !holding}>{mode === 'busy' ? 'Moving it…' : 'Send it on'}</Button>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="ghost" onClick={() => { setMsg(''); setMode('cashout'); }} disabled={mode === 'busy' || empty || !holding}>Cash out</Button>
           <Button variant="ghost" onClick={() => setStays(true)} disabled={mode === 'busy'}>Keep it in this link</Button>
