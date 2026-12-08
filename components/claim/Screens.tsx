@@ -6,7 +6,7 @@ import type { ClaimPlanResponse, GiftHistory } from '@/lib/api-contract';
 import { BackButton, BottomActions, Button, Caption, CgCredit, CheckIcon, ChatIcon, LinkButton, Note, Row, Screen, cx, inputCls } from '@/components/ui';
 import { Confetti } from '@/components/Confetti';
 import {
-  floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatPromise, formatQty, formatTimeWAT, formatDateWAT, nairaAria, type CgPart,
+  floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatPromise, formatQty, formatTimeWAT, formatUsd, formatDateWAT, nairaAria, type CgPart,
   promiseBasis,
 } from '@/lib/client/format';
 import { capFirst, greet, isNamed } from '@/lib/client/sender';
@@ -75,19 +75,23 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
       <div className="mt-5 rounded-[20px] border border-border bg-card px-4 py-1.5">
         <Row label={`Gift from ${from}`} value={formatNaira(giftNgn)} />
         {pick.id !== 'usdc' ? <Row label={`${w.short} price now`} value={`${formatNairaPrice(unitPriceNgn(plan))} per ${w.one}`} /> : null}
-        <Row label="You get about" value={<>{formatNaira(plan.expectedNgn)} <span className="text-muted-foreground">({qtyWords(pick, formatQty(plan.expectedOutUi), plan.expectedOutUi)})</span></>} />
-        <Row label="At least" value={formatNaira(floorNaira100(plan.floorNgn))} strong />
+        {/* Rounded to the nearest ₦10, as the simulation, receipt and thank-you show it: one figure all the way through. */}
+        <Row label="You get about" value={<>{formatNairaReceived(plan.expectedNgn)} <span className="text-muted-foreground">({qtyWords(pick, formatQty(plan.expectedOutUi), plan.expectedOutUi)})</span></>} />
+        {/* Bank cash-out: the promise is in dollars and the bank figure is the bold line, so two naira figures never compete. */}
+        {bankNgn != null
+          ? <Row label="Our promise (in dollars)" value={`the full ${formatUsd(plan.floorUi)}`} />
+          : <Row label="At least" value={formatNaira(floorNaira100(plan.floorNgn))} strong />}
         <Row label="It goes to" value={keptLabel(keptIn, exchange)} />
-        {bankNgn != null ? <Row label="Lands in your bank" value={`about ${formatNaira(bankNgn)}`} /> : null}
+        {bankNgn != null ? <Row label="Lands in your bank" value={`about ${formatNairaReceived(bankNgn)}`} strong /> : null}
         <Row label="Cost to you" value="Free" />
       </div>
-      {bankNgn != null ? <Caption className="mt-3">The bank amount is at Paj&apos;s rate today. Paj sets the final rate when it pays, so it can be a little different. Our promise is {formatMinimum(plan.floorNgn)} of {w.short}.</Caption> : null}
+      {bankNgn != null ? <Caption className="mt-3">Paj pays naira at its own rate today, so expect about {formatNairaReceived(bankNgn)}. Our promise is that the full {formatUsd(plan.floorUi)} reaches Paj, or nothing moves.</Caption> : null}
       <Caption className="mt-3">
         If the price falls below that before it lands, nothing moves and your {formatNaira(giftNgn)} stays safe{keptIn === 'link' ? ' in the link' : ''}.{' '}
         <CgCredit parts={credit ?? [{ source: plan.priceSource, ts: plan.priceTs }]} />.
       </Caption>
       <BottomActions sticky>
-        <Button onClick={onConfirm} disabled={busy || left === 0}>{demo ? 'Run it, no money' : giftNgn != null && Number.isFinite(giftNgn) ? `Get my ${formatNaira(giftNgn)}` : 'Get my gift'}</Button>
+        <Button onClick={onConfirm} disabled={busy || left === 0}>{demo ? 'Run it, no money' : 'Yes, get my gift'}</Button>
       </BottomActions>
     </Screen>
   );
@@ -168,7 +172,7 @@ export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, floorUi, pric
         <Row label="We promised" value={formatMinimum(floorNgn)} />
         <Row label={demo ? 'You’d receive about' : 'You received'} value={<span className="text-up">{formatNairaReceived(receivedNgn)} ✓</span>} strong />
         <Row label="It went to" value={keptLabel(keptIn, exchange)} />
-        {bankNgn != null ? <Row label={demo ? 'Would land in your bank' : 'On its way to your bank'} value={`about ${formatNaira(bankNgn)}`} strong /> : null}
+        {bankNgn != null ? <Row label={demo ? 'Would land in your bank' : 'On its way to your bank'} value={`about ${formatNairaReceived(bankNgn)}`} strong /> : null}
         {signature ? <Row label="Proof" value={<a className="text-primary underline underline-offset-[3px]" href={`https://solscan.io/tx/${signature}`} target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>} /> : null}
       </div>
       <Caption className="mt-3">We promised {formatPromise(floorNgn, pick.id, floorUi)}.</Caption>
