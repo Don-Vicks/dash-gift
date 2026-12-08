@@ -5,10 +5,11 @@
 // Client only: no wallet, no network calls, no transactions.
 import { useEffect, useState } from 'react';
 import { PartyScreen, type Catch } from './PartyScreen';
-import { DEMO_HEAD_START, DEMO_HOST, DEMO_MESSAGE, DEMO_SHARES, DEMO_TOTAL_NGN, onDemoCatch, type DemoCatch } from '@/lib/client/spray-demo';
+import { DEMO_HEAD_START, DEMO_HOST, DEMO_MESSAGE, DEMO_PRETEND_MAX, DEMO_SHARES, DEMO_TOTAL_NGN, onDemoCatch, type DemoCatch } from '@/lib/client/spray-demo';
 
 const STEP_MS = 3_000;
-const REST_MS = 9_000;
+const REST_MS = 9_000;   // the board is full: hold it, then start over
+const IDLE_MS = 20_000;  // pretend guests are done and no visitor came: start over
 
 export function SprayDemo() {
   const [count, setCount] = useState(DEMO_HEAD_START);
@@ -18,13 +19,14 @@ export function SprayDemo() {
   useEffect(() => onDemoCatch((c) => setVisitors((v) => [{ ...c, id: Date.now() }, ...v])), []);
 
   const n = DEMO_SHARES.length;
-  // Each visitor takes one of the remaining pretend shares, so the count never passes 10.
-  const pretend = Math.max(0, Math.min(count, n - visitors.length));
+  // Pretend guests take the first shares only; the last ones wait for visitors (each visitor also frees no pretend share).
+  const pretend = Math.max(0, Math.min(count, DEMO_PRETEND_MAX, n - visitors.length));
   useEffect(() => {
     const full = pretend + visitors.length >= n;
+    const idle = !full && pretend >= DEMO_PRETEND_MAX;
     const t = setTimeout(() => {
-      if (full) { setVisitors([]); setCount(DEMO_HEAD_START); } else setCount((c) => c + 1);
-    }, full ? REST_MS : STEP_MS);
+      if (full || idle) { setVisitors([]); setCount(DEMO_HEAD_START); } else setCount((c) => c + 1);
+    }, full ? REST_MS : idle ? IDLE_MS : STEP_MS);
     return () => clearTimeout(t);
   }, [pretend, visitors.length, n]);
 

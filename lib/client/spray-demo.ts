@@ -15,6 +15,10 @@ export const DEMO_SHARES: Array<[string, number]> = [
 /** How many pretend guests have already caught when the party screen opens, so it never starts empty. */
 export const DEMO_HEAD_START = 3;
 
+/** The last shares are kept for real visitors: pretend guests never take them, so a visitor always has one to catch. */
+export const DEMO_RESERVED = 2;
+export const DEMO_PRETEND_MAX = DEMO_SHARES.length - DEMO_RESERVED;
+
 export interface DemoCatch { name: string; ngn: number }
 
 const CHANNEL = 'dash-spray-demo';
@@ -39,12 +43,12 @@ export function onDemoCatch(fn: (c: DemoCatch) => void): () => void {
 }
 
 /**
- * The share a demo guest catches: one of the shares the pretend guests have not taken yet, chosen from the name so the
- * same name always catches the same amount (a recording can be repeated). Lucky splits are random in a real Spray too.
+ * The share a demo guest catches: one of the shares kept for visitors, chosen from the name so the same name always
+ * catches the same amount (a recording can be repeated). Lucky splits are random in a real Spray too.
  */
-export function demoShareFor(name: string, taken: number): number {
-  const left = DEMO_SHARES.slice(Math.min(taken, DEMO_SHARES.length - 1)).map(([, n]) => n);
+export function demoShareFor(name: string): number {
+  const kept = DEMO_SHARES.slice(DEMO_PRETEND_MAX).map(([, n]) => n);
   let h = 0;
   for (const ch of name.trim().toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return left[h % left.length];
+  return kept[h % kept.length];
 }

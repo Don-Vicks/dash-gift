@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { BottomActions, Button, Caption, CgCredit, Field, Note, Screen, Skeleton, Wordmark, inputCls } from '@/components/ui';
 import { ClaimFlow } from '@/components/claim/ClaimFlow';
 import { formatNaira } from '@/lib/client/format';
-import { DEMO_HEAD_START, DEMO_HOST, DEMO_MESSAGE, DEMO_TOTAL_NGN, announceDemoCatch, demoShareFor } from '@/lib/client/spray-demo';
+import { DEMO_HOST, DEMO_MESSAGE, DEMO_TOTAL_NGN, announceDemoCatch, demoShareFor } from '@/lib/client/spray-demo';
 import { SPRAY_NAME_MAX, cleanName } from '@/lib/client/spray';
 
 type Step = 'name' | 'catching' | 'claim';
@@ -57,7 +57,7 @@ export function SprayDemoGuest() {
         e.preventDefault();
         const who = cleanName(name);
         if (!who) return;
-        setNgn(demoShareFor(who, DEMO_HEAD_START));
+        setNgn(demoShareFor(who));
         setStep('catching');
         setTimeout(() => setStep('claim'), 1_400);
       }}>
