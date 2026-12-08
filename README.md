@@ -34,7 +34,7 @@ The receiver is the hero. They need no app, no wallet and no crypto words. They 
 1. **Send.** The sender enters an amount in naira and a message. The browser makes a 32-byte seed. The sender's wallet signs one transaction that funds a gift key with USDC and about 0.006 SOL for fees.
 2. **Share.** The link is `/g/<giftPublicKey>#<seed>`. The share text goes to WhatsApp with a preview card that shows the amount and message.
 3. **Unwrap.** The receiver opens the link. The page derives the key from the seed, reads the gift on chain and shows "₦20,000 from Victor".
-4. **Choose.** Cards for Dollars, Solana coin, Apple, Tesla, Nvidia, S&P 500, gold and T-bills, each priced in naira with a 7-day chart. A pasted token is checked by the "Safe to gift" badge first.
+4. **Choose.** Cards for Dollars, Solana coin, Apple, Tesla, Nvidia, S&P 500, gold and T-bills, each priced in naira with a 7-day chart. A pasted token must pass the real-coin check first; a coin that passes shows "★ Checked: a real coin, not a copy".
 5. **Promise.** The app simulates the claim and shows "You'll get at least X, or nothing happens". If the price moved, it says so and asks for a refresh.
 6. **Claim.** One transaction, signed in the browser by the gift key: swap through Jupiter, Lighthouse check, sweep, memo.
 7. **Keep it.** Default is "keep it in this link": a new link that the receiver saves to their own WhatsApp first. Or send to Phantom, or cash out: to a Nigerian bank account in naira through Paj (pick the bank, type the account number, confirm the name the bank returns), or to an exchange's USDC (Solana) deposit address. The receipt shows naira promised and naira received.
@@ -97,14 +97,14 @@ Every price, rate and safety line comes from CoinGecko. The browser never calls 
 | `/coins/markets?...&sparkline=true` | Choice cards: price, 7-day change, chart. Also the price the claim floor is built from | `lib/coingecko/quotes.ts` |
 | `/onchain/simple/networks/solana/token_price/{addrs}` | Prices for xStocks and pasted tokens | `lib/coingecko/quotes.ts` |
 | `/onchain/networks/solana/tokens/{addr}/pools` | Pool in the claim memo; pool age and liquidity for the badge | `lib/coingecko/tokens.ts`, `badge.ts` |
-| `/onchain/networks/solana/tokens/{addr}/info` | "Safe to gift" badge: verified flag, coin id, trust score, holders, authorities | `lib/coingecko/badge.ts` |
+| `/onchain/networks/solana/tokens/{addr}/info` | Real-coin badge: verified flag, coin id, trust score, holders, authorities | `lib/coingecko/badge.ts` |
 | `/coins/{id}/market_chart?vs_currency=ngn&days=180` | 6-month naira history on choice cards | `lib/coingecko/history.ts` |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/day` | Sparkline and history for xStocks | `quotes.ts`, `history.ts` |
 
 - **The promise comes from CoinGecko.** `floor = USDC amount / CoinGecko price x (1 - 1.5%)`, in raw units. The price and time go in the on-chain memo, so anyone can recompute the floor later.
 - **Plans.** `COINGECKO_PLAN=demo` works. `pro` uses the Analyst key. No endpoint here needs Analyst.
 - **Keyless.** With no key, `/simple` and `/coins` calls (the naira rate, 7-day history) are served from dated fixtures. Every pick's USD price, coins included, is fetched live from GeckoTerminal's public onchain `token_price` endpoint, falling back to the fixtures if that fails. Each quote carries `priceSource` and `rateSource` separately; `source` is `"coingecko"` only when both are live. `COINGECKO_OFFLINE=1` forces fixtures. A free Demo key (`COINGECKO_API_KEY`, `COINGECKO_PLAN=demo`) makes everything live. Fixtures serve the demo, simulations and display only: a real claim or cash-out refuses a fixture price, or a live one over 90 s old, with `PRICE_STALE` (Dollars excepted). So a keyless run can simulate, but cannot make a real claim of a priced coin.
-- **Safe to gift badge.** Issuer-backed assets (USDC, xStocks) always have live mint and freeze authority, so a blanket refusal would refuse Dollars. Tier A allowlisted mints confirmed by CoinGecko are explained, not refused. Everything else (Tier B) is refused for any of: live authority, trust score under 50, top 10 holders over 50%, pool under 72 hours, liquidity under $50k, no CoinGecko coin id, fewer than 100 holders, or a lookalike of a listed coin.
+- **Real-coin badge ("Checked: a real coin, not a copy").** It says the coin is genuine, not that its price is safe: a checked coin can still fall. Issuer-backed assets (USDC, xStocks) always have live mint and freeze authority, so a blanket refusal would refuse Dollars. Tier A allowlisted mints confirmed by CoinGecko are explained, not refused. Everything else (Tier B) is refused for any of: live authority, trust score under 50, top 10 holders over 50%, pool under 72 hours, liquidity under $50k, no CoinGecko coin id, fewer than 100 holders, or a lookalike of a listed coin.
 
 ## How Solana is used
 

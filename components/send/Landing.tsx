@@ -57,7 +57,7 @@ function Phone() {
 
 const STEPS = [
   { n: '1', t: 'Send it in naira', d: 'Type an amount and a message. One approval in your wallet makes a gift link. Share it on WhatsApp like any other message.' },
-  { n: '2', t: 'They pick what they want', d: 'Dollars, Solana coin, Apple or Tesla shares, gold, or any coin that passes the "Safe to gift" check. Every price is shown in naira, live from CoinGecko.' },
+  { n: '2', t: 'They pick what they want', d: 'Dollars, Solana coin, Apple or Tesla shares, gold, or any other coin we have checked is real, not a copy. Every price is shown in naira, live from CoinGecko.' },
   { n: '3', t: 'They get at least that value', d: 'The swap only goes through if they receive at least the CoinGecko price, less a 1.5% buffer. If not, nothing moves and the gift stays in the link.' },
 ];
 

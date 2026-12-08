@@ -27,7 +27,7 @@ export async function POST(req: Request) {
       if (!isMint(b.pickId)) throw new Error(`unknown pick ${b.pickId}`);
       const badge = await getBadge(b.pickId);
       if (badge.verdict === 'refused') {
-        return json({ error: 'This token failed the "Safe to gift" check', code: 'REFUSED', reasonCodes: badge.reasonCodes }, 422);
+        return json({ error: 'This coin failed our real-coin check', code: 'REFUSED', reasonCodes: badge.reasonCodes }, 422);
       }
       pick = await pickFromMint(conn, b.pickId);
     }

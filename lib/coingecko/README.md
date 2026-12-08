@@ -9,7 +9,7 @@ Every price, rate and safety line in Dash comes from CoinGecko. The browser neve
 | `/coins/markets?vs_currency=usd&ids=...&sparkline=true&price_change_percentage=7d` | Choice cards for Dollars, Solana coin, gold, T-bills: price, 7-day change, sparkline. This price is also what the claim's naira floor is built from | `quotes.ts` |
 | `/onchain/simple/networks/solana/token_price/{addrs}` | Choice-card price for Apple/Tesla/Nvidia/S&P shares and any pasted token | `quotes.ts` |
 | `/onchain/networks/solana/tokens/{addr}/pools` | Pool address in the claim memo; top-pool age and liquidity for the badge | `tokens.ts`, `badge.ts` |
-| `/onchain/networks/solana/tokens/{addr}/info` | "Safe to gift" badge: `gt_verified`, `coingecko_coin_id`, `gt_score`, holders, mint/freeze authority | `badge.ts` |
+| `/onchain/networks/solana/tokens/{addr}/info` | Real-coin badge: `gt_verified`, `coingecko_coin_id`, `gt_score`, holders, mint/freeze authority | `badge.ts` |
 | `/coins/{id}/market_chart?vs_currency=ngn&days=180` | 6-month naira history on choice cards (coins with a CoinGecko id) | `history.ts` |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/day` | 7-day sparkline and 6-month history for xStocks (pool candles x reference rate) | `quotes.ts`, `history.ts` |
 

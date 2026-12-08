@@ -14,7 +14,7 @@ _Written 7 Dec 2026 from `brand-directions.html` (direction A, Naira Note). This
 | Colour | Light | Dark | Job |
 |---|---|---|---|
 | Green (`--primary`) | `#0F6B45` | `#3FBF7F` | Money and "go": primary buttons, links, the price-up arrow |
-| Marigold (`--gold`) | `#E8A317` | `#F2B83B` | Gift and celebration: the seal, ribbons, "Safe to gift" badge, confetti. Never text on paper (use `--gold-text`) |
+| Marigold (`--gold`) | `#E8A317` | `#F2B83B` | Gift and celebration: the seal, ribbons, the "Checked: a real coin, not a copy" badge, confetti. Never text on paper (use `--gold-text`) |
 | Spray red (`--spray`) | `#B8322A` | `#C8372D` | Spray mode only: party envelope, TV screen, falling notes |
 | Ink / cream | `#1B2A22` | `#F3EEE2` | Text |
 | Paper / night | `#FBF6EC` | `#0E1612` | Page |
@@ -219,7 +219,7 @@ Warm, short, plain. Talk like a trusted cousin who works in a bank: kind, clear,
 
 - Unwrap: "₦20,000 from Victor" / message / "Open my gift"
 - Choice: "How do you want it?" / "Pick one. You can change your mind until you confirm."
-- Badge: "Safe to gift" plus 2–3 short lines ("Tracked by CoinGecko", "Plenty of people buy and sell it", "The issuer can freeze this, like a bank can")
+- Badge: "★ Checked: a real coin, not a copy" plus 2–3 short lines ("Tracked by CoinGecko", "Plenty of people buy and sell it", "The issuer can freeze this, like a bank can")
 - Refused: "We won't send this one" / reasons / "Pick something else"
 - Promise: "You'll get at least ₦19,700 of Apple, or nothing happens."
 - Where: "Keep it in this link" (default) / "I already have Phantom" / "Cash out to my bank"
