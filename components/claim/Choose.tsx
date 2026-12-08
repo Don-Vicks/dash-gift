@@ -6,9 +6,9 @@ import { PublicKey } from '@solana/web3.js';
 import type { Pick, PickQuote } from '@/lib/types';
 import type { BadgeResponse, HistoryResponse } from '@/lib/api-contract';
 import { getHistory } from '@/lib/client/api';
-import { BottomActions, Button, Caption, CheckIcon, Screen, Skeleton, cx, inputCls } from '@/components/ui';
+import { BottomActions, Button, Caption, CgCredit, CheckIcon, Screen, Skeleton, cx, inputCls } from '@/components/ui';
 import { Sparkline } from '@/components/Sparkline';
-import { formatNaira, formatNairaPrice, formatPct, formatTimeWAT, formatUsd, sixMonthValue } from '@/lib/client/format';
+import { formatNaira, formatNairaPrice, formatPct, formatUsd, quoteParts, sixMonthValue } from '@/lib/client/format';
 import { FIRST_PICKS, findPick, perUnit, words } from '@/lib/client/picks';
 
 export function BadgeLines({ badge }: { badge?: BadgeResponse | null }) {
@@ -102,9 +102,9 @@ function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd, giftNgn }
   );
 }
 
-export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSelect, badges, quoteTs, onNext, onPaste, pasteBusy, pasteError, nextLabel = 'Next: where to keep it', banner, onBack }: {
+export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSelect, badges, onNext, onPaste, pasteBusy, pasteError, nextLabel = 'Next: where to keep it', banner, onBack }: {
   from: string; giftNgn: number | null; giftUsd: number | null; picks: Pick[]; quotes: Record<string, PickQuote>;
-  selectedId: string | null; onSelect: (p: Pick) => void; badges: Record<string, BadgeResponse | null>; quoteTs?: number;
+  selectedId: string | null; onSelect: (p: Pick) => void; badges: Record<string, BadgeResponse | null>;
   onNext: () => void; onPaste: (mint: string) => void; pasteBusy: boolean; pasteError: string | null; nextLabel?: string;
   banner?: React.ReactNode; onBack?: () => void;
 }) {
@@ -148,7 +148,7 @@ export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSe
       </div>
 
       <div className="mt-3 text-[13px] leading-[18px] text-muted-foreground">
-        Prices by CoinGecko{quoteTs ? `, ${formatTimeWAT(quoteTs)}` : ''} ·{' '}
+        <CgCredit parts={shown.flatMap((p) => quoteParts(quotes[p.id]))} /> ·{' '}
         <button type="button" onClick={() => setPasteOpen((v) => !v)} className="min-h-12 font-medium text-primary underline underline-offset-[3px]" aria-expanded={pasteOpen}>
           Paste any other coin
         </button>

@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { ClaimFlow } from '@/components/claim/ClaimFlow';
 import { WalletProvider } from '@/components/WalletProvider';
 import { formatNaira } from '@/lib/client/format';
-import { cleanMessage, cleanText } from '@/app/api/og/_lib/card';
+import { CG_CREDIT, cleanMessage, cleanText } from '@/app/api/og/_lib/card';
 import { cardAmount } from '@/app/api/og/_lib/amount';
 
-/** Gift card design / data version (2 = amount from the chain). */
-const GIFT_CARD_VERSION = '2';
+/** Gift card design / data version (2 = amount from the chain, 3 = 'Data by CoinGecko API' foot). */
+const GIFT_CARD_VERSION = '3';
 
 type Params = Promise<{ pk: string }>;
 type Search = Promise<Record<string, string | string[] | undefined>>;
@@ -30,7 +30,7 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   const message = cleanMessage(one(sp.m), 80) || undefined;
   const ngn = await cardAmount(pk);
   const title = ngn ? `${from} sent you a Dash: ${formatNaira(ngn)}` : "You've been sent a Dash";
-  const description = message ?? 'Tap to open. Prices by CoinGecko.';
+  const description = message ?? `Tap to open. ${CG_CREDIT}.`;
   // Absolute image URL; the gift key and the public f / m params only. v busts WhatsApp's cache on redesign. Never the fragment.
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://dashgift.vercel.app';
   const qs = new URLSearchParams({ k: pk, f: from === 'Your friend' ? '' : from, m: message ?? '', v: GIFT_CARD_VERSION });

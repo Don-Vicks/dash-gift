@@ -14,7 +14,6 @@ export async function GET(req: Request) {
       kicker={`${who} got`}
       amount={n ? naira(n) : undefined}
       line={pick ? `of ${pick}` : 'a Dash, opened'}
-      foot="Priced live by CoinGecko"
     />,
     { ...SIZE, fonts: await loadFonts(), headers: PNG_HEADERS },
   );

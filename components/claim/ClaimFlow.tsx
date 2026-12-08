@@ -15,6 +15,7 @@ import { findKept, listKept, upsertKept } from '@/lib/client/storage';
 import { forgetPending, mayHaveLanded, receiptFrom, recallPending, rememberPending, signatureOf, StillLandingError, waitForLanding, type PendingClaim } from '@/lib/client/pending-claim';
 import { signWithKey } from '@/lib/client/tx';
 import { useMarket } from '@/lib/client/useMarket';
+import { rateParts } from '@/lib/client/format';
 import { senderName } from '@/lib/client/sender';
 import { SHOWCASE_GIFT_PUBKEY, SIM_STANDIN_WALLET } from '@/lib/solana/constants';
 import { Screen, Skeleton } from '@/components/ui';
@@ -198,7 +199,6 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
   const giftNgn = giftUsd != null && ref ? giftUsd * ref : (ngnHint ?? null);
   const streetNgn = giftUsd != null && market.rates?.streetNgnPerUsd ? giftUsd * market.rates.streetNgnPerUsd : null;
   const picks = useMemo(() => [...ALL_PICKS, ...customPicks], [customPicks]);
-  const quoteTs = useMemo(() => Object.values(market.quotes).reduce((m, q) => Math.max(m, q.ts), 0) || undefined, [market.quotes]);
 
   // ---- Badge for the picked card ----
   const loadBadge = useCallback(async (mint: string) => {
@@ -429,11 +429,11 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
       // This phone opened it, or the chain shows a claim: the "already opened" screen. Otherwise never funded /
       // taken back / unknown (neutral): none of those suggest someone else took it.
       return keptHref || emptyWhy === 'opened' ? <Opened from={from} keptHref={keptHref} /> : <GiftEmpty from={from} why={emptyWhy} />;
-    case 'unwrap': return <Unwrap from={from} message={message} ngn={giftNgn} onNext={() => setStep('choose')} banner={banner} />;
+    case 'unwrap': return <Unwrap from={from} message={message} ngn={giftNgn} credit={rateParts(market.rates)} onNext={() => setStep('choose')} banner={banner} />;
     case 'choose':
       return (
         <Choose from={from} giftNgn={giftNgn} giftUsd={giftUsd} picks={picks} quotes={market.quotes} selectedId={pick?.id ?? null}
-          onSelect={select} badges={badges} quoteTs={quoteTs} onNext={afterChoose} onPaste={onPaste} pasteBusy={pasteBusy} pasteError={pasteError}
+          onSelect={select} badges={badges} onNext={afterChoose} onPaste={onPaste} pasteBusy={pasteBusy} pasteError={pasteError}
           nextLabel={demo ? 'Next: see the promise' : 'Next: where to keep it'} banner={banner} />
       );
     case 'refused':
@@ -457,6 +457,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
       return plan && p ? (
         <>
           <PromiseScreen from={from} giftNgn={giftNgn} pick={p} plan={plan.p} until={plan.until} keptIn={demo ? 'link' : where} exchange={exchange}
+            credit={[{ source: market.quotes[p.id]?.priceSource ?? plan.p.priceSource, ts: plan.p.priceTs }, ...rateParts(market.rates)]}
             onConfirm={() => void confirm()} onExpired={onExpired} onBack={() => setStep(demo ? 'choose' : 'where')} demo={demo} busy={!!moved} />
           {moved ? (
             <PriceMovedSheet pick={p} wasNgn={moved.wasNgn} nowNgn={moved.nowNgn} floorNgn={null} busy={replanning}

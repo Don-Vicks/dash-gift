@@ -3,7 +3,7 @@
 // zero-funds demo; senders go on to "Send a real Dash" (the send flow, same page).
 import type { ReactNode } from 'react';
 import { CoinLogo } from '@/components/CoinLogo';
-import { Button, CheckIcon, LinkButton, Wordmark, cx } from '@/components/ui';
+import { Button, CgCredit, CheckIcon, LinkButton, Wordmark, cx } from '@/components/ui';
 import { MyDashes } from './MyDashes';
 
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
@@ -166,7 +166,7 @@ export function Landing({ onSend }: { onSend: () => void }) {
       <footer className="border-t border-border">
         <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-2 px-5 py-8 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
           <Wordmark />
-          <p>Prices by CoinGecko · Swaps by Jupiter · Price check by Lighthouse · Naira payouts by Paj · On Solana</p>
+          <p><CgCredit /> · Swaps by Jupiter · Price check by Lighthouse · Naira payouts by Paj · On Solana</p>
         </div>
       </footer>
     </main>

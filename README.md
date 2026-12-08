@@ -13,13 +13,15 @@ Pick Apple, then watch the real mainnet simulation pass. Until the first funded 
 pnpm i && pnpm demo-claim --pick aaplx && pnpm attack all
 ```
 
-**Proof:** [Claims to commands](#claims-to-commands) · [Status table](#status) · [PILOT.md](PILOT.md) (real-user sessions, filled in as they happen) · [How CoinGecko is used](#how-coingecko-is-used) · [How Solana is used](#how-solana-is-used)
+**Proof:** [Claims to commands](#claims-to-commands) · [Status table](#status) · [PILOT.md](PILOT.md) (real-user sessions, filled in as they happen) · [How CoinGecko API is used](#how-coingecko-api-is-used) · [How Solana is used](#how-solana-is-used)
 
 Live app: https://dashgift.vercel.app
 
 | Unwrap | Choose | Promise | Simulated on mainnet |
 |---|---|---|---|
 | ![Unwrap](docs/screens/01-unwrap.jpg) | ![Choose](docs/screens/02-choose.jpg) | ![Promise](docs/screens/03-promise.jpg) | ![Simulated](docs/screens/04-simulated.jpg) |
+
+Data by [CoinGecko API](https://www.coingecko.com/en/api). The Unwrap, Choose, Promise, Send, kept-link and Spray screens carry this credit, linked, with the time of the data in WAT. When a price or the naira rate comes from the saved fixtures instead of a live call, the credit says "recorded" and gives the date.
 
 ## Who it is for
 
@@ -84,7 +86,7 @@ Known limits:
 - Each gift carries about 0.006 SOL for fees. That is a visible share of a small gift, and the app shows it up front.
 - Jupiter's keyless lite-api is not actively maintained. A V2 path with a key is the fallback.
 
-## How CoinGecko is used
+## How CoinGecko API is used
 
 Every price, rate and safety line comes from CoinGecko. The browser never calls CoinGecko: the app's `/api/cg/*` routes do, so the key stays on the server. Full table and badge rules: [lib/coingecko/README.md](lib/coingecko/README.md).
 

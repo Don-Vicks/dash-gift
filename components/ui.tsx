@@ -1,6 +1,6 @@
 // Small shared UI pieces. Phone first: 360 px wide works, 48 px targets, max content width 440 px.
 import type { ButtonHTMLAttributes, ReactNode, AnchorHTMLAttributes } from 'react';
-import { formatNaira, nairaAria } from '@/lib/client/format';
+import { cgStamp, formatNaira, nairaAria, type CgPart } from '@/lib/client/format';
 
 const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ');
 export { cx };
@@ -75,6 +75,17 @@ export function Wordmark({ className, children }: { className?: string; children
 
 export function Caption({ children, className }: { children: ReactNode; className?: string }) {
   return <p className={cx('text-[13px] leading-[18px] text-muted-foreground', className)}>{children}</p>;
+}
+
+export const CG_API_URL = 'https://www.coingecko.com/en/api';
+
+/** The CoinGecko attribution, linked, with when the data shown was fetched (or recorded, when it isn't live). Inline. */
+export function CgCredit({ parts = [], className }: { parts?: CgPart[]; className?: string }) {
+  return (
+    <span className={className}>
+      Data by <a href={CG_API_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-[3px]">CoinGecko API</a>{cgStamp(parts)}
+    </span>
+  );
 }
 
 export function Field({ label, children, hint, htmlFor }: { label: string; children: ReactNode; hint?: ReactNode; htmlFor: string }) {

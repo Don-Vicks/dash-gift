@@ -2,8 +2,8 @@
 // Unwrap: the envelope rests with a slow wobble; on tap the seal pops, the flap opens, the card slides up
 // and the amount counts up. Reduced motion: cross-fade, no count-up.
 import { useEffect, useRef, useState } from 'react';
-import { BottomActions, Button, Caption, Screen, Skeleton } from '@/components/ui';
-import { formatNaira, nairaAria } from '@/lib/client/format';
+import { BottomActions, Button, Caption, CgCredit, Screen, Skeleton } from '@/components/ui';
+import { formatNaira, nairaAria, type CgPart } from '@/lib/client/format';
 import { capFirst } from '@/lib/client/sender';
 
 function useCountUp(target: number | null, run: boolean, ms = 700) {
@@ -25,8 +25,8 @@ function useCountUp(target: number | null, run: boolean, ms = 700) {
   return v;
 }
 
-export function Unwrap({ from, message, ngn, onNext, banner }: {
-  from: string; message?: string; ngn: number | null; onNext: () => void; banner?: React.ReactNode;
+export function Unwrap({ from, message, ngn, credit, onNext, banner }: {
+  from: string; message?: string; ngn: number | null; credit?: CgPart[]; onNext: () => void; banner?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const shown = useCountUp(ngn, open);
@@ -75,7 +75,7 @@ export function Unwrap({ from, message, ngn, onNext, banner }: {
         ) : (
           <Button onClick={onNext} className="enter-3">Choose how to get it</Button>
         )}
-        <Caption className="text-center">Free for you. No app or sign-up.</Caption>
+        <Caption className="text-center">Free for you. No app or sign-up.<br /><CgCredit parts={credit} /></Caption>
       </BottomActions>
     </Screen>
   );

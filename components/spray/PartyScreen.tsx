@@ -3,6 +3,7 @@
 // Notes fall behind the QR, never over it.
 import type { CSSProperties, ReactNode } from 'react';
 import { QrCode } from '@/components/QrCode';
+import { CgCredit } from '@/components/ui';
 import { formatNaira } from '@/lib/client/format';
 
 const NOTES = [
@@ -52,6 +53,7 @@ export function PartyScreen(p: {
             {caught.length > 5 ? <li className="px-5 text-lg text-muted-foreground">+ {caught.length - 5} more</li> : null}
           </ul>
           {p.footer}
+          <p className="mt-6 text-base text-muted-foreground"><CgCredit /></p>
         </div>
       </div>
     </main>

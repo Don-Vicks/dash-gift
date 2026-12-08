@@ -17,10 +17,10 @@ export async function GET(req: Request) {
         kicker={`${from || 'Your friend'} sent you a Dash`}
         amount={naira(n)}
         line={message ? `“${message}”` : undefined}
-        foot="Open your gift · Prices by CoinGecko"
+        foot="Open your gift"
       />
     ) : (
-      <Card kicker="You've been sent a Dash" line={message ? `“${message}”` : 'Tap to open your gift'} foot="Prices by CoinGecko" />
+      <Card kicker="You've been sent a Dash" line={message ? `“${message}”` : 'Tap to open your gift'} />
     ),
     // Short cache: the amount is live (a claimed gift turns generic). WhatsApp fetches the card once anyway.
     { ...SIZE, fonts: await loadFonts(), headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=60' } },

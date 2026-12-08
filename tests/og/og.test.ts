@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { GET as gift } from '@/app/api/og/gift/route';
 import { GET as receipt } from '@/app/api/og/receipt/route';
 import Site from '@/app/opengraph-image';
-import { cleanMessage, cleanText, parseNaira } from '@/app/api/og/_lib/card';
+import { CG_CREDIT, Card, cleanMessage, cleanText, parseNaira } from '@/app/api/og/_lib/card';
 
 // PNGs land in the OS temp folder (OG_OUT to override) so you can eyeball them.
 const OUT = process.env.OG_OUT || join(tmpdir(), 'dash-og');
@@ -38,6 +38,17 @@ describe('og cards', () => {
     expect(b.length).toBeLessThan(300_000);
     const s = await png(await Site(), 'site');
     expect(s.length).toBeLessThan(300_000);
+  });
+  it('every card carries the exact "Data by CoinGecko API" credit', () => {
+    expect(CG_CREDIT).toBe('Data by CoinGecko API');
+    const text = (n: unknown): string => {
+      if (n == null || typeof n === 'boolean') return '';
+      if (typeof n === 'string' || typeof n === 'number') return String(n);
+      if (Array.isArray(n)) return n.map(text).join('');
+      return text((n as { props?: { children?: unknown } }).props?.children);
+    };
+    expect(text(Card({ kicker: 'x' }))).toContain('Data by CoinGecko API');
+    expect(text(Card({ kicker: 'x', foot: 'Open your gift' }))).toContain('Open your gift · Data by CoinGecko API');
   });
   it('sanitises and caps input', () => {
     expect(cleanText('a‮b\n\nc', 24)).toBe('a b c');

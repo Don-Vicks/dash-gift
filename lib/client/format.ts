@@ -1,4 +1,5 @@
 // Display-only number formatting, per brand.md "Numbers and naira". Maths stays in raw units elsewhere.
+import type { NairaRates, PickQuote } from '@/lib/types';
 
 const int = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const two = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -101,6 +102,37 @@ export function formatDateWAT(ts: number | null | undefined): string {
   if (!ok(ts)) return DASHES;
   const ms = ts < 1e12 ? ts * 1000 : ts;
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Lagos' }).format(ms);
+}
+
+/** One piece of CoinGecko data on screen: where it came from and when. `rate` marks the naira rate. */
+export type CgPart = { source?: 'coingecko' | 'fixture' | 'none'; ts?: number | null; rate?: boolean };
+
+/** The USD price and the naira rate behind a quote, each with its own source and time. */
+export function quoteParts(q: PickQuote | null | undefined): CgPart[] {
+  if (!q) return [];
+  const price: CgPart = { source: q.priceSource ?? q.source, ts: q.priceTs ?? q.ts };
+  return q.rateSource ? [price, { source: q.rateSource, ts: q.rateTs, rate: true }] : [price];
+}
+
+export function rateParts(r: NairaRates | null | undefined): CgPart[] {
+  return r ? [{ source: r.source, ts: r.ts, rate: true }] : [];
+}
+
+/**
+ * What follows "Data by CoinGecko API": the time of the oldest live data, so prices never look fresher than they are,
+ * and the date of any recorded (fixture) data, so saved prices never pass for live ones. '' when no time is known.
+ */
+export function cgStamp(parts: CgPart[]): string {
+  const live: number[] = []; const recPrice: number[] = []; const recRate: number[] = [];
+  for (const p of parts) {
+    if (!ok(p.ts) || !p.source || p.source === 'none') continue;
+    if (p.source === 'coingecko') live.push(p.ts);
+    else (p.rate ? recRate : recPrice).push(p.ts);
+  }
+  const at = (ts: number) => `${formatDateWAT(ts)}, ${formatTimeWAT(ts)} WAT`;
+  if (recPrice.length) return ` · recorded prices from ${at(Math.min(...recPrice, ...recRate))}, not live`;
+  const now = live.length ? ` · ${formatTimeWAT(Math.min(...live))} WAT` : '';
+  return recRate.length ? `${now} · naira rate recorded ${at(Math.min(...recRate))}` : now;
 }
 
 /** Screen-reader label for an amount: "20,000 naira". */

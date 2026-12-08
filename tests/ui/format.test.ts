@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatQty, formatRate, sixMonthValue } from '@/lib/client/format';
+import { cgStamp, floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatQty, formatRate, quoteParts, rateParts, sixMonthValue } from '@/lib/client/format';
 
 describe('formatNaira', () => {
   it('prefixes ₦ with comma thousands and no kobo', () => {
@@ -73,5 +73,26 @@ import { formatPromise } from '@/lib/client/format';
 describe('formatPromise', () => {
   it('states the floor and its basis in one wording', () => {
     expect(formatPromise(19_745)).toBe('at least ₦19,700 (CoinGecko price, less a 1.5% buffer)');
+  });
+});
+
+describe('cgStamp (what follows "Data by CoinGecko API")', () => {
+  // 7 Dec 2026 21:35 UTC = 22:35 WAT; 8 Dec 2026 13:02 UTC = 14:02 WAT
+  const rec = Date.UTC(2026, 11, 7, 21, 35) / 1000;
+  const now = Date.UTC(2026, 11, 8, 13, 2) / 1000;
+  it('shows the oldest live time, so prices never look fresher than they are', () => {
+    expect(cgStamp([{ source: 'coingecko', ts: now }, { source: 'coingecko', ts: now - 3600 }])).toBe(' · 13:02 WAT');
+  });
+  it('says a recorded naira rate is recorded, with its date', () => {
+    const q = { pickId: 'aaplx', priceUsd: 1, priceNgn: 1, source: 'fixture' as const, ts: now, priceSource: 'coingecko' as const, priceTs: now, rateSource: 'fixture' as const, rateTs: rec };
+    expect(cgStamp(quoteParts(q))).toBe(' · 14:02 WAT · naira rate recorded 7 Dec, 22:35 WAT');
+  });
+  it('never passes a recorded price off as live', () => {
+    expect(cgStamp([{ source: 'coingecko', ts: now }, { source: 'fixture', ts: rec }])).toBe(' · recorded prices from 7 Dec, 22:35 WAT, not live');
+    expect(cgStamp(rateParts({ referenceNgnPerUsd: 1500, source: 'fixture', ts: rec }))).toBe(' · naira rate recorded 7 Dec, 22:35 WAT');
+  });
+  it('shows no time when none is known', () => {
+    expect(cgStamp([])).toBe('');
+    expect(cgStamp([{ source: 'none', ts: now }, { source: 'coingecko', ts: null }])).toBe('');
   });
 });

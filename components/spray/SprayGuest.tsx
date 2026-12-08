@@ -6,7 +6,7 @@
 // The seed stays in memory and in this tab's sessionStorage, so "I already have Phantom" survives the wallet connect.
 import bs58 from 'bs58';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BottomActions, Button, Caption, Field, LinkButton, Note, Screen, Skeleton, Wordmark, inputCls } from '@/components/ui';
+import { BottomActions, Button, Caption, CgCredit, Field, LinkButton, Note, Screen, Skeleton, Wordmark, inputCls } from '@/components/ui';
 import { ClaimFlow } from '@/components/claim/ClaimFlow';
 import type { ClaimPlanRequest } from '@/lib/api-contract';
 import { getSpray, sprayClaim } from '@/lib/client/api';
@@ -109,6 +109,7 @@ export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }
       return wrap(<>
         <h1 className="title mt-6">{message ?? `${host} is spraying`}</h1>
         <p className="mt-2 text-muted-foreground">{host} is spraying {formatNaira(ngn ?? null)}. First come, first served.</p>
+        <Caption className="mt-1"><CgCredit /></Caption>
         <form className="mt-6 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (cleanName(name)) { setGuestName(cleanName(name)); void findNext(); } }}>
           <Field label="Your name (on the party screen)" htmlFor="guest-name">
             <input id="guest-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={SPRAY_NAME_MAX} autoComplete="given-name" placeholder="Ada" />

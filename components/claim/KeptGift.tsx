@@ -7,10 +7,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
 import bs58 from 'bs58';
-import { BackButton, BottomActions, Button, Caption, Field, LinkButton, Note, Screen, Skeleton, Wordmark, cx, inputCls } from '@/components/ui';
+import { BackButton, BottomActions, Button, Caption, CgCredit, Field, LinkButton, Note, Screen, Skeleton, Wordmark, cx, inputCls } from '@/components/ui';
 import { Sparkline } from '@/components/Sparkline';
 import { decodeFragment, forgetLinkSeed, keypairFromSeed, newSeed, recallLinkSeed, rememberLinkSeed, whatsappShareUrl } from '@/lib/client/gift';
-import { formatDateWAT, formatNaira, formatPct, formatTimeWAT, nairaAria, priceNgnAt } from '@/lib/client/format';
+import { formatDateWAT, formatNaira, formatPct, nairaAria, priceNgnAt, quoteParts } from '@/lib/client/format';
 import { keptLink } from '@/lib/client/links';
 import { findPick, words } from '@/lib/client/picks';
 import { senderName } from '@/lib/client/sender';
@@ -305,7 +305,7 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
         <Sparkline points={quote?.sparkline7d} dir={formatPct(quote?.change7dPct).dir} width={320} height={80} />
         <div className="mt-2 flex justify-between text-[13px] text-muted-foreground"><span>7 days ago</span><span>Today</span></div>
       </div>
-      <Caption className="mt-3">Prices go up and down. Prices by CoinGecko{holding ? `, ${formatTimeWAT(holding.ts)}` : quote ? `, ${formatTimeWAT(quote.ts)}` : ''}.</Caption>
+      <Caption className="mt-3">Prices go up and down. <CgCredit parts={quote ? quoteParts(quote) : holding ? [{ source: holding.priceSource, ts: holding.ts }] : []} />.</Caption>
       <Note className="mt-4">This link holds your gift. Keep it private, like cash in an envelope.</Note>
       {mode === 'error' && msg ? <Note className="mt-3">{msg}</Note> : null}
       <BottomActions>

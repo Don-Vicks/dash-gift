@@ -3,7 +3,9 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-export const OG_VERSION = '1';
+export const OG_VERSION = '2';  // 2 = 'Data by CoinGecko API' foot
+/** CoinGecko's required attribution. Every card carries it; images can't hold a link. */
+export const CG_CREDIT = 'Data by CoinGecko API';
 export const SIZE = { width: 1200, height: 630 } as const;
 
 const C = { bg: '#FBF6EC', fg: '#1B2A22', muted: '#5A665F', green: '#0F6B45', greenDark: '#0B5A39', gold: '#E8A317' };
@@ -60,7 +62,8 @@ function Envelope() {
   );
 }
 
-export function Card(props: { kicker: string; amount?: string; line?: string; foot: string }) {
+/** `foot` is an optional lead-in before the CoinGecko credit, e.g. 'Open your gift'. */
+export function Card(props: { kicker: string; amount?: string; line?: string; foot?: string }) {
   const { kicker, amount, line, foot } = props;
   return (
     <div style={{ width: 1200, height: 630, display: 'flex', position: 'relative', background: C.bg, alignItems: 'center', padding: '0 80px', fontFamily: 'Bricolage', color: C.fg }}>
@@ -73,7 +76,7 @@ export function Card(props: { kicker: string; amount?: string; line?: string; fo
       </div>
       <div style={{ display: 'flex', position: 'absolute', left: 80, right: 98, bottom: 44, justifyContent: 'space-between', alignItems: 'center', fontSize: 26, fontWeight: 600, color: C.muted }}>
         <div style={{ display: 'flex', fontSize: 40, fontWeight: 800, color: C.fg }}>dash<span style={{ color: C.gold }}>.</span></div>
-        <div style={{ display: 'flex' }}>{foot}</div>
+        <div style={{ display: 'flex' }}>{foot ? `${foot} · ${CG_CREDIT}` : CG_CREDIT}</div>
       </div>
     </div>
   );

@@ -8,7 +8,7 @@ export const contentType = 'image/png';
 
 export default async function Image() {
   return new ImageResponse(
-    <Card kicker="Send ₦20,000 of" amount="anything" line="as a link, on WhatsApp" foot="Priced live in naira by CoinGecko" />,
+    <Card kicker="Send ₦20,000 of" amount="anything" line="as a link, on WhatsApp" />,
     { ...SIZE, fonts: await loadFonts() },
   );
 }

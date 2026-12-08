@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import bs58 from 'bs58';
-import { BackButton, BottomActions, Button, Caption, Field, Note, Row, Screen, Wordmark, cx, inputCls } from '@/components/ui';
-import { formatNaira, formatRate, formatUsd, shortAddr } from '@/lib/client/format';
+import { BackButton, BottomActions, Button, Caption, CgCredit, Field, Note, Row, Screen, Wordmark, cx, inputCls } from '@/components/ui';
+import { formatNaira, formatRate, formatUsd, quoteParts, rateParts, shortAddr } from '@/lib/client/format';
 import { sendBuild, usdToUsdcRaw } from '@/lib/client/api';
 import { PIN_RE, keypairFromSeed, newPin, newSeed, pinKeypairAsync } from '@/lib/client/gift';
 import { giftLink } from '@/lib/client/links';
@@ -198,7 +198,7 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
           <Row label="You pay" value={`${formatUsd(usd)} + ${SEND_SOL_LABEL}`} strong />
           {funds ? <Row label="In your wallet" value={formatFunds(funds)} /> : null}
         </div>
-        <Caption>The gift is priced at the reference rate. Not opened? Take it back any time from My Dashes on this phone, fee included. Prices by CoinGecko.</Caption>
+        <Caption>The gift is priced at the reference rate. Not opened? Take it back any time from My Dashes on this phone, fee included. <CgCredit parts={[...rateParts(market.rates), ...quoteParts(market.quotes.sol)]} />.</Caption>
         {short.length ? (
           <Note icon="!">
             {short.map((l) => <span key={l} className="block">{l}</span>)}

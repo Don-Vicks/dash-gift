@@ -3,10 +3,10 @@
 import { Fragment, useEffect, useState } from 'react';
 import type { Pick } from '@/lib/types';
 import type { ClaimPlanResponse, GiftHistory } from '@/lib/api-contract';
-import { BackButton, BottomActions, Button, Caption, CheckIcon, ChatIcon, LinkButton, Note, Row, Screen, cx, inputCls } from '@/components/ui';
+import { BackButton, BottomActions, Button, Caption, CgCredit, CheckIcon, ChatIcon, LinkButton, Note, Row, Screen, cx, inputCls } from '@/components/ui';
 import { Confetti } from '@/components/Confetti';
 import {
-  floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatPromise, formatQty, formatTimeWAT, formatDateWAT, nairaAria,
+  floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatPromise, formatQty, formatTimeWAT, formatDateWAT, nairaAria, type CgPart,
   PROMISE_BASIS,
 } from '@/lib/client/format';
 import { capFirst, greet, isNamed } from '@/lib/client/sender';
@@ -47,8 +47,9 @@ function unitPriceNgn(plan: ClaimPlanResponse) {
   return plan.expectedOutUi > 0 ? plan.expectedNgn / plan.expectedOutUi : null;
 }
 
-export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchange, onConfirm, onExpired, onBack, demo, busy }: {
+export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchange, credit, onConfirm, onExpired, onBack, demo, busy }: {
   from: string; giftNgn: number | null; pick: Pick; plan: ClaimPlanResponse; until: number; keptIn: KeptIn; exchange?: string;
+  credit?: CgPart[];  // defaults to the plan's own price source and time
   onConfirm: () => void; onExpired: () => void; onBack: () => void; demo?: boolean; busy?: boolean;
 }) {
   const left = useSecondsLeft(until);
@@ -77,7 +78,8 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
         <Row label="Cost to you" value="Free" />
       </div>
       <Caption className="mt-3">
-        If the price drops further before it lands, nothing moves and your {formatNaira(giftNgn)} stays safe{keptIn === 'link' ? ' in the link' : ''}. Price by CoinGecko at {formatTimeWAT(plan.priceTs)}.
+        If the price drops further before it lands, nothing moves and your {formatNaira(giftNgn)} stays safe{keptIn === 'link' ? ' in the link' : ''}.{' '}
+        <CgCredit parts={credit ?? [{ source: plan.priceSource, ts: plan.priceTs }]} />.
       </Caption>
       <BottomActions>
         <Button onClick={onConfirm} disabled={busy || left === 0}>{demo ? 'Run it, no money' : 'Claim it'}</Button>

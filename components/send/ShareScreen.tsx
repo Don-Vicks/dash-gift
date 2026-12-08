@@ -18,7 +18,7 @@ export function PreviewCard({ from, ngn, message }: { from?: string; ngn: number
           {message ? <p className="truncate text-sm opacity-90">{message}</p> : null}
         </div>
       </div>
-      <p className="px-4 py-2 text-[13px] text-muted-foreground">dash<span className="text-gold-text">.</span> · Tap to open · Prices by CoinGecko</p>
+      <p className="px-4 py-2 text-[13px] text-muted-foreground">dash<span className="text-gold-text">.</span> · Tap to open · Data by CoinGecko API</p>
     </div>
   );
 }
