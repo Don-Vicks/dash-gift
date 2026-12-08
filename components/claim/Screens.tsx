@@ -1,13 +1,16 @@
 'use client';
-// Promise, price moved, progress, receipt, thank you, opened, bad link, nothing moved, demo result.
+// Promise, price moved, progress, receipt, thank you, opened / empty, bad link, nothing moved, demo result.
 import { Fragment, useEffect, useState } from 'react';
 import type { Pick } from '@/lib/types';
-import type { ClaimPlanResponse } from '@/lib/api-contract';
+import type { ClaimPlanResponse, GiftHistory } from '@/lib/api-contract';
 import { BackButton, BottomActions, Button, Caption, CheckIcon, ChatIcon, LinkButton, Note, Row, Screen, cx, inputCls } from '@/components/ui';
 import { Confetti } from '@/components/Confetti';
 import {
-  floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatQty, formatTimeWAT, formatDateWAT, nairaAria,
+  floorNaira100, formatMinimum, formatNaira, formatNairaPrice, formatNairaReceived, formatPct, formatPromise, formatQty, formatTimeWAT, formatDateWAT, nairaAria,
+  PROMISE_BASIS,
 } from '@/lib/client/format';
+import { capFirst, greet, isNamed } from '@/lib/client/sender';
+import { SHOWCASE_GIFT_PUBKEY } from '@/lib/solana/constants';
 import { qtyWords, words } from '@/lib/client/picks';
 import { whatsappShareUrl } from '@/lib/client/gift';
 
@@ -48,6 +51,7 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
   useEffect(() => { if (left === 0 && !busy) onExpired(); }, [left, busy, onExpired]);
   return (
     <Screen>
+      {demo ? <DemoBanner /> : null}
       <div className="flex items-center justify-between">
         <BackButton onClick={onBack} />
         <span className={cx('tabular inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-sm font-semibold', left > 5 ? 'bg-secondary text-secondary-foreground' : 'bg-accent text-accent-foreground')} aria-live="off">
@@ -57,6 +61,7 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
       </div>
       <p className="mt-3 text-sm font-semibold uppercase tracking-wide text-gold-text">Our promise</p>
       <h1 className="title mt-1">You&apos;ll get {formatMinimum(plan.floorNgn)} of {w.short}, or nothing happens.</h1>
+      <p className="mt-1 text-sm text-muted-foreground">{capFirst(PROMISE_BASIS)}.</p>
 
       <div className="mt-5 rounded-[20px] border border-border bg-card px-4 py-1.5">
         <Row label={`Gift from ${from}`} value={formatNaira(giftNgn)} />
@@ -70,7 +75,7 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
         If the price drops further before it lands, nothing moves and your {formatNaira(giftNgn)} stays safe{keptIn === 'link' ? ' in the link' : ''}. Price by CoinGecko at {formatTimeWAT(plan.priceTs)}.
       </Caption>
       <BottomActions>
-        <Button onClick={onConfirm} disabled={busy || left === 0}>{demo ? 'Run the check' : 'Confirm'}</Button>
+        <Button onClick={onConfirm} disabled={busy || left === 0}>{demo ? 'Run it, no money' : 'Claim it'}</Button>
       </BottomActions>
     </Screen>
   );
@@ -126,27 +131,30 @@ export function Working({ pick, step }: { pick: Pick; step: 0 | 1 | 2 }) {
   );
 }
 
-export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, priceTs, keptIn, exchange, signature, keptLink, from, onNext, onSave }: {
+export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, priceTs, keptIn, exchange, signature, keptLink, from, onNext, onSave, demo }: {
   pick: Pick; receivedNgn: number; receivedUi: number; floorNgn: number; priceTs: number; keptIn: KeptIn; exchange?: string;
   signature?: string; keptLink?: string; from: string; onNext: () => void; onSave?: () => void;
+  /** Demo: a sample of the real receipt, built from the simulated plan. Nothing was received. */
+  demo?: boolean;
 }) {
   const w = words(pick);
   return (
     <Screen className="relative overflow-hidden">
-      <Confetti />
-      <div className="enter pt-10 text-center">
+      {demo ? <DemoBanner label="Demo receipt · no money moved" /> : <Confetti />}
+      <div className={cx('enter text-center', demo ? 'pt-4' : 'pt-10')}>
         <span aria-hidden className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground"><CheckIcon size={28} /></span>
-        <p className="mt-4 text-lg text-muted-foreground">You got</p>
+        <p className="mt-4 text-lg text-muted-foreground">{demo ? 'You’d get' : 'You got'}</p>
         <p className="title-xl" aria-label={nairaAria(receivedNgn)}>{formatNairaReceived(receivedNgn)}</p>
         <p className="text-lg font-[650]">of {w.receipt}</p>
         <p className="mt-1 text-sm text-muted-foreground tabular">{qtyWords(pick, formatQty(receivedUi), receivedUi)}, at CoinGecko&apos;s price at {formatTimeWAT(priceTs)}</p>
       </div>
       <div className="enter-2 mt-6 rounded-[20px] border border-border bg-card px-4 py-1.5">
         <Row label="We promised" value={formatMinimum(floorNgn)} />
-        <Row label="You received" value={<span className="text-up">{formatNairaReceived(receivedNgn)} ✓</span>} strong />
+        <Row label={demo ? 'You’d receive about' : 'You received'} value={<span className="text-up">{formatNairaReceived(receivedNgn)} ✓</span>} strong />
         <Row label="Kept in" value={keptLabel(keptIn, exchange)} />
         {signature ? <Row label="Proof" value={<a className="text-primary underline underline-offset-[3px]" href={`https://solscan.io/tx/${signature}`} target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>} /> : null}
       </div>
+      <Caption className="mt-3">We promised {formatPromise(floorNgn)}.</Caption>
       <BottomActions>
         {keptIn === 'link' && keptLink ? (
           <>
@@ -154,26 +162,28 @@ export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, priceTs, kept
             <Caption className="text-center">Sends the link to your “Message yourself” chat. Keep it private.</Caption>
           </>
         ) : null}
-        <Button onClick={onNext}>Say thank you</Button>
+        <Button onClick={onNext}>{demo ? 'Next: say thank you (demo)' : 'Say thank you'}</Button>
       </BottomActions>
     </Screen>
   );
 }
 
-export function ThankYou({ from, receivedNgn, pick }: { from: string; receivedNgn: number; pick: Pick }) {
+export function ThankYou({ from, receivedNgn, pick, demo }: { from: string; receivedNgn: number; pick: Pick; demo?: boolean }) {
   const [words_, setWords] = useState('');
   const w = words(pick);
   const today = formatDateWAT(Date.now());
   // The link's page carries the og:image receipt card (/api/og/receipt). No secrets in it: amount and pick name only.
   const cardUrl = `${typeof window === 'undefined' ? '' : window.location.origin}/thanks?${new URLSearchParams({ n: String(Math.round(receivedNgn)), p: w.receipt })}`;
-  const text = `Thank you, ${from}. I got ${formatNairaReceived(receivedNgn)} of ${w.receipt} with Dash.${words_.trim() ? ` ${words_.trim()}` : ''} ${cardUrl}`;
+  const thanks = isNamed(from) ? `Thank you, ${from}` : 'Thank you';
+  const text = `${thanks}. I got ${formatNairaReceived(receivedNgn)} of ${w.receipt} with Dash.${words_.trim() ? ` ${words_.trim()}` : ''} ${cardUrl}`;
   return (
     <Screen>
-      <h1 className="title pt-6">Tell {from} thank you</h1>
-      <p className="mt-2 text-muted-foreground">We&apos;ll put this card in your chat.</p>
+      {demo ? <DemoBanner label="Demo thank-you · no money moved" /> : null}
+      <h1 className={cx('title', demo ? 'pt-2' : 'pt-6')}>Tell {from} thank you</h1>
+      <p className="mt-2 text-muted-foreground">{demo ? 'In a real gift, we’d put this card in your WhatsApp chat.' : <>We&apos;ll put this card in your chat.</>}</p>
       <div className="mt-5 overflow-hidden rounded-[20px] border border-border bg-card">
         <div className="bg-primary px-5 py-6 text-primary-foreground">
-          <p className="font-display text-2xl font-extrabold tracking-[-0.02em]">Thank you, {from}</p>
+          <p className="font-display text-2xl font-extrabold tracking-[-0.02em]">{thanks}</p>
           <p className="mt-1 tabular">I got {formatNairaReceived(receivedNgn)} of {w.short}</p>
         </div>
         <div className="flex justify-between px-5 py-3 text-[13px] text-muted-foreground"><span>dash<span className="text-gold-text">.</span></span><span>{today}</span></div>
@@ -181,10 +191,17 @@ export function ThankYou({ from, receivedNgn, pick }: { from: string; receivedNg
       <label htmlFor="ty-words" className="mt-5 text-sm font-medium text-muted-foreground">Add a few words</label>
       <input id="ty-words" className={cx(inputCls, 'mt-1.5')} value={words_} onChange={(e) => setWords(e.target.value)} placeholder="God bless you" maxLength={140} />
       <Caption className="mt-5">Pass the joy on. Send a Dash to someone, in naira, from this phone.</Caption>
+      {demo ? (
+        <BottomActions>
+          <LinkButton href="/">Send your own Dash</LinkButton>
+          <Caption className="text-center">That was the whole demo. No wallet, no money moved.</Caption>
+        </BottomActions>
+      ) : (
       <BottomActions>
         <LinkButton href={whatsappShareUrl(text)} target="_blank" rel="noopener noreferrer"><ChatIcon />Say thank you</LinkButton>
         <LinkButton variant="ghost" href="/?send=1">Send a Dash back</LinkButton>
       </BottomActions>
+      )}
     </Screen>
   );
 }
@@ -195,13 +212,35 @@ export function Opened({ from, keptHref }: { from: string; keptHref?: string }) 
       <div className="flex flex-1 flex-col items-center justify-center text-center enter">
         <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-secondary text-secondary-foreground"><CheckIcon size={30} /></span>
         <h1 className="title mt-5">This gift has already been opened</h1>
-        <p className="mt-2 text-muted-foreground">{from}&apos;s Dash has been opened.</p>
+        <p className="mt-2 text-muted-foreground">{capFirst(from)}&apos;s Dash has been opened.</p>
         <Note className="mt-5 text-left">If it wasn&apos;t you, ask {from}. Only someone with the link could open it.</Note>
       </div>
       <BottomActions>
         {keptHref ? <LinkButton href={keptHref}>See my gift</LinkButton> : (
-          <LinkButton href={whatsappShareUrl(`Hi ${from}, about the Dash you sent me.`)} target="_blank" rel="noopener noreferrer"><ChatIcon />Message {from}</LinkButton>
+          <LinkButton href={whatsappShareUrl(`${greet(from)} about the Dash you sent me.`)} target="_blank" rel="noopener noreferrer"><ChatIcon />Message {from}</LinkButton>
         )}
+        <LinkButton variant="ghost" href="/?send=1">Send your own Dash</LinkButton>
+      </BottomActions>
+    </Screen>
+  );
+}
+
+/** Empty gift key that this phone didn't open: never funded, taken back by the sender, or (unknown) either. */
+export function GiftEmpty({ from, why }: { from: string; why?: Exclude<GiftHistory, 'opened'> }) {
+  const copy = why === 'never-funded'
+    ? { title: 'This gift hasn’t been filled yet', body: `Ask ${isNamed(from) ? from : 'the sender'}. Nothing has moved.`, msg: `${greet(from)} the Dash link you sent me is empty. Did the payment go through?` }
+    : why === 'taken-back'
+      ? { title: 'The sender took this gift back', body: `${capFirst(from)} took the money back before it was opened. Nothing is lost.`, msg: `${greet(from)} I saw you took the Dash back. All good?` }
+      : { title: 'This gift is empty', body: `There's nothing in it now. ${capFirst(from)} can tell you what happened.`, msg: `${greet(from)} the Dash link you sent me is empty.` };
+  return (
+    <Screen>
+      <div className="flex flex-1 flex-col items-center justify-center text-center enter">
+        <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-3xl text-accent-foreground">i</span>
+        <h1 className="title mt-5">{copy.title}</h1>
+        <p className="mt-2 text-muted-foreground">{copy.body}</p>
+      </div>
+      <BottomActions>
+        <LinkButton href={whatsappShareUrl(copy.msg)} target="_blank" rel="noopener noreferrer"><ChatIcon />Message {from}</LinkButton>
         <LinkButton variant="ghost" href="/?send=1">Send your own Dash</LinkButton>
       </BottomActions>
     </Screen>
@@ -218,7 +257,7 @@ export function BadLink({ from }: { from: string }) {
         <Caption className="mt-3">Nothing has moved. The gift is safe.</Caption>
       </div>
       <BottomActions>
-        <LinkButton href={whatsappShareUrl(`Hi ${from}, the Dash link didn't open. Can you send it again?`)} target="_blank" rel="noopener noreferrer"><ChatIcon />Message {from}</LinkButton>
+        <LinkButton href={whatsappShareUrl(`${greet(from)} the Dash link didn't open. Can you send it again?`)} target="_blank" rel="noopener noreferrer"><ChatIcon />Message {from}</LinkButton>
       </BottomActions>
     </Screen>
   );
@@ -233,8 +272,8 @@ export function PinEntry({ from, busy, error, onSubmit }: { from: string; busy: 
       <form className="flex flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); if (ok) onSubmit(pin); }}>
         <div className="flex flex-1 flex-col items-center justify-center text-center enter">
           <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-secondary text-3xl text-secondary-foreground">#</span>
-          <h1 className="title mt-5">{from} locked this gift with a PIN</h1>
-          <p className="mt-2 text-muted-foreground">{from} will tell you the 4 numbers by call or SMS.</p>
+          <h1 className="title mt-5">{capFirst(from)} locked this gift with a PIN</h1>
+          <p className="mt-2 text-muted-foreground">{capFirst(from)} will tell you the 4 numbers by call or SMS.</p>
           <label htmlFor="gift-pin" className="sr-only">PIN</label>
           <input id="gift-pin" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={4} value={pin}
             onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} aria-describedby="gift-pin-msg" aria-invalid={!!error}
@@ -245,7 +284,7 @@ export function PinEntry({ from, busy, error, onSubmit }: { from: string; busy: 
         </div>
         <BottomActions>
           <Button type="submit" disabled={!ok || busy}>{busy ? 'Checking…' : 'Open my gift'}</Button>
-          <LinkButton variant="link" href={whatsappShareUrl(`Hi ${from}, what's the PIN for the Dash?`)} target="_blank" rel="noopener noreferrer">Ask {from} for the PIN</LinkButton>
+          <LinkButton variant="link" href={whatsappShareUrl(`${greet(from)} what's the PIN for the Dash?`)} target="_blank" rel="noopener noreferrer">Ask {from} for the PIN</LinkButton>
         </BottomActions>
       </form>
     </Screen>
@@ -268,20 +307,25 @@ export function NothingMoved({ message, onRetry, onPickOther }: { message?: stri
   );
 }
 
-export function DemoBanner({ onExit }: { onExit?: () => void }) {
+export function DemoBanner({ onExit, label = 'Demo gift · no money moves' }: { onExit?: () => void; label?: string }) {
   return (
-    <div className="mb-2 flex min-h-12 items-center justify-between rounded-[14px] bg-accent px-3.5 text-sm font-semibold text-accent-foreground">
-      <span>Demo gift · no money moves</span>
+    <div className="mb-2 flex min-h-12 items-center justify-between gap-3 rounded-[14px] bg-accent px-3.5 text-sm font-semibold text-accent-foreground">
+      <span>{label}</span>
       {onExit ? <a href="/" onClick={onExit} className="min-h-12 content-center underline underline-offset-[3px]">Exit</a> : <a href="/" className="min-h-12 content-center underline underline-offset-[3px]">Exit</a>}
     </div>
   );
 }
 
-export function DemoResult({ pick, plan, onAnother }: { pick: Pick; plan: ClaimPlanResponse; onAnother: () => void }) {
+export function DemoResult({ pick, plan, giftPubkey, onAnother, onContinue }: {
+  pick: Pick; plan: ClaimPlanResponse; giftPubkey: string; onAnother: () => void;
+  /** Walk on through the rest of the receiver's screens (demo versions: no wallet, no money). */
+  onContinue?: () => void;
+}) {
   const ok = plan.sim?.ok !== false;
   const w = words(pick);
   const unitNgn = plan.expectedOutUi > 0 ? plan.expectedNgn / plan.expectedOutUi : null;
   const showcase = process.env.NEXT_PUBLIC_SHOWCASE_TX;
+  const unit = pick.symbol || 'tokens';
   return (
     <Screen>
       <DemoBanner />
@@ -301,18 +345,21 @@ export function DemoResult({ pick, plan, onAnother }: { pick: Pick; plan: ClaimP
       <ul className="enter-2 mt-5 flex flex-col rounded-[20px] border border-border bg-card px-4 py-1.5">
         <DemoRow ok label="Price from CoinGecko" value={unitNgn ? `${formatNairaPrice(unitNgn)} a ${w.one}` : '--'} />
         <DemoRow ok={!!plan.route} label="Route found (Jupiter)" value={plan.route || '--'} />
-        <DemoRow ok={ok} label="Promise check passed" value={`${formatQty(plan.expectedOutUi)} ≥ ${formatQty(plan.floorUi)}`} />
+        <DemoRow ok={ok} label="Promise check passed" value={`${formatQty(plan.expectedOutUi)} ${unit} ≥ ${formatQty(plan.floorUi)} ${unit}`} />
         <DemoRow ok={ok} label="Gift empties to zero" value={ok ? '0 left' : '--'} />
       </ul>
       <details className="mt-4 rounded-[20px] border border-border bg-card p-4 text-[15px] leading-[22px]">
         <summary className="min-h-8 cursor-pointer font-[650]">For the curious</summary>
         <p className="mt-2 text-muted-foreground">
-          We built the real claim transaction for the showcase gift and ran it with <code className="font-mono text-[13px]">simulateTransaction</code> on mainnet.
-          A Lighthouse check inside it refuses any fill below the promise ({formatQty(plan.floorUi)} {pick.symbol}, worth at least {formatNaira(floorNaira100(plan.floorNgn))}).
+          {SHOWCASE_GIFT_PUBKEY
+            ? <>We built the real claim transaction for the showcase gift and ran it with <code className="font-mono text-[13px]">simulateTransaction</code> on mainnet.</>
+            : <>Simulated against a public stand-in wallet holding USDC (no showcase gift funded yet). We built the same claim transaction a gift would use and ran it with <code className="font-mono text-[13px]">simulateTransaction</code> on mainnet. Nothing was signed or sent.</>}
+          {' '}A Lighthouse check inside it refuses any fill below the promise: {formatQty(plan.floorUi)} {unit}, worth {formatPromise(plan.floorNgn)}.
           {' '}{plan.sim?.unitsConsumed ? `Compute used: ${plan.sim.unitsConsumed.toLocaleString('en-US')}. ` : ''}Size: {plan.sizeBytes} of 1,232 bytes.
         </p>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[12.5px] leading-[18px]">
           {[
+            [SHOWCASE_GIFT_PUBKEY ? 'showcase gift' : 'stand-in wallet', giftPubkey],
             ['route', plan.route || '--'],
             ['tx size', `${plan.sizeBytes} / 1232 bytes`],
             ['lighthouse floor', `${plan.floorRaw} raw ${pick.symbol} (assertAccountDelta, at least)`],
@@ -329,7 +376,12 @@ export function DemoResult({ pick, plan, onAnother }: { pick: Pick; plan: ClaimP
         <p className="mt-2 text-muted-foreground">Run it yourself: <code className="font-mono text-[13px]">pnpm demo-claim --pick {pick.symbol}</code></p>
       </details>
       <BottomActions>
-        <Button onClick={onAnother}>Try another pick</Button>
+        {ok && onContinue ? (
+          <>
+            <Button onClick={onContinue}>Next: where to keep it (demo)</Button>
+            <Button variant="ghost" onClick={onAnother}>Try another pick</Button>
+          </>
+        ) : <Button onClick={onAnother}>Try another pick</Button>}
         {showcase ? <LinkButton variant="ghost" href={`https://solscan.io/tx/${showcase}`} target="_blank" rel="noopener noreferrer">See a real gift on Solscan ↗</LinkButton> : null}
       </BottomActions>
     </Screen>

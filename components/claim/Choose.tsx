@@ -1,6 +1,6 @@
 'use client';
 // "How do you want it?" Choice cards are a radiogroup. Badge lines show on the picked card.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
 import type { Pick, PickQuote } from '@/lib/types';
 import type { BadgeResponse, HistoryResponse } from '@/lib/api-contract';
@@ -29,32 +29,35 @@ export function BadgeLines({ badge }: { badge?: BadgeResponse | null }) {
 }
 
 // ---- 6-month naira history (Tier 2) ----
-// One request per pick per page load, only once the card scrolls into view. Any failure hides the line.
+// The data was always there; the line sat blank because it only asked once the card scrolled into view, and a cold
+// server can take several seconds per pick (gold shares need two CoinGecko calls). So: prefetch every pick as soon
+// as the choice screen opens (the cards behind "more" are ready when they appear), show a skeleton while waiting,
+// and retry a failed fetch once (a dropped request no longer hides the line for the whole visit).
 const historyCache = new Map<string, Promise<HistoryResponse | null>>();
 const loadHistory = (id: string) => {
   let p = historyCache.get(id);
-  if (!p) { p = getHistory(id, 180).catch(() => null); historyCache.set(id, p); }
+  if (!p) {
+    p = getHistory(id, 180)
+      .catch(() => new Promise<HistoryResponse>((ok) => setTimeout(ok, 1500)).then(() => getHistory(id, 180)))
+      .catch(() => null);
+    historyCache.set(id, p);
+  }
   return p;
 };
+export const prefetchHistory = (ids: string[]) => { ids.forEach((id) => { void loadHistory(id); }); };
 function HistoryLine({ pickId, amountNgn, nowPriceNgn }: { pickId: string; amountNgn: number; nowPriceNgn?: number }) {
-  const ref = useRef<HTMLParagraphElement>(null);
   const [hist, setHist] = useState<HistoryResponse | null | undefined>(undefined);
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
     let live = true;
-    const go = () => { void loadHistory(pickId).then((h) => { if (live) setHist(h); }); };
-    if (typeof IntersectionObserver === 'undefined') { go(); return () => { live = false; }; }
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); go(); } }, { rootMargin: '200px' });
-    io.observe(el);
-    return () => { live = false; io.disconnect(); };
+    void loadHistory(pickId).then((h) => { if (live) setHist(h); });
+    return () => { live = false; };
   }, [pickId]);
   const v = hist ? sixMonthValue(hist.points, amountNgn, nowPriceNgn) : null;
   if (hist === null || (hist && v == null)) return null;
   const up = v != null && v >= amountNgn;
   return (
-    <p ref={ref} className="col-span-3 min-h-5 text-[13px] leading-5 text-muted-foreground">
-      {v == null ? '\u00a0' : (
+    <p className="col-span-3 min-h-5 text-[13px] leading-5 text-muted-foreground">
+      {v == null ? <Skeleton className="w-56" /> : (
         <>{formatNaira(amountNgn)} of this 6 months ago would be <span className={cx('tabular font-semibold', up ? 'text-up' : 'text-down')}>{formatNaira(Math.round(v / 10) * 10)}</span> today</>
       )}
     </p>
@@ -105,6 +108,7 @@ export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSe
   banner?: React.ReactNode; onBack?: () => void;
 }) {
   const [more, setMore] = useState(false);
+  useEffect(() => { prefetchHistory(picks.filter((p) => findPick(p.id)).map((p) => p.id)); }, [picks]);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [mint, setMint] = useState('');
   const [mintErr, setMintErr] = useState<string | null>(null);

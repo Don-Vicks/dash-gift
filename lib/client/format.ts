@@ -30,6 +30,15 @@ export function formatMinimum(n: number | null | undefined): string {
   return `at least ${formatNaira(floorNaira100(n))}`;
 }
 
+/** Why the floor sits below the quote: the one wording used wherever the promise is stated. */
+export const PROMISE_BASIS = 'CoinGecko price, less a 1.5% buffer';
+
+/** "at least ₦19,700 (CoinGecko price, less a 1.5% buffer)" */
+export function formatPromise(n: number | null | undefined): string {
+  if (!ok(n)) return DASHES;
+  return `${formatMinimum(n)} (${PROMISE_BASIS})`;
+}
+
 /** Receipt value: exact received value rounded to the nearest ₦10 ("₦20,140"). */
 export function formatNairaReceived(n: number | null | undefined): string {
   if (!ok(n)) return DASHES;

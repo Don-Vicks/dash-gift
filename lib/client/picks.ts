@@ -19,8 +19,9 @@ const WORDS: Record<string, Words> = {
   tslax: { card: 'Tesla shares (digital)', short: 'Tesla', receipt: 'Tesla shares', one: 'share', many: 'shares', mark: 'T' },
   nvdax: { card: 'Nvidia shares (digital)', short: 'Nvidia', receipt: 'Nvidia shares', one: 'share', many: 'shares', mark: 'N' },
   spyx: { card: 'S&P 500 (digital)', short: 'S&P 500', receipt: 'S&P 500 shares', one: 'share', many: 'shares', mark: 'S&P' },
-  gldx: { card: 'Gold (digital)', short: 'Gold', receipt: 'Gold', one: 'share', many: 'shares', mark: 'Au' },
-  paxg: { card: 'Gold, PAX Gold', short: 'Gold', receipt: 'PAX Gold', one: 'ounce', many: 'ounces', mark: 'Au' },
+  // Two gold cards, priced per share and per ounce: the names say which is which.
+  gldx: { card: 'Gold (share-backed)', short: 'Gold shares', receipt: 'Gold shares', one: 'share', many: 'shares', mark: 'Au' },
+  paxg: { card: 'Gold (1 oz token)', short: 'PAX Gold', receipt: 'PAX Gold', one: 'ounce', many: 'ounces', mark: 'Au' },
   usdy: { card: 'US Treasury bills', short: 'T-bills', receipt: 'US Treasury bills', one: 'unit', many: 'units', mark: 'T' },
 };
 

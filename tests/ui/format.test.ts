@@ -55,3 +55,23 @@ describe('sixMonthValue', () => {
     expect(sixMonthValue(undefined, 20_000)).toBeNull();
   });
 });
+
+import { capFirst, greet, senderName } from '@/lib/client/sender';
+describe('sender name fallback', () => {
+  it('never says Someone', () => {
+    expect(senderName(undefined)).toBe('your friend');
+    expect(senderName('  ')).toBe('your friend');
+    expect(senderName('Someone')).toBe('your friend');
+    expect(senderName(' Ada ')).toBe('Ada');
+    expect(capFirst(senderName(''))).toBe('Your friend');
+    expect(greet(senderName(''))).toBe('Hi,');
+    expect(greet('Ada')).toBe('Hi Ada,');
+  });
+});
+
+import { formatPromise } from '@/lib/client/format';
+describe('formatPromise', () => {
+  it('states the floor and its basis in one wording', () => {
+    expect(formatPromise(19_745)).toBe('at least ₦19,700 (CoinGecko price, less a 1.5% buffer)');
+  });
+});

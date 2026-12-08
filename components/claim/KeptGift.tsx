@@ -13,6 +13,7 @@ import { decodeFragment, forgetLinkSeed, keypairFromSeed, newSeed, recallLinkSee
 import { formatDateWAT, formatNaira, formatPct, formatTimeWAT, nairaAria, priceNgnAt } from '@/lib/client/format';
 import { keptLink } from '@/lib/client/links';
 import { findPick, words } from '@/lib/client/picks';
+import { senderName } from '@/lib/client/sender';
 import { findKept, upsertKept, type KeptGift as Kept } from '@/lib/client/storage';
 import { ApiError, claimSubmit, getHistory, getHolding, getHoldingSince, getQuotes, holdingSend } from '@/lib/client/api';
 import { signWithKey } from '@/lib/client/tx';
@@ -35,6 +36,8 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
   const [progress, setProgress] = useState<{ n: number; total: number } | null>(null);
   const [leftBehind, setLeftBehind] = useState(0);
   const [cashing, setCashing] = useState(false);
+  // Opened on a new phone, the claim date is unknown until the chain says (so no made-up "today").
+  const [dateKnown, setDateKnown] = useState(true);
   const seen = useRef(false);
 
   useEffect(() => {
@@ -51,6 +54,7 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
       // Opened on a new phone: remember it here too. Amount at claim time is unknown on this device.
       k = { pubkey: pk, seed: bs58.encode(seed), link: `${window.location.origin}/k/${pk}${window.location.search}#${bs58.encode(seed)}`, pickId: pickId ?? 'usdc', from, claimedAt: Date.now(), saved: true };
       upsertKept(k);
+      setDateKnown(false);
     }
     setKept(k);
     setState('ok');
@@ -89,6 +93,7 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
         const nk = { ...kept, ngnAtClaim: tok.uiAmount * unit, qtyUi: kept.qtyUi ?? tok.uiAmount, claimedAt: (h.since.blockTime ?? h.since.priceTs) * 1000 };
         upsertKept(nk);
         setKept(nk);
+        setDateKnown(true);
       }
     })().catch(() => undefined);
   }, [state, kept, pk]);
@@ -192,6 +197,23 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
   const pct = nowNgn != null && thenNgn ? formatPct(((nowNgn - thenNgn) / thenNgn) * 100) : null;
   const empty = holding != null && holding.lamports === 0 && holding.tokens.every((t) => t.amountRaw === '0');
 
+  // The key holds nothing (cashed out or sent on, here or on another phone): no ₦0 chart, no buttons that can't work.
+  if (empty && (mode === 'view' || mode === 'error')) {
+    return (
+      <Screen>
+        <Wordmark />
+        <div className="flex flex-1 flex-col items-center justify-center text-center enter">
+          <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-muted text-3xl text-muted-foreground">○</span>
+          <h1 className="title mt-5">This link is empty</h1>
+          <p className="mt-2 text-muted-foreground">It was cashed out or sent on. There&apos;s nothing left to keep here.</p>
+        </div>
+        <BottomActions>
+          <LinkButton href="/">Go to Dash home</LinkButton>
+        </BottomActions>
+      </Screen>
+    );
+  }
+
   if (mode === 'sent-on') {
     return (
       <Screen>
@@ -241,9 +263,9 @@ export function KeptGift({ pk, from, pickId }: { pk: string; from?: string; pick
 
   return (
     <Screen>
-      <Wordmark><span className="text-sm text-muted-foreground">From {kept.from ?? from ?? 'a friend'} · {formatDateWAT(kept.claimedAt)}</span></Wordmark>
+      <Wordmark><span className="text-sm text-muted-foreground">From {senderName(kept.from ?? from)}{dateKnown ? ` · ${formatDateWAT(kept.claimedAt)}` : ''}</span></Wordmark>
       <div className="enter pt-8">
-        <p className="text-lg text-muted-foreground">{empty ? 'This link is empty now' : `Your ${w.short} gift is now worth`}</p>
+        <p className="text-lg text-muted-foreground">Your {w.short} gift is now worth</p>
         <p className="title-xl mt-1" aria-label={nairaAria(nowNgn)}>{nowNgn == null ? <Skeleton className="h-12 w-48" /> : formatNaira(nowNgn)}</p>
         {pct && !empty ? (
           <p className={cx('tabular mt-1 font-semibold', pct.dir === 'up' && 'text-up', pct.dir === 'down' && 'text-down')}>

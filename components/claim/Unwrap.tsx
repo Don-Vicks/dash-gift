@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BottomActions, Button, Caption, Screen, Skeleton } from '@/components/ui';
 import { formatNaira, nairaAria } from '@/lib/client/format';
+import { capFirst } from '@/lib/client/sender';
 
 function useCountUp(target: number | null, run: boolean, ms = 700) {
   const [v, setV] = useState(0);
@@ -40,7 +41,7 @@ export function Unwrap({ from, message, ngn, onNext, banner }: {
     <Screen>
       {banner}
       <div className="pt-8 text-center enter">
-        <p className="text-base font-medium text-muted-foreground">{from} sent you a Dash</p>
+        <p className="text-base font-medium text-muted-foreground">{capFirst(from)} sent you a Dash</p>
         {!open ? (
           <p className="title-xl mt-1" aria-label={nairaAria(ngn)}>{ngn == null ? <Skeleton className="h-12 w-48" /> : formatNaira(ngn)}</p>
         ) : (

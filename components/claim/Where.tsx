@@ -28,14 +28,17 @@ function Option({ selected, onSelect, title, tag, children }: { selected: boolea
   );
 }
 
-export function Where({ pickName, giftNgn, streetNgn, where, setWhere, bankAddr, setBankAddr, exchange, setExchange, onNext, onBack, phantomAvailable }: {
+export function Where({ pickName, giftNgn, streetNgn, where, setWhere, bankAddr, setBankAddr, exchange, setExchange, onNext, onBack, phantomAvailable, banner, demo }: {
   pickName: string; giftNgn: number | null; streetNgn: number | null; where: WhereKind; setWhere: (w: WhereKind) => void;
   bankAddr: string; setBankAddr: (s: string) => void; exchange: string; setExchange: (s: string) => void;
   onNext: () => void; onBack: () => void; phantomAvailable: boolean;
+  banner?: React.ReactNode;
+  /** Demo: every option is shown, nothing connects and no address is asked for. */
+  demo?: boolean;
 }) {
   const [addrErr, setAddrErr] = useState<string | null>(null);
   const next = () => {
-    if (where === 'bank') {
+    if (where === 'bank' && !demo) {
       try { new PublicKey(bankAddr.trim()); } catch { setAddrErr("That address doesn't look right. Copy it again from your app."); return; }
     }
     setAddrErr(null);
@@ -43,6 +46,7 @@ export function Where({ pickName, giftNgn, streetNgn, where, setWhere, bankAddr,
   };
   return (
     <Screen>
+      {banner}
       <BackButton onClick={onBack} />
       <p className="text-sm font-medium text-muted-foreground">{pickName} · {formatNaira(giftNgn)}</p>
       <h1 className="title mt-1">Where should we keep it?</h1>
@@ -52,7 +56,7 @@ export function Where({ pickName, giftNgn, streetNgn, where, setWhere, bankAddr,
         <Option selected={where === 'link'} onSelect={() => setWhere('link')} title="Keep it in this link" tag="Easiest">
           No app needed. We&apos;ll help you save the link to your own WhatsApp chat, so it&apos;s always there.
         </Option>
-        {phantomAvailable ? (
+        {phantomAvailable || demo ? (
           <Option selected={where === 'phantom'} onSelect={() => setWhere('phantom')} title="I already have Phantom">
             Send it to the Phantom app on this phone.
           </Option>
@@ -62,7 +66,13 @@ export function Where({ pickName, giftNgn, streetNgn, where, setWhere, bankAddr,
         </Option>
       </div>
 
-      {where === 'bank' ? (
+      {demo && where === 'phantom' ? (
+        <Note className="enter mt-4">In a real gift, Phantom would ask you to connect here. This is a demo, so no wallet connects.</Note>
+      ) : null}
+      {demo && where === 'bank' ? (
+        <Note className="enter mt-4">In a real gift, you&apos;d pick Yellow Card, Breet or Quidax and paste its USDC (Solana) address here. This is a demo, so there&apos;s nothing to paste.</Note>
+      ) : null}
+      {where === 'bank' && !demo ? (
         <div className="enter mt-4 flex flex-col gap-3">
           <div role="radiogroup" aria-label="Your cash-out app" className="flex flex-wrap gap-2">
             {EXCHANGES.map((x) => (
@@ -80,16 +90,22 @@ export function Where({ pickName, giftNgn, streetNgn, where, setWhere, bankAddr,
       ) : null}
 
       <BottomActions>
-        <Button onClick={next} disabled={where === 'bank' && !bankAddr.trim()}>Next</Button>
+        <Button onClick={next} disabled={where === 'bank' && !demo && !bankAddr.trim()}>{demo ? (where === 'link' ? 'Next: save first (demo)' : 'Next: see the receipt (demo)') : 'Next'}</Button>
       </BottomActions>
     </Screen>
   );
 }
 
 /** "Save first, then open": the new link goes to her own WhatsApp before anything moves. */
-export function SaveFirst({ link, saved, onSave, onNext, onBack, from }: { link: string; saved: boolean; onSave: () => void; onNext: () => void; onBack: () => void; from: string }) {
+export function SaveFirst({ link, saved, onSave, onNext, onBack, from, banner, demo }: {
+  link: string; saved: boolean; onSave: () => void; onNext: () => void; onBack: () => void; from: string;
+  banner?: React.ReactNode;
+  /** Demo: the save button only marks it saved; nothing opens WhatsApp. */
+  demo?: boolean;
+}) {
   return (
     <Screen>
+      {banner}
       <BackButton onClick={onBack} />
       <h1 className="title">First, save your link</h1>
       <p className="mt-2 text-muted-foreground">Your gift will live in a new link that only you have. Send it to yourself on WhatsApp so it&apos;s always there.</p>
@@ -100,10 +116,14 @@ export function SaveFirst({ link, saved, onSave, onNext, onBack, from }: { link:
       <Note className="mt-5">Treat the link like cash in an envelope. Don&apos;t forward it to anyone, not even {from}.</Note>
       <p className="mt-3 break-all rounded-[14px] bg-muted p-3 text-[13px] leading-[18px] text-muted-foreground" aria-label="Your new link">{link}</p>
       <BottomActions>
+        {demo ? (
+          <Button onClick={onSave} variant={saved ? 'ghost' : 'primary'}>{saved ? 'Saved (demo)' : 'Save to my WhatsApp (demo)'}</Button>
+        ) : (
         <a href={whatsAppSelf(link, from)} target="_blank" rel="noopener noreferrer" onClick={onSave}
           className={cx('inline-flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-[14px] px-[18px] font-[650]', saved ? 'border-[1.5px] border-input text-primary' : 'bg-primary text-primary-foreground shadow-[var(--primary-shadow)]')}>
           {saved ? 'Saved. Send it again' : 'Save to my WhatsApp'}
         </a>
+        )}
         <Button onClick={onNext} disabled={!saved} variant={saved ? 'primary' : 'soft'}>I saved it. Next</Button>
       </BottomActions>
     </Screen>

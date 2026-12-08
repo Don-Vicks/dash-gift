@@ -1,11 +1,12 @@
 'use client';
 // The receiver's flow. mode "real" = /g/[pk] (gift key from the #fragment); mode "demo" = /demo (stand_in simulation, no money).
 // Unwrap → Choose → (Refused) → Where → (Save first) → Promise → Working → Receipt → Thank you.
+// Demo: Unwrap → Choose → Promise → simulated result → Where → (Save first) → Receipt → Thank you, all marked demo.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keypair } from '@solana/web3.js';
 import bs58 from 'bs58';
 import type { Pick } from '@/lib/types';
-import type { BadgeResponse, ClaimPlanRequest, ClaimPlanResponse } from '@/lib/api-contract';
+import type { BadgeResponse, ClaimPlanRequest, ClaimPlanResponse, GiftHistory } from '@/lib/api-contract';
 import { ApiError, claimPlan, claimSubmit, getBadge, getGift, getQuotes, rawToUi } from '@/lib/client/api';
 import { decodeFragment, forgetLinkSeed, fullLinkWithSeed, keypairFromSeed, newSeed, pinKeypairAsync, recallLinkSeed, rememberLinkSeed } from '@/lib/client/gift';
 import { keptLink as buildKeptLink } from '@/lib/client/links';
@@ -13,12 +14,13 @@ import { ALL_PICKS, findPick, words } from '@/lib/client/picks';
 import { findKept, listKept, upsertKept } from '@/lib/client/storage';
 import { signWithKey } from '@/lib/client/tx';
 import { useMarket } from '@/lib/client/useMarket';
+import { senderName } from '@/lib/client/sender';
 import { SHOWCASE_GIFT_PUBKEY, SIM_STANDIN_WALLET } from '@/lib/solana/constants';
 import { Screen, Skeleton } from '@/components/ui';
 import { Unwrap } from './Unwrap';
 import { Choose, Refused } from './Choose';
 import { PhantomConnect, SaveFirst, Where, type WhereKind } from './Where';
-import { BadLink, PinEntry, DemoBanner, DemoResult, NothingMoved, Opened, PriceMovedSheet, PromiseScreen, Receipt, ThankYou, Working, expiresAtMs } from './Screens';
+import { BadLink, PinEntry, DemoBanner, DemoResult, GiftEmpty, NothingMoved, Opened, PriceMovedSheet, PromiseScreen, Receipt, ThankYou, Working, expiresAtMs } from './Screens';
 
 type Step =
   | 'loading' | 'badlink' | 'pin' | 'opened' | 'unwrap' | 'choose' | 'refused' | 'where' | 'phantom' | 'save'
@@ -36,7 +38,7 @@ function errorWords(e: unknown): { code?: string; text: string } {
   return { text: 'Something got in the way. You can try again now.' };
 }
 
-export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', message, ngnHint, seed: seedProp, planner, onEmpty, onClaimed, pageLink, pinLocked = false }: {
+export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Victor', message, ngnHint, seed: seedProp, planner, onEmpty, onClaimed, pageLink, pinLocked = false }: {
   mode: 'real' | 'demo'; giftPubkey?: string; from?: string; message?: string; ngnHint?: number;
   /** Spray: called once the claim confirms (the one-share-per-phone mark goes on only then). */
   onClaimed?: (signature: string) => void;
@@ -52,6 +54,9 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
   onEmpty?: () => void;
 }) {
   const demo = mode === 'demo';
+  // No f= on the link (or the page's "Someone" stand-in): "your friend", never "Someone".
+  const from = senderName(fromProp);
+  const [emptyWhy, setEmptyWhy] = useState<GiftHistory | undefined>();
   const market = useMarket();
   const [step, setStep] = useState<Step>('loading');
   const [giftKey, setGiftKey] = useState<Keypair | null>(null);
@@ -87,7 +92,14 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
   const ownsSeed = !demo && !seedProp && !!pathPubkey;
   const keepSeed = () => { if (ownsSeed && seedRef.current) rememberLinkSeed('gift', pathPubkey!, seedRef.current.seed); };
   const dropSeed = () => { if (ownsSeed) forgetLinkSeed('gift', pathPubkey!); };
-  const gone = () => { dropSeed(); if (onEmpty) onEmpty(); else setStep('opened'); };
+  // Empty key: say why if the chain can tell (never funded / taken back / opened). Without a reason, ask once.
+  const gone = (why?: GiftHistory) => {
+    dropSeed();
+    if (onEmpty) { onEmpty(); return; }
+    setEmptyWhy(why);
+    setStep('opened');
+    if (!why && giftPubkey) getGift(giftPubkey).then((g) => { if (g.history) setEmptyWhy(g.history); }).catch(() => undefined);
+  };
 
   // Read the gift on chain once the key is known.
   const openGift = async (kp: Keypair, isLive: () => boolean = () => true) => {
@@ -97,7 +109,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
     try {
       const g = await getGift(kp.publicKey.toBase58());
       if (!isLive()) return;
-      if (g.claimed || g.usdcRaw === '0') { gone(); return; }
+      if (g.claimed || g.usdcRaw === '0') { gone(g.history); return; }
       setUsdcRaw(g.usdcRaw);
       setStep('unwrap');
     } catch (e) {
@@ -243,6 +255,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
   };
 
   const afterWhere = () => {
+    if (demo) { setSaved(false); setStep(where === 'link' ? 'save' : 'receipt'); return; }
     if (where === 'link') {
       if (!newKey) { const seed = newSeed(); setNewKey({ seed, kp: keypairFromSeed(seed) }); }
       setStep('save');
@@ -254,6 +267,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
   const keptLinkStr = newKey && !demo ? buildKeptLink(newKey.kp.publicKey.toBase58(), newKey.seed, { from, pick: pick?.id }) : undefined;
 
   const onSaved = () => {
+    if (demo) { setSaved(true); return; }
     if (!newKey || !keptLinkStr || !pick) return;
     setSaved(true);
     upsertKept({
@@ -342,7 +356,10 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
       );
     case 'badlink': return <BadLink from={from} />;
     case 'pin': return <PinEntry from={from} busy={pinBusy} error={pinError} onSubmit={(pin) => void onPin(pin)} />;
-    case 'opened': return <Opened from={from} keptHref={keptHref} />;
+    case 'opened':
+      // This phone opened it, or the chain shows a claim: the "already opened" screen. Otherwise never funded /
+      // taken back / unknown (neutral): none of those suggest someone else took it.
+      return keptHref || emptyWhy === 'opened' ? <Opened from={from} keptHref={keptHref} /> : <GiftEmpty from={from} why={emptyWhy} />;
     case 'unwrap': return <Unwrap from={from} message={message} ngn={giftNgn} onNext={() => setStep('choose')} banner={banner} />;
     case 'choose':
       return (
@@ -356,11 +373,16 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
       return (
         <Where pickName={pick ? words(pick).short : ''} giftNgn={giftNgn} streetNgn={streetNgn} where={where} setWhere={setWhere}
           bankAddr={bankAddr} setBankAddr={setBankAddr} exchange={exchange} setExchange={setExchange}
-          onNext={afterWhere} onBack={() => setStep('choose')} phantomAvailable={!demo} />
+          onNext={afterWhere} onBack={() => setStep(demo ? 'demo-result' : 'choose')} phantomAvailable={!demo}
+          demo={demo} banner={demo ? <DemoBanner label="Demo · where to keep it · no money moves" /> : undefined} />
       );
     case 'phantom':
       return <PhantomConnect pageLink={giftLinkFull} onBack={() => { setWhere('link'); setStep('where'); }} onKey={setPhantomKey} />;
     case 'save':
+      if (demo) {
+        return <SaveFirst demo link="In a real gift, your own private link shows here." saved={saved} onSave={onSaved} onNext={() => setStep('receipt')}
+          onBack={() => setStep('where')} from={from} banner={<DemoBanner label="Demo · save first · no money moves" />} />;
+      }
       return keptLinkStr ? <SaveFirst link={keptLinkStr} saved={saved} onSave={onSaved} onNext={() => void toPromise()} onBack={() => setStep('where')} from={from} /> : null;
     case 'promise':
       return plan && p ? (
@@ -375,13 +397,25 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from = 'Victor', messa
       ) : null;
     case 'working': return p ? <Working pick={p} step={workStep} /> : null;
     case 'receipt':
+      if (demo) {
+        if (!p || !plan) return null;
+        // Cash out turns the gift into dollars (Where says so), so the demo receipt shows the gift's dollars.
+        const bank = where === 'bank';
+        const rp = bank ? findPick('usdc')! : p;
+        return (
+          <Receipt demo pick={rp} receivedNgn={bank ? giftNgn ?? plan.p.expectedNgn : plan.p.expectedNgn} receivedUi={bank ? giftUsd ?? 0 : plan.p.expectedOutUi}
+            floorNgn={plan.p.floorNgn} priceTs={plan.p.priceTs} keptIn={where} exchange={exchange} from={from} onNext={() => setStep('thanks')} />
+        );
+      }
       return p && plan && result ? (
         <Receipt pick={p} receivedNgn={result.receivedNgn} receivedUi={result.receivedUi} floorNgn={plan.p.floorNgn} priceTs={plan.p.priceTs}
           keptIn={where} exchange={exchange} signature={result.signature} keptLink={keptLinkStr} from={from} onNext={() => setStep('thanks')} />
       ) : null;
-    case 'thanks': return p && result ? <ThankYou from={from} receivedNgn={result.receivedNgn} pick={p} /> : null;
+    case 'thanks':
+      if (demo) return p && plan ? <ThankYou demo from={from} receivedNgn={where === 'bank' ? giftNgn ?? plan.p.expectedNgn : plan.p.expectedNgn} pick={where === 'bank' ? findPick('usdc')! : p} /> : null;
+      return p && result ? <ThankYou from={from} receivedNgn={result.receivedNgn} pick={p} /> : null;
     case 'demo-result':
-      return p && plan ? <DemoResult pick={p} plan={plan.p} onAnother={() => { setPlan(null); setStep('choose'); }} /> : null;
+      return p && plan ? <DemoResult pick={p} plan={plan.p} giftPubkey={giftPubkey} onAnother={() => { setPlan(null); setStep('choose'); }} onContinue={() => setStep('where')} /> : null;
     case 'error':
       return <NothingMoved message={err} onRetry={() => { if (usdcRaw && pick) void toPromise(); else { setStep('loading'); setLoadKey((k) => k + 1); } }} onPickOther={() => { if (usdcRaw) setStep('choose'); else { setStep('loading'); setLoadKey((k) => k + 1); } }} />;
   }
