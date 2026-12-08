@@ -40,7 +40,7 @@ The receiver is the hero. They need no app, no wallet and no crypto words. They 
 
 ## Claims to commands
 
-Every row is a command that needs no keys and no funds. They read mainnet and simulate; nothing is submitted. Results below were run on 7 Dec 2026 against the public RPC, without a CoinGecko key (so prices came from the dated fixtures).
+Every row is a command that needs no keys and no funds. They read mainnet and simulate; nothing is submitted. Results below were run on 7 Dec 2026 against the public RPC, without a CoinGecko key. Without a key, USD prices for every pick (Apple and other xStocks, SOL, PAXG, USDY) come live from CoinGecko's keyless onchain endpoint; only the naira rate comes from the dated fixtures. `pnpm demo-claim` prints both sources, for example `USD price: live CoinGecko at <time>; naira rate: fixture from 7 Dec 2026`. A free CoinGecko Demo key (`COINGECKO_API_KEY` with `COINGECKO_PLAN=demo`) makes everything live.
 
 | Claim | Command | Expected | Result (7 Dec 2026) |
 |---|---|---|---|
@@ -70,10 +70,10 @@ Hackathon prototype. No legal or licensing work has been done.
 | Claim transaction on mainnet, live with real money | Not done yet. First real-money claim is pending |
 | `pnpm verify-claim` | Code and unit tests exist. Needs a real claim signature, so not yet run on a live claim |
 | Real gifts claimed by real people | Pending. See [PILOT.md](PILOT.md); filled in only when it happens |
-| CoinGecko live data | Works on the Demo plan. The Analyst key is optional. Without a key, dated fixtures are used for the demo and simulations; real claims and cash-outs need a live price (`pnpm attack stale-price`) |
+| CoinGecko live data | Works on the Demo plan. The Analyst key is optional. Without a key, USD prices are live through the keyless onchain endpoint and the naira rate comes from dated fixtures; real claims and cash-outs need both live (`pnpm attack stale-price`) |
 | PIN-locked links (`attack wrong-pin`) | Works: wrong PIN shows "That PIN doesn't open this gift" |
 | Try-it Blink (`/api/actions/claim/[pk]`, `/actions.json`) | A Blink, not a claim: the viewer spends about ₦2,000 of their own USDC into the pick they choose, with the same Lighthouse floor. Gift secrets live in link fragments, which a Blink cannot carry. Works in mainnet simulation (Apple shares 1,042 B, SOL 785 B, Dollars 329 B; 7 Dec 2026). Registration in the Dialect registry pending. See [lib/blink/README.md](lib/blink/README.md) |
-| SOL pick (checked with the receiver's lamport balance) | Built; verify with `pnpm demo-claim --pick sol` |
+| SOL pick (checked with the receiver's lamport balance) | Works in mainnet simulation, keyless with a live price (8 Dec 2026: 14.2 USDC, receive 0.2371 SOL ≥ floor 0.2312). Verify with `pnpm demo-claim --pick sol` |
 | Not planned: Ask / chip-in, embed widget, WebSocket quotes | Cut on purpose |
 
 Known limits:
@@ -99,7 +99,7 @@ Every price, rate and safety line comes from CoinGecko. The browser never calls 
 
 - **The promise comes from CoinGecko.** `floor = USDC amount / CoinGecko price x (1 - 1.5%)`, in raw units. The price and time go in the on-chain memo, so anyone can recompute the floor later.
 - **Plans.** `COINGECKO_PLAN=demo` works. `pro` uses the Analyst key. No endpoint here needs Analyst.
-- **Keyless.** With no key, `/simple` and `/coins` calls are served from dated fixtures (`source: "fixture"`). Onchain calls try GeckoTerminal's public API, then fall back to fixtures. `COINGECKO_OFFLINE=1` forces fixtures. Fixtures serve the demo, simulations and display only: a real claim or cash-out refuses a fixture price, or a live one over 90 s old, with `PRICE_STALE` (Dollars excepted). So a keyless run can simulate, but cannot make a real claim of a priced coin.
+- **Keyless.** With no key, `/simple` and `/coins` calls (the naira rate, 7-day history) are served from dated fixtures. Every pick's USD price, coins included, is fetched live from GeckoTerminal's public onchain `token_price` endpoint, falling back to the fixtures if that fails. Each quote carries `priceSource` and `rateSource` separately; `source` is `"coingecko"` only when both are live. `COINGECKO_OFFLINE=1` forces fixtures. A free Demo key (`COINGECKO_API_KEY`, `COINGECKO_PLAN=demo`) makes everything live. Fixtures serve the demo, simulations and display only: a real claim or cash-out refuses a fixture price, or a live one over 90 s old, with `PRICE_STALE` (Dollars excepted). So a keyless run can simulate, but cannot make a real claim of a priced coin.
 - **Safe to gift badge.** Issuer-backed assets (USDC, xStocks) always have live mint and freeze authority, so a blanket refusal would refuse Dollars. Tier A allowlisted mints confirmed by CoinGecko are explained, not refused. Everything else (Tier B) is refused for any of: live authority, trust score under 50, top 10 holders over 50%, pool under 72 hours, liquidity under $50k, no CoinGecko coin id, fewer than 100 holders, or a lookalike of a listed coin.
 
 ## How Solana is used

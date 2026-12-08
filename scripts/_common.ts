@@ -26,7 +26,20 @@ export function resolvePickOrExit(id: string): Pick {
   return p;
 }
 
-export interface DemoRun { built: BuiltClaim; sim: SimResult; pick: Pick; priceUsd: number; priceSource: string }
+export interface DemoRun {
+  built: BuiltClaim; sim: SimResult; pick: Pick; priceUsd: number;
+  priceSource: string; priceTs: number; rateSource?: string; rateTs?: number;
+}
+
+/** "live CoinGecko at <ISO>" / "fixture from 7 Dec 2026 (1 day old)": where a price or rate came from. */
+export function describeSource(source: string | undefined, ts: number | undefined): string {
+  if (!source || !ts) return 'unknown';
+  const at = new Date(ts * 1000);
+  if (source === 'coingecko') return `live CoinGecko at ${at.toISOString()}`;
+  const days = Math.floor((Date.now() - at.getTime()) / 86_400_000);
+  const day = at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return `fixture from ${day} (${days < 1 ? 'under a day' : days === 1 ? '1 day' : `${days} days`} old)`;
+}
 
 export async function runClaimSim(
   pick: Pick, usdcRaw: bigint,
@@ -42,7 +55,11 @@ export async function runClaimSim(
   );
   await sleep(400);
   const sim = await simulateClaim(built, conn);
-  return { built, sim, pick, priceUsd: quote.priceUsd, priceSource: quote.source };
+  return {
+    built, sim, pick, priceUsd: quote.priceUsd,
+    priceSource: quote.priceSource ?? quote.source, priceTs: quote.priceTs ?? quote.ts,
+    rateSource: quote.rateSource, rateTs: quote.rateTs,
+  };
 }
 
 /** UI amount the receiver gets from the swap itself (SOL: minus rent/extras and the sweep). */

@@ -12,7 +12,7 @@ import { buildSprayMemo, envelopeKeypair, minShareRaw, sharePubkeys, splitAmount
 import { buildSprayFunding } from '@/lib/solana/spray-fund';
 import { newSeed } from '@/lib/solana/gift';
 import { tokenAmountFromData } from '@/lib/solana/state';
-import { arg, demoGift, fmt, receivedUi, resolvePickOrExit, runClaimSim, sleep } from './_common';
+import { arg, demoGift, describeSource, fmt, receivedUi, resolvePickOrExit, runClaimSim, sleep } from './_common';
 
 async function spray() {
   const conn = getConnection();
@@ -108,7 +108,8 @@ async function main() {
 
   const r = await runClaimSim(pick, usdcRaw, { mode: process.argv.includes('--abs') ? 'abs' : undefined });
   const b = r.built;
-  console.log(`CoinGecko price: $${r.priceUsd} per ${pick.symbol} (source: ${r.priceSource})`);
+  console.log(`CoinGecko price: $${r.priceUsd} per ${pick.symbol}`);
+  console.log(`USD price: ${describeSource(r.priceSource, r.priceTs)}; naira rate: ${describeSource(r.rateSource, r.rateTs)}`);
   console.log(`Route: ${b.route} | Lighthouse ${b.mode} check | ${b.sizeBytes} / ${TX_SIZE_LIMIT} bytes | scaled-UI multiplier ${b.multiplier}`);
   console.log(`Floor: ${b.floorRaw} raw = ${fmt(b.floorUi)} ${pick.symbol} | Jupiter quote: ${b.expectedOutRaw} raw`);
   console.log(`Memo: ${b.memo}`);

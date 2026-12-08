@@ -54,6 +54,9 @@ export async function getQuoteForPick(pick: Pick, opts: { requireLive?: boolean;
     if (opts.requireLive && pick.id !== 'usdc') assertLiveQuote(q, opts.maxAgeS);
     return q;
   }
-  if (pick.id === 'usdc') return { pickId: pick.id, priceUsd: 1, priceNgn: 0, source: 'fixture', ts: Math.floor(Date.now() / 1000) };
+  if (pick.id === 'usdc') {
+    const ts = Math.floor(Date.now() / 1000);
+    return { pickId: pick.id, priceUsd: 1, priceNgn: 0, source: 'fixture', ts, priceSource: 'fixture', priceTs: ts };
+  }
   throw new ClaimError('OTHER', "CoinGecko has no price for this coin right now, so we can't promise an amount. Pick another, or try again in a minute.");
 }

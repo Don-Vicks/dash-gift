@@ -24,8 +24,12 @@ export interface PickQuote {
   change7dPct?: number;
   sparkline7d?: number[];   // USD prices
   poolAddress?: string;
-  source: 'coingecko' | 'fixture';
-  ts: number;               // unix seconds
+  source: 'coingecko' | 'fixture';   // 'coingecko' only when the USD price and the naira rate are both live
+  ts: number;               // unix seconds, of the USD price
+  priceSource?: 'coingecko' | 'fixture';  // where the USD price came from
+  priceTs?: number;
+  rateSource?: 'coingecko' | 'fixture';   // where the naira rate came from
+  rateTs?: number;
 }
 
 export interface NairaRates {

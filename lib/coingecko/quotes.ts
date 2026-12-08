@@ -1,9 +1,12 @@
 // Prices in USD and naira for each gift choice.
 //   coins with a coingeckoId  -> /coins/markets (price, 7d change, 7d sparkline)
 //   xStocks / any other mint  -> onchain token_price (+ top pool address, pool daily candles for the sparkline)
+//   no key (and not offline)  -> /coins/markets is only a dated fixture, so coins are priced live through the
+//                                keyless onchain token_price too; the fixture row is the fallback.
 // priceNgn = priceUsd x the CoinGecko reference rate.
+// priceSource/priceTs say where the USD price came from; rateSource/rateTs where the naira rate came from.
 import type { PickQuote } from '@/lib/types';
-import { cgGet, fixtures, TTL, type Source } from './client';
+import { cgGet, fixtures, isOffline, TTL, type Source } from './client';
 import { getNairaRates } from './rates';
 import { getTokenPools, resolvePick, topPool, type OhlcvResponse } from './tokens';
 
@@ -46,7 +49,11 @@ export async function getPickQuotes(ids: string[]): Promise<PickQuote[]> {
     marketsTs = m.ts;
   }
 
-  const chainMints = [...new Set(resolved.filter((r) => !r.pick?.coingeckoId || !markets.has(r.pick.coingeckoId)).map((r) => r.mint))];
+  // A fixture markets row is a week-old price: without a key, ask the keyless onchain endpoint for coins too.
+  const marketsLive = marketsSource === 'coingecko';
+  const chainFor = (r: (typeof resolved)[number]) =>
+    !r.pick?.coingeckoId || !markets.has(r.pick.coingeckoId) || (!marketsLive && !isOffline());
+  const chainMints = [...new Set(resolved.filter(chainFor).map((r) => r.mint))];
   let prices: Record<string, string | null> = {};
   let chainSource: Source = 'fixture';
   let chainTs = 0;
@@ -78,7 +85,9 @@ export async function getPickQuotes(ids: string[]): Promise<PickQuote[]> {
     const cgId = r.pick?.coingeckoId;
     const row = cgId ? markets.get(cgId) : undefined;
     const poolAddress = await bestEffort(async () => topPool((await getTokenPools(r.mint)).data)?.address);
-    if (row && cgId) {
+    const chainPrice = Number(prices[r.mint]);
+    // Use the markets row when it is live, or when no live onchain price beat the fixture row.
+    if (row && cgId && (marketsLive || !(chainSource === 'coingecko' && chainPrice > 0))) {
       out.push({
         pickId: r.pick!.id,
         priceUsd: row.current_price,
@@ -86,26 +95,34 @@ export async function getPickQuotes(ids: string[]): Promise<PickQuote[]> {
         change7dPct: row.price_change_percentage_7d_in_currency ?? undefined,
         sparkline7d: row.sparkline_in_7d?.price ? downsample(row.sparkline_in_7d.price, 42) : undefined,
         poolAddress,
-        source: marketsSource === 'coingecko' && rates.source === 'coingecko' ? 'coingecko' : 'fixture',
-        ts: marketsTs,
+        ...sources(marketsSource, marketsTs, rates),
       });
       continue;
     }
-    const priceUsd = Number(prices[r.mint]);
-    if (!(priceUsd > 0)) continue;
+    if (!(chainPrice > 0)) continue;
     const week = poolAddress ? await bestEffort(() => weeklyCandles(poolAddress)) : undefined;
+    const fromWeek = week && week.length > 1 ? ((week[week.length - 1] - week[0]) / week[0]) * 100 : undefined;
     out.push({
       pickId: r.pick?.id ?? r.mint,
-      priceUsd,
-      priceNgn: priceUsd * rates.referenceNgnPerUsd,
-      change7dPct: week && week.length > 1 ? ((week[week.length - 1] - week[0]) / week[0]) * 100 : undefined,
-      sparkline7d: week,
+      priceUsd: chainPrice,
+      priceNgn: chainPrice * rates.referenceNgnPerUsd,
+      change7dPct: week ? fromWeek : row?.price_change_percentage_7d_in_currency ?? undefined,
+      sparkline7d: week ?? (row?.sparkline_in_7d?.price ? downsample(row.sparkline_in_7d.price, 42) : undefined),
       poolAddress,
-      source: chainSource === 'coingecko' && rates.source === 'coingecko' ? 'coingecko' : 'fixture',
-      ts: chainTs,
+      ...sources(chainSource, chainTs, rates),
     });
   }
   return out;
+}
+
+/** `source` stays 'coingecko' only when both the price and the naira rate are live (real claims rely on it). */
+function sources(priceSource: Source, priceTs: number, rates: { source: Source; ts: number }) {
+  return {
+    source: priceSource === 'coingecko' && rates.source === 'coingecko' ? 'coingecko' : 'fixture',
+    ts: priceTs,
+    priceSource, priceTs,
+    rateSource: rates.source, rateTs: rates.ts,
+  } as const;
 }
 
 /** Last 8 daily closes of a pool (a 7-day window). Not in fixtures: live only, undefined offline. */
