@@ -469,7 +469,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
       return refused ? <Refused name={refused.name} badge={refused.badge} giftNgn={giftNgn} onBack={() => { setRefused(null); setStep('choose'); }} /> : null;
     case 'where':
       return (
-        <Where pickName={pick ? words(pick).receipt : ''} dollars={pick?.id === 'usdc'} giftNgn={giftNgn} giftUsd={giftUsd} streetNgn={streetNgn} where={where} setWhere={setWhere}
+        <Where pickName={pick ? words(pick).receipt : ''} dollars={pick?.id === 'usdc'} giftNgn={giftNgn} giftUsd={giftUsd} streetNgn={streetNgn} credit={rateParts(market.rates)} where={where} setWhere={setWhere}
           addrError={addrError} bankAddr={bankAddr} setBankAddr={(v) => { setAddrError(null); setBankAddr(v); }} exchange={exchange} setExchange={setExchange}
           onNext={afterWhere} onBack={() => setStep(demo ? 'demo-result' : 'choose')} phantomAvailable={!demo}
           demo={demo} banner={demo ? <DemoBanner label="Demo · where to keep it · no money moves" /> : undefined} />

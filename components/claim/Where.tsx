@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { PhantomWalletName } from '@solana/wallet-adapter-phantom';
-import { BackButton, BottomActions, Button, Caption, CheckIcon, LinkButton, Note, Screen, Skeleton, cx, inputCls } from '@/components/ui';
-import { formatNaira } from '@/lib/client/format';
+import { BackButton, BottomActions, Button, Caption, CgCredit, CheckIcon, LinkButton, Note, Screen, Skeleton, cx, inputCls } from '@/components/ui';
+import { formatNaira, type CgPart } from '@/lib/client/format';
 import { whatsappShareUrl } from '@/lib/client/gift';
 import { BANK_LABEL, BankPayout, usePajBanks, type BankAccount } from './BankPayout';
 
@@ -30,9 +30,11 @@ function Option({ selected, onSelect, title, tag, children }: { selected: boolea
   );
 }
 
-export function Where({ pickName, dollars, giftNgn, giftUsd, streetNgn, where, setWhere, addrError, bankAddr, setBankAddr, exchange, setExchange, onNext, onBack, phantomAvailable, banner, demo }: {
+export function Where({ pickName, dollars, giftNgn, giftUsd, streetNgn, credit, where, setWhere, addrError, bankAddr, setBankAddr, exchange, setExchange, onNext, onBack, phantomAvailable, banner, demo }: {
   /** Full pick name ("Apple shares"), and whether the pick is already digital dollars. */
   pickName: string; dollars?: boolean; giftNgn: number | null; giftUsd?: number | null; streetNgn: number | null; where: WhereKind; setWhere: (w: WhereKind) => void;
+  /** Where the naira rate on this screen came from, and when: for the CoinGecko credit. */
+  credit?: CgPart[];
   /** The server refused the pasted address (a token account or program): shown under the address box. */
   addrError?: string | null;
   bankAddr: string; setBankAddr: (s: string) => void; exchange: string; setExchange: (s: string) => void;
@@ -93,9 +95,10 @@ export function Where({ pickName, dollars, giftNgn, giftUsd, streetNgn, where, s
             ? <><span className="sr-only">Checking how you can cash out</span><span className="block"><Skeleton className="w-11/12" /></span><span className="mt-1.5 block"><Skeleton className="w-2/3" /></span></>
             : bankOn
             ? <>Paj, a Nigerian payout company, pays it into your bank account as naira. Or use Yellow Card, Breet or Quidax.</>
-            : <>Send it to Yellow Card, Breet or Quidax, then to your bank.{streetNgn ? ` About ${formatNaira(streetNgn)} at Luno's rate.` : ''}</>}
+            : <>Send it to Yellow Card, Breet or Quidax, then to your bank.{streetNgn ? ` About ${formatNaira(streetNgn)} at Luno's rate, from CoinGecko.` : ''}</>}
         </Option>
       </div>
+      <Caption className="mt-3">Naira amounts are a guide. <CgCredit parts={credit} />.</Caption>
 
       {demo && where === 'phantom' ? (
         <Note className="enter mt-4">In a real gift, Phantom would ask you to connect here. This is a demo, so no wallet connects.</Note>
