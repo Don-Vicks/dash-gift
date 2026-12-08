@@ -241,7 +241,7 @@ Display only; maths stays in raw units.
 - **Dollars:** the sender can see `$14.75`; the receiver sees dollars only on the Dollars card, in brackets: "₦20,000 (about $14.75)".
 - **Null / loading:** `--` in muted text plus a skeleton bar; never `NaN`, `₦0` or a blank.
 - **Time:** "at CoinGecko's price at 14:02" (24 h, WAT, no seconds). Dates: "12 Dec".
-- **Attribution:** "Prices by CoinGecko" under every ₦ price block (caption size, muted).
+- **Attribution:** "Data by CoinGecko API" under every ₦ price block, with "CoinGecko API" linked to https://www.coingecko.com/en/api (caption size, muted). Add the time in WAT; saved (fixture) data says "recorded" with its date.
 
 ## Accessibility
 

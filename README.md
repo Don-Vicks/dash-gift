@@ -21,7 +21,7 @@ Live app: https://dashgift.vercel.app
 |---|---|---|---|
 | ![Unwrap](docs/screens/01-unwrap.jpg) | ![Choose](docs/screens/02-choose.jpg) | ![Promise](docs/screens/03-promise.jpg) | ![Simulated](docs/screens/04-simulated.jpg) |
 
-Data by [CoinGecko API](https://www.coingecko.com/en/api). The Unwrap, Choose, Promise, Send, kept-link and Spray screens carry this credit, linked, with the time of the data in WAT. When a price or the naira rate comes from the saved fixtures instead of a live call, the credit says "recorded" and gives the date.
+Data by [CoinGecko API](https://www.coingecko.com/en/api). The Unwrap, Choose, Promise, Send and kept-link screens carry this credit, linked, with the time of the data in WAT. The Spray screens carry it linked, without a time, and the link preview cards carry it as plain text. When a price or the naira rate comes from the saved fixtures instead of a live call, the credit says "recorded" and gives the date.
 
 ## Who it is for
 

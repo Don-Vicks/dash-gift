@@ -1,4 +1,4 @@
-# How CoinGecko is used in Dash
+# How CoinGecko API is used in Dash
 
 Every price, rate and safety line in Dash comes from CoinGecko. The browser never talks to CoinGecko; the app's own `/api/cg/*` routes do, so the API key stays on the server.
 
