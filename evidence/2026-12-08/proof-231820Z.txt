@@ -1,0 +1,112 @@
+Dash proof run: every check is a Solana mainnet simulation or a local test. No keys, no funds, nothing submitted.
+Run at (UTC):  2026-12-08T23:18:20.045Z
+Git commit:    14a9815
+Node / pnpm:   v24.10.0 / 10.20.0
+Solana RPC:    public RPC failover (solana-rpc.publicnode.com, api.mainnet-beta.solana.com)
+CoinGecko key: none (keyless: each pick's price source is listed below)
+US market:     closed at run time
+Price sources (from each demo-claim):
+  usdc   USD price: fixture from 7 Dec 2026 (1 day old); naira rate: fixture from 7 Dec 2026 (1 day old)
+  sol    USD price: live CoinGecko at 2026-12-08T23:20:28.000Z; naira rate: fixture from 7 Dec 2026 (1 day old)
+  aaplx  USD price: live CoinGecko at 2026-12-08T23:20:40.000Z; naira rate: fixture from 7 Dec 2026 (1 day old)
+
+Command: pnpm proof
+The table at the end gives each check's result and the line in this file that shows it.
+
+=== pnpm typecheck (exit 0) ===
+
+
+=== pnpm test (exit 0) ===
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vitest.config.ts:3:109). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 .
+
+
+ Test Files  31 passed (31)
+      Tests  234 passed (234)
+   Start at  00:18:22
+   Duration  2.52s (import 64%, tests 31%, transform 5%, worker 1%)
+
+    Isolate  31 workers spawned · ~145ms startup each (spawn + environment, per file)
+             at least ~354ms faster with isolate: false — reuses workers across files instead of one per file
+
+=== pnpm attack all (exit 0) ===
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+short-fill: floor set to CoinGecko promise +5% (4156029 raw AAPLx) → simulation reverted by Lighthouse 0x1771 (PRICE_MOVED), nothing moved ✔  [Program L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95 failed: custom program error: 0x1771]
+rug-token: fake PAXG → refused [MINT_AUTHORITY_UNKNOWN, FREEZE_AUTHORITY_UNKNOWN, TOP10_OVER_50, FEW_HOLDERS, LOOKALIKE_OF_LISTED_COIN]; USDC → explained (Tier A); AAPLx → explained (Tier A) ✔
+token2022-trap: PYUSD (not allowlisted) on chain [PERMANENT_DELEGATE] → refused [MINT_AUTHORITY_UNKNOWN, FREEZE_AUTHORITY_UNKNOWN, TOP10_OVER_50, PERMANENT_DELEGATE]; AAPLx → explained (Tier A): "The issuer can pause it or take it back, like a broker can." ✔
+double-claim: post-state check skipped (stand-in wallet; set NEXT_PUBLIC_SHOWCASE_GIFT); a claim from an emptied key → builder refused: EMPTY_GIFT; mainnet simulation → EMPTY_GIFT (This gift is empty: already claimed or never funded) ✔
+bad-link: random seed → 3jMLXAWr… holds 0 USDC, 0 lamports; tampered fragment derives a different key: true ✔
+wrong-pin: right PIN derives the path key: true; wrong PIN → AQBPxQXq… holds 0 USDC, 0 lamports; claim with it → builder refused: EMPTY_GIFT; seed without PIN ≠ path key: true ✔
+spray-race: a taken share (modelled as an empty derived share key) → builder refused: EMPTY_GIFT; mainnet simulation → EMPTY_GIFT; next-share pick: unit tests ✔
+holding-empty: empty kept link → link: refused EMPTY_GIFT ✔; exchange: refused EMPTY_GIFT ✔; exchange plan after the last step: 0 txs left ✔
+stale-price: CoinGecko unreachable, saved price only → aaplx: refused PRICE_STALE ✔; sol: refused PRICE_STALE ✔; demo (stand-in) still prices from the saved snapshot ✔
+token-account-address: 7dQmths1… is a USDC token account → claim USDC → USDC token account: refused BAD_ADDRESS ✔; claim SOL → USDC token account: refused BAD_ADDRESS ✔; claim USDC → Token program: refused BAD_ADDRESS ✔; cash out → USDC token account: refused BAD_ADDRESS ✔; control, cash out → ordinary wallet: address accepted ✔
+fake-preview: /g/11111111… holds ₦13,502,658 of USDC and 1 lamports → card shows no amount ✔; control, real gift → ₦30,000 ✔
+
+=== pnpm demo-claim --pick usdc (exit 0) ===
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+Gift: H8sMJS… (stand-in wallet, no showcase gift set; simulation only)
+Claim: 14.2 USDC → USDC into a brand-new keep-in-link key
+CoinGecko price: $0.999885 per USDC
+USD price: fixture from 7 Dec 2026 (1 day old); naira rate: fixture from 7 Dec 2026 (1 day old)
+Route: Direct transfer | Lighthouse delta check | 735 / 1232 bytes | scaled-UI multiplier 1
+Floor: 14200000 raw = 14.2000 USDC | Jupiter quote: 14200000 raw
+Memo: dash:v1:H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS:14200000:0.999885:1796679323:6nZfZE76wXYCSnRwmpQs1Dvz9QqyYNEzffDRUccHKvQy
+CU used: 72117
+Simulated on Solana mainnet: you'd receive 14.2000 USDC ≥ floor 14.2000 ✔
+
+=== pnpm demo-claim --pick sol (exit 0) ===
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+Gift: H8sMJS… (stand-in wallet, no showcase gift set; simulation only)
+Claim: 14.2 USDC → SOL into a brand-new keep-in-link key
+CoinGecko price: $60.05692697973857 per SOL
+USD price: live CoinGecko at 2026-12-08T23:20:28.000Z; naira rate: fixture from 7 Dec 2026 (1 day old)
+Route: PancakeSwap | Lighthouse delta check | 871 / 1232 bytes | scaled-UI multiplier 1
+Floor: 232895933 raw = 0.2329 SOL | Jupiter quote: 236655203 raw
+Memo: dash:v1:H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS:232895933:60.05692697973857:1796772028:9yHGU79kpoPjjtWhrbdtNNyyDj2nzBQYsVezh4q4G1Si
+CU used: 124205
+Simulated on Solana mainnet: you'd receive 0.2367 SOL ≥ floor 0.2329 ✔
+
+=== pnpm demo-claim --pick aaplx (exit 0) ===
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+Gift: H8sMJS… (stand-in wallet, no showcase gift set; simulation only)
+Claim: 14.2 USDC → AAPLx into a brand-new keep-in-link key
+CoinGecko price: $352.0364086152423 per AAPLx
+USD price: live CoinGecko at 2026-12-08T23:20:40.000Z; naira rate: fixture from 7 Dec 2026 (1 day old)
+Route: Whirlpool | Lighthouse delta check | 911 / 1232 bytes | scaled-UI multiplier 1.0038023030588032
+Floor: 3958123 raw = 0.03973 AAPLx | Jupiter quote: 4010400 raw
+Memo: dash:v1:H8sMJSCQxfKiFTCfDR3DUMLPwcRbM61LGFJ8N4dK3WjS:3958123:352.0364086152423:1796772040:CKwJZwm7oj3nu4653N1EpDrqXbXAYXoPFiPeEnLouF8y
+CU used: 172268
+Simulated on Solana mainnet: you'd receive 0.04026 AAPLx ≥ floor 0.03973 ✔
+
+=== pnpm demo-claim --spray --shares 3 (exit 0) ===
+bigint: Failed to load bindings, pure JS will be used (try npm run rebuild?)
+Spray: 3 lucky shares, envelope EdgRjo…, sender = stand-in wallet (simulation only)
+Amounts (USDC): 1.41, 1.26, 1.54
+Funding tx 0..2: 759 / 1232 bytes, CU 51403 → ok, share 0 USDC ATA would hold 1405083
+Share 0 claim → AAPLx: 974 / 1232 bytes, memos "dash:v1:H8sMJSCQxfKiFTCf…" + "dash:spray:EdgRjozp3AzVnHpbNrsESxpm89w6JBQvycXqqF8gMGqm:0:Ada"
+Simulated on Solana mainnet: Ada would receive 0.003984 AAPLx ≥ floor 0.003931 ✔
+
+=== Summary ===
+Check                             Result  proof.txt
+---------------------------------------------------
+typecheck                         PASS    L16
+test                              PASS    L27
+attack short-fill                 PASS    L37
+attack rug-token                  PASS    L38
+attack token2022-trap             PASS    L39
+attack double-claim               PASS    L40
+attack bad-link                   PASS    L41
+attack wrong-pin                  PASS    L42
+attack spray-race                 PASS    L43
+attack holding-empty              PASS    L44
+attack stale-price                PASS    L45
+attack token-account-address      PASS    L46
+attack fake-preview               PASS    L47
+claim usdc                        PASS    L59
+claim sol                         PASS    L71
+claim aaplx                       PASS    L83
+spray, 3 shares                   PASS    L91

@@ -17,7 +17,7 @@ Or run every check at once and save the output: `pnpm proof` (see [Claims to com
 
 [![CI](https://github.com/Don-Vicks/dash-gift/actions/workflows/ci.yml/badge.svg)](https://github.com/Don-Vicks/dash-gift/actions/workflows/ci.yml)
 
-**Proof:** [Claims to commands](#claims-to-commands) · [Latest `pnpm proof` run](evidence/2026-12-08/proof.txt) · [Status table](#status) · [PILOT.md](PILOT.md) (real-user sessions, filled in as they happen) · [How CoinGecko API is used](#how-coingecko-api-is-used) · [How Solana is used](#how-solana-is-used)
+**Proof:** [Claims to commands](#claims-to-commands) · [Latest `pnpm proof` run](evidence/2026-12-08/proof-231820Z.txt) · [Status table](#status) · [PILOT.md](PILOT.md) (real-user sessions, filled in as they happen) · [How CoinGecko API is used](#how-coingecko-api-is-used) · [How Solana is used](#how-solana-is-used)
 
 Live app: https://dashgift.vercel.app
 
@@ -27,7 +27,7 @@ Each row points at a file or a command in this repo. Commands need Node 22 or la
 
 | To check | Look at | Or run |
 |---|---|---|
-| It works end to end | [Claims to commands](#claims-to-commands), [latest proof run](evidence/2026-12-08/proof.txt) | `pnpm proof` |
+| It works end to end | [Claims to commands](#claims-to-commands), [latest proof run](evidence/2026-12-08/proof-231820Z.txt) | `pnpm proof` |
 | The safety claims | [Claims to commands](#claims-to-commands), `scripts/attack.ts` | `pnpm attack all --brief` |
 | CoinGecko use | [How CoinGecko API is used](#how-coingecko-api-is-used), [lib/coingecko/README.md](lib/coingecko/README.md) | `pnpm demo-claim --pick aaplx` (prints each price source) |
 | Solana use | [How Solana is used](#how-solana-is-used), `lib/solana/claim.ts`, `lib/solana/lighthouse.ts` | `pnpm verify-claim <signature>` (needs a real claim, see [Status](#status)) |
@@ -61,11 +61,11 @@ The receiver is the hero. They need no app, no wallet and no crypto words. They 
 
 ## Claims to commands
 
-Every row is a command that needs no keys and no funds. They read mainnet and simulate; nothing is submitted. Results below were run on 7 Dec 2026 against the public RPC, without a CoinGecko key. Without a key, USD prices for every pick (Apple and other xStocks, SOL, PAXG, USDY) come live from CoinGecko's keyless onchain endpoint; only the naira rate comes from the dated fixtures. `pnpm demo-claim` prints both sources, for example `USD price: live CoinGecko at <time>; naira rate: fixture from 7 Dec 2026`. A free CoinGecko Demo key (`COINGECKO_API_KEY` with `COINGECKO_PLAN=demo`) makes everything live.
+Every row is a command that needs no keys and no funds. They read mainnet and simulate; nothing is submitted. Results below were run on 7–8 Dec 2026 (each row gives its date) against the public RPC, without a CoinGecko key. Without a key, USD prices for every pick (Apple and other xStocks, SOL, PAXG, USDY) come live from CoinGecko's keyless onchain endpoint when it isn't rate-limiting (it allows roughly 30 calls a minute from one address); otherwise they come from the dated fixtures. The naira rate always comes from the dated fixtures. `pnpm demo-claim` prints which source each one used, for example `USD price: live CoinGecko at <time>; naira rate: fixture from 7 Dec 2026`. A free CoinGecko Demo key (`COINGECKO_API_KEY` with `COINGECKO_PLAN=demo`) makes everything live.
 
-Full output, with a line number for each result: [evidence/2026-12-08/proof.txt](evidence/2026-12-08/proof.txt) (`pnpm proof`, commit b3c083e). In that run 16 of 17 checks passed. `token2022-trap` failed inside the full suite: the keyless CoinGecko lookup for PYUSD came back empty (TOKEN_NOT_FOUND), so the badge refused it for that reason, not for the maker's take-back power. Run alone, `pnpm attack token2022-trap` passes. The file keeps the failure as it happened.
+Full output, with a line number for each result: [evidence/2026-12-08/proof-231820Z.txt](evidence/2026-12-08/proof-231820Z.txt) (`pnpm proof`, commit 14a9815, 8 Dec 2026 at 23:18 UTC). All 17 checks passed: typecheck, 31 test files (234 tests), the 11 attacks, the Dollars, SOL and Apple shares claims and a 3-share Spray. In that run SOL and Apple shares were priced live; the Dollars quote fell back to its dated fixture because the keyless endpoint was rate-limiting, and the file says so. The earlier run of the same day, [evidence/2026-12-08/proof.txt](evidence/2026-12-08/proof.txt) (commit b3c083e), stays as it happened: `token2022-trap` failed there because CoinGecko was rate-limiting and the PYUSD lookup came back empty, so the check now waits and asks again (up to 75 s) before judging.
 
-| Claim | Command | Expected | Result (7 Dec 2026) |
+| Claim | Command | Expected | Result (7 Dec 2026 unless the row says otherwise) |
 |---|---|---|---|
 | A judge can see a real claim with no funds | `pnpm demo-claim --pick aaplx` | Mainnet simulation succeeds; received ≥ floor | Pass: 14.2 USDC to AAPLx, 911 / 1232 bytes, simulated receive 0.04067 AAPLx ≥ floor 0.03988 |
 | A short fill can't land | `pnpm attack short-fill`, or in the browser: `/demo` → *Ask for 5% more than CoinGecko* (shows the raw 0x1771 line and an Explorer link to the exact transaction) | Floor +5%: simulation reverts with the Lighthouse error | Pass: reverted by Lighthouse 0x1771, nothing moved |
@@ -104,7 +104,7 @@ Hackathon prototype. No legal or licensing work has been done.
 | PIN-locked links (`attack wrong-pin`) | Works: wrong PIN shows "That PIN doesn't open this gift" |
 | Try-it Blink (`/api/actions/claim/[pk]`, `/actions.json`) | A Blink, not a claim: the viewer spends about ₦2,000 of their own USDC into the pick they choose, with the same Lighthouse floor. Gift secrets live in link fragments, which a Blink cannot carry. Works in mainnet simulation (Apple shares 1,042 B, SOL 785 B, Dollars 329 B; 7 Dec 2026). Registration in the Dialect registry pending. See [lib/blink/README.md](lib/blink/README.md) |
 | SOL pick (checked with the receiver's lamport balance) | Works in mainnet simulation, keyless with a live price (8 Dec 2026: 14.2 USDC, receive 0.2371 SOL ≥ floor 0.2312). Verify with `pnpm demo-claim --pick sol` |
-| Attack suite in CI | Every push runs `pnpm attack all`, `pnpm demo-claim` for Dollars, SOL and Apple shares, and a 3-share Spray, all as mainnet simulations. A failed attack turns the `mainnet-simulation` job red; the logs are saved with each run as `mainnet-simulation-logs`. See the [latest runs](https://github.com/Don-Vicks/dash-gift/actions/workflows/ci.yml?query=branch%3Amain) |
+| Attack suite in CI | Every push runs `pnpm attack all`, `pnpm demo-claim` for Dollars, SOL and Apple shares, and a 3-share Spray, all as mainnet simulations. The attack suite gets one retry after a 60 s pause, and each demo claim one after 30 s, because keyless CoinGecko and public RPCs rate-limit. An attack that fails on both tries turns the `mainnet-simulation` job red; the logs are saved with each run as `mainnet-simulation-logs`. See the [latest runs](https://github.com/Don-Vicks/dash-gift/actions/workflows/ci.yml?query=branch%3Amain) |
 | Not planned: Ask / chip-in, embed widget, WebSocket quotes | Cut on purpose |
 
 Known limits:
@@ -211,7 +211,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 `.env.example` variables: `COINGECKO_API_KEY` and `COINGECKO_PLAN` (empty key uses fixtures), `JUPITER_API_KEY` (empty uses the keyless lite-api), `SOLANA_RPC_URL` and `NEXT_PUBLIC_SOLANA_RPC_URL` (empty uses public RPCs), `NEXT_PUBLIC_SITE_URL`, `PAJ_API_KEY` (empty hides bank cash-out) and `PAJ_MOCK=1` (local dev only: fake banks and accounts, so the bank screens can be tried with no key).
 
-CI (`.github/workflows/ci.yml`) runs typecheck, tests and build, a gitleaks secret scan (the new commits on each push or pull request, the whole history on a manual run), and a mainnet simulation job: the full attack suite, three demo claims and a Spray, with the logs uploaded as a run artifact. A failed attack turns that job red. It does not block a merge, because public RPCs rate-limit; set an optional `SOLANA_RPC_URL` repo secret to use your own RPC.
+CI (`.github/workflows/ci.yml`) runs typecheck, tests and build, a gitleaks secret scan (the new commits on each push or pull request, the whole history on a manual run), and a mainnet simulation job: the full attack suite, three demo claims and a Spray, with the logs uploaded as a run artifact. The attack suite and each demo claim get one retry after a rate-limit pause (60 s and 30 s), and both tries stay in the logs. An attack that fails twice turns that job red. It does not block a merge, because public RPCs rate-limit; set an optional `SOLANA_RPC_URL` repo secret to use your own RPC.
 
 ## Notes
 
