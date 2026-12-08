@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCache } from '@/lib/coingecko/client';
-import { getBadge } from '@/lib/coingecko/badge';
+import { CG_UNAVAILABLE_TEXT, getBadge } from '@/lib/coingecko/badge';
 import { DEMO_FAKES, PRESETS, USDC_MINT } from '@/lib/solana/constants';
 
 const AAPLX = PRESETS.find((p) => p.id === 'aaplx')!.mint;
@@ -59,5 +59,61 @@ describe('badge from fixtures', () => {
     const b = await getBadge('11111111111111111111111111111112');
     expect(b.verdict).toBe('refused');
     expect(b.reasonCodes).toContain('TOKEN_NOT_FOUND');
+  });
+});
+
+describe('badge when CoinGecko does not answer', () => {
+  // A pasted coin with no saved fixture, asked live (keyless onchain goes to GeckoTerminal).
+  const PASTED = '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo';
+  const readMint = async () => ({ decimals: 6, tokenProgram: 'spl' as const, codes: [] });
+  const info = { data: { attributes: {
+    address: PASTED, name: 'Pasted', symbol: 'PST', gt_score: 90, coingecko_coin_id: 'pasted',
+    mint_authority: 'no', freeze_authority: 'no', holders: { count: 900_000, distribution_percentage: { top_10: '30' } },
+  } } };
+  const reply = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
+
+  beforeEach(() => { delete process.env.COINGECKO_OFFLINE; });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('a 429 is refused as "couldn\'t check", not "no record"', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(429)));
+    const b = await getBadge(PASTED, { readMint });
+    expect(b.verdict).toBe('refused');
+    expect(b.reasonCodes).toEqual(['CG_UNAVAILABLE']);
+    expect(b.lines).toEqual([{ ok: false, code: 'CG_UNAVAILABLE', text: CG_UNAVAILABLE_TEXT }]);
+    expect(b.lines[0].text).not.toMatch(/no record/i);
+  });
+
+  it('a network failure or a 5xx is refused as CG_UNAVAILABLE', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')));
+    expect((await getBadge(PASTED, { readMint })).reasonCodes).toEqual(['CG_UNAVAILABLE']);
+    clearCache();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(503)));
+    expect((await getBadge(PASTED, { readMint })).reasonCodes).toEqual(['CG_UNAVAILABLE']);
+  });
+
+  it('a 404 still means CoinGecko has no record of it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(404)));
+    const b = await getBadge(PASTED, { readMint });
+    expect(b.verdict).toBe('refused');
+    expect(b.reasonCodes).toEqual(['TOKEN_NOT_FOUND']);
+  });
+
+  it('info answers but pools are rate-limited: refused as CG_UNAVAILABLE, not "too new"', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(String(url).endsWith('/info') ? reply(200, info) : reply(429))));
+    const b = await getBadge(PASTED, { readMint });
+    expect(b.verdict).toBe('refused');
+    expect(b.reasonCodes).toEqual(['CG_UNAVAILABLE']);
+    expect(b.reasonCodes).not.toContain('POOL_TOO_NEW');
+  });
+
+  it('once CoinGecko answers again, the same coin is judged on its own facts', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(429)));
+    expect((await getBadge(PASTED, { readMint })).reasonCodes).toEqual(['CG_UNAVAILABLE']);
+    const pools = { data: [{ attributes: { address: 'pool', pool_created_at: '2023-01-01T00:00:00Z', token_price_usd: '1', reserve_in_usd: '5000000' } }] };
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(reply(200, String(url).endsWith('/info') ? info : pools))));
+    const b = await getBadge(PASTED, { readMint });
+    expect(b.verdict).toBe('safe');
+    expect(b.pick?.label).toBe('Pasted');
   });
 });

@@ -8,7 +8,7 @@
 import type { BadgeFacts, BadgeLine, Pick, SafetyBadge } from '@/lib/types';
 import { readMintRisk, type MintRisk, type MintRiskCode } from '@/lib/solana/mint-risk';
 import { ALL_PICKS, getTokenInfo, getTokenPools, isAllowlisted, topPool, type PoolAttrs, type TokenInfoAttrs } from './tokens';
-import type { Source } from './client';
+import { cgDidNotAnswer, type Source } from './client';
 import { top10Words } from '@/lib/client/format';
 
 export const THRESHOLDS = { gtScoreMin: 50, top10MaxPct: 50, poolMinAgeHours: 72, liquidityMinUsd: 50_000, holdersMin: 100 } as const;
@@ -41,6 +41,9 @@ export const MINT_RISK_TEXT: Record<MintRiskCode, string> = {
   DEFAULT_FROZEN: "It arrives frozen. You can't use it until its maker says so.",
 };
 
+/** Shown when CoinGecko did not answer (rate limit, outage, timeout). Still a refusal: we never pass what we couldn't check. */
+export const CG_UNAVAILABLE_TEXT = "We couldn't check this coin with CoinGecko just now. Try again in a minute.";
+
 export type BadgeResult = SafetyBadge & { pick?: Pick };
 export interface BadgeOpts {
   /** Reads the mint account's decimals and Token-2022 powers. Default: Solana RPC (never offline). */
@@ -60,11 +63,18 @@ export async function getBadge(mint: string, opts: BadgeOpts = {}): Promise<Badg
 
   let attrs: TokenInfoAttrs | undefined;
   let source: Source = 'fixture';
+  const unavailable = (): BadgeResult => ({
+    mint, tier: allow ? 'A' : 'B', verdict: 'refused', source,
+    lines: [{ ok: false, code: 'CG_UNAVAILABLE', text: CG_UNAVAILABLE_TEXT }],
+    reasonCodes: ['CG_UNAVAILABLE'],
+  });
   try {
     const info = await getTokenInfo(mint);
     attrs = info.data.data?.attributes;
     source = info.source;
-  } catch {
+  } catch (err) {
+    // A 429 or an outage is not "no record": say we couldn't check, and still refuse.
+    if (cgDidNotAnswer(err)) return unavailable();
     attrs = undefined;
   }
   if (!attrs) {
@@ -76,11 +86,13 @@ export async function getBadge(mint: string, opts: BadgeOpts = {}): Promise<Badg
   }
 
   let pool: PoolAttrs | undefined;
+  let poolsUnanswered = false;
   try {
     const p = await getTokenPools(mint);
     pool = topPool(p.data);
     if (p.source === 'fixture') source = 'fixture';
-  } catch {
+  } catch (err) {
+    poolsUnanswered = cgDidNotAnswer(err);
     pool = undefined;
   }
 
@@ -116,6 +128,8 @@ export async function getBadge(mint: string, opts: BadgeOpts = {}): Promise<Badg
   }
 
   // ---- Tier B (also: allowlisted but CoinGecko could not confirm it) ----
+  // Without the pools we would blame the coin for "too new" and "not enough trading". Say we couldn't check instead.
+  if (poolsUnanswered) return unavailable();
   const lines: BadgeLine[] = [];
   const reasonCodes: string[] = [];
   const check = (failed: boolean, code: string, good: string, bad: string) => {

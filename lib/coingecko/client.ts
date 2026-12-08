@@ -62,6 +62,24 @@ function target(kind: Kind, path: string): Target {
   return { url: GECKOTERMINAL_BASE + path, headers: { accept: 'application/json;version=20230302' }, keyed: false };
 }
 
+/** CoinGecko answered with an error status. 404 means it has no record; anything else means no real answer. */
+export class CgHttpError extends Error {
+  constructor(readonly status: number) { super(`CoinGecko ${status}`); this.name = 'CgHttpError'; }
+}
+/** We did not ask CoinGecko (offline, or a keyless v3 path) and there is no saved copy: the fixtures are the record. */
+export class CgNoFixtureError extends Error {
+  constructor(path: string) { super(`No fixture for ${path}`); this.name = 'CgNoFixtureError'; }
+}
+/**
+ * True when CoinGecko did not answer (rate limit, server error, timeout, network): a gap, not "no record".
+ * Only a 404, or a missing fixture when we never ask live, means CoinGecko has no record of the thing.
+ */
+export function cgDidNotAnswer(err: unknown): boolean {
+  if (err instanceof CgNoFixtureError) return false;
+  if (err instanceof CgHttpError) return err.status !== 404;
+  return true;
+}
+
 const cache = new Map<string, { exp: number; value: Fetched<unknown> }>();
 export function clearCache(): void { cache.clear(); }
 
@@ -90,13 +108,13 @@ export async function cgGet<T>(opts: GetOpts<T>): Promise<Fetched<T>> {
   if (!live) {
     const f = fx();
     if (f) return remember(f);
-    throw new Error(`No fixture for ${opts.path}`);
+    throw new CgNoFixtureError(opts.path);
   }
 
   try {
     const t = target(opts.kind, opts.path);
     const res = await fetch(t.url, { headers: t.headers, signal: AbortSignal.timeout(6000), cache: 'no-store' });
-    if (!res.ok) throw new Error(`CoinGecko ${res.status}`);
+    if (!res.ok) throw new CgHttpError(res.status);
     const data = (await res.json()) as T;
     return remember({ data, source: 'coingecko', ts: Math.floor(Date.now() / 1000) });
   } catch (err) {

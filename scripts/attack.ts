@@ -140,9 +140,9 @@ async function token2022Trap(): Promise<Result> {
   const chain = await readMintRisk(getConnection(), PYUSD);
   await sleep(500);
   let trap = await getBadge(PYUSD);
-  // PYUSD has no saved fixture, so a CoinGecko 429 (likely right after rug-token in `all`) reads as TOKEN_NOT_FOUND.
+  // PYUSD has no saved fixture, so a CoinGecko 429 (likely right after rug-token in `all`) reads as CG_UNAVAILABLE.
   // Wait out the rate limit and ask once more before judging.
-  if (trap.reasonCodes.includes('TOKEN_NOT_FOUND')) {
+  if (trap.reasonCodes.includes('CG_UNAVAILABLE')) {
     await sleep(20_000);
     trap = await getBadge(PYUSD);
   }
