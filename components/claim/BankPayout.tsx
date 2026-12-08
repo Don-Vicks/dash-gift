@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Caption, Note, cx, inputCls } from '@/components/ui';
 import { ApiError, pajAccount, pajBanks } from '@/lib/client/api';
+import { searchBanks } from '@/lib/client/banks';
 import { formatNaira } from '@/lib/client/format';
 import type { PajAccountResponse, PajBanksResponse } from '@/lib/api-contract';
 
@@ -36,11 +37,7 @@ export function BankPayout({ usd, account, onAccount }: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!info?.banks.length || !q) return [];
-    return info.banks.filter((b) => b.name.toLowerCase().includes(q)).slice(0, 6);
-  }, [info, query]);
+  const matches = useMemo(() => (info?.banks.length ? searchBanks(info.banks, query) : []), [info, query]);
   const estimate = usd != null && info?.ngnPerUsd ? usd * info.ngnPerUsd : null;
   const digits = number.replace(/\D/g, '');
 
@@ -76,9 +73,9 @@ export function BankPayout({ usd, account, onAccount }: {
       {!bank ? (
         <>
           <label htmlFor="bank-q" className="text-sm font-medium text-muted-foreground">Your bank</label>
-          <input id="bank-q" className={inputCls} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Start typing, e.g. Opay or GTBank" autoComplete="off" />
+          <input id="bank-q" className={inputCls} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search, e.g. Opay or GTB" autoComplete="off" />
           {matches.length ? (
-            <div role="listbox" aria-label="Banks" className="flex flex-col overflow-hidden rounded-[14px] border border-border">
+            <div role="listbox" aria-label={query.trim() ? 'Banks' : 'Popular banks'} className="flex flex-col overflow-hidden rounded-[14px] border border-border">
               {matches.map((b) => (
                 <button key={b.code} type="button" role="option" aria-selected={false} onClick={() => { setBank(b); setQuery(''); }}
                   className="min-h-12 border-b border-border px-4 text-left last:border-b-0 hover:bg-muted">{b.name}</button>
