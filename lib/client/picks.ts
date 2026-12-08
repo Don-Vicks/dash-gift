@@ -37,8 +37,8 @@ export function perUnit(pick: Pick): string {
   return pick.id === 'usdc' ? 'per $1' : `per ${words(pick).one}`;
 }
 
-/** "0.0406 shares" */
+/** "0.0406 shares", "$14.80" (dollars always show cents, never "$14.8"). */
 export function qtyWords(pick: Pick, qty: string, n: number): string {
-  if (pick.id === 'usdc') return `$${qty}`;
+  if (pick.id === 'usdc') return Number.isFinite(n) ? `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `$${qty}`;
   return `${qty} ${n === 1 ? words(pick).one : words(pick).many}`;
 }

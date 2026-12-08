@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { PhantomWalletName } from '@solana/wallet-adapter-phantom';
-import { BackButton, BottomActions, Button, Caption, CheckIcon, LinkButton, Note, Screen, cx, inputCls } from '@/components/ui';
+import { BackButton, BottomActions, Button, Caption, CheckIcon, LinkButton, Note, Screen, Skeleton, cx, inputCls } from '@/components/ui';
 import { formatNaira } from '@/lib/client/format';
 import { whatsappShareUrl } from '@/lib/client/gift';
 import { BANK_LABEL, BankPayout, usePajBanks, type BankAccount } from './BankPayout';
@@ -81,9 +81,12 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
             Send it to the Phantom app on this phone.
           </Option>
         ) : null}
-        <Option selected={where === 'bank'} onSelect={() => setWhere('bank')} title="Cash out to my bank">
-          {bankOn
-            ? <>Naira straight into your bank account, or through Yellow Card, Breet or Quidax.</>
+        <Option selected={where === 'bank'} onSelect={() => setWhere('bank')} title={bankOn ? 'Send naira to my bank account' : 'Cash out to my bank'} tag={bankOn ? 'Naira today' : undefined}>
+          {/* Wait for the bank check before saying how, so the exchange wording doesn't flash first. */}
+          {paj === null
+            ? <><span className="sr-only">Checking how you can cash out</span><span className="block"><Skeleton className="w-11/12" /></span><span className="mt-1.5 block"><Skeleton className="w-2/3" /></span></>
+            : bankOn
+            ? <>Paj pays it into your bank account as naira. Or use Yellow Card, Breet or Quidax.</>
             : <>Send it to Yellow Card, Breet or Quidax, then to your bank.{streetNgn ? ` About ${formatNaira(streetNgn)} at Luno's rate.` : ''}</>}
         </Option>
       </div>
@@ -92,9 +95,14 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
         <Note className="enter mt-4">In a real gift, Phantom would ask you to connect here. This is a demo, so no wallet connects.</Note>
       ) : null}
       {demo && where === 'bank' ? (
-        <Note className="enter mt-4">{bankOn
-          ? <>In a real gift, you&apos;d pick your bank, type your account number and check the name the bank shows. Paj then pays the naira into that account. This is a demo, so there&apos;s nothing to type.</>
-          : <>In a real gift, you&apos;d pick Yellow Card, Breet or Quidax and paste its USDC (Solana) address here. This is a demo, so there&apos;s nothing to paste.</>}</Note>
+        bankOn ? (
+          <div className="enter mt-4 flex flex-col gap-3">
+            <Note>Cash out sends your gift as Dollars (digital) to Paj, {pickName === 'Dollars' ? 'so nothing changes' : `so we won't change it into ${pickName}`}. Paj pays it into your account as naira.</Note>
+            <BankPayout demo usd={giftUsd ?? null} account={account} onAccount={setAccount} />
+          </div>
+        ) : (
+          <Note className="enter mt-4">In a real gift, you&apos;d pick Yellow Card, Breet or Quidax and paste its USDC (Solana) address here. This is a demo, so there&apos;s nothing to paste.</Note>
+        )
       ) : null}
       {where === 'bank' && !demo ? (
         <div className="enter mt-4 flex flex-col gap-3">

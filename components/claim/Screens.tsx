@@ -15,7 +15,7 @@ import { qtyWords, words } from '@/lib/client/picks';
 import { demoRows, floorMaths, type DemoRowData } from '@/lib/client/demo-rows';
 import { whatsappShareUrl } from '@/lib/client/gift';
 import { explorerInspectorUrl } from '@/lib/solana/demo-attack';
-import { BANK_LABEL } from './BankPayout';
+import { BANK_LABEL, useBankNaira } from './BankPayout';
 
 export const QUOTE_LOCK_S = 30;
 
@@ -55,6 +55,8 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
 }) {
   const left = useSecondsLeft(until);
   const w = words(pick);
+  const toBank = keptIn === 'bank' && exchange === BANK_LABEL && pick.id === 'usdc';
+  const bankNgn = useBankNaira(toBank ? plan.expectedOutUi : null);
   useEffect(() => { if (left === 0 && !busy) onExpired(); }, [left, busy, onExpired]);
   return (
     <Screen>
@@ -76,8 +78,10 @@ export function PromiseScreen({ from, giftNgn, pick, plan, until, keptIn, exchan
         <Row label="You get about" value={<>{formatNaira(plan.expectedNgn)} <span className="text-muted-foreground">({qtyWords(pick, formatQty(plan.expectedOutUi), plan.expectedOutUi)})</span></>} />
         <Row label="At least" value={formatNaira(floorNaira100(plan.floorNgn))} strong />
         <Row label="It goes to" value={keptLabel(keptIn, exchange)} />
+        {bankNgn != null ? <Row label="Lands in your bank" value={`about ${formatNaira(bankNgn)}`} /> : null}
         <Row label="Cost to you" value="Free" />
       </div>
+      {bankNgn != null ? <Caption className="mt-3">The bank amount is at Paj&apos;s rate today. Paj sets the final rate when it pays, so it can be a little different. Our promise is {formatMinimum(plan.floorNgn)} of {w.short}.</Caption> : null}
       <Caption className="mt-3">
         If the price falls below that before it lands, nothing moves and your {formatNaira(giftNgn)} stays safe{keptIn === 'link' ? ' in the link' : ''}.{' '}
         <CgCredit parts={credit ?? [{ source: plan.priceSource, ts: plan.priceTs }]} />.
@@ -146,6 +150,8 @@ export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, priceTs, kept
   demo?: boolean;
 }) {
   const w = words(pick);
+  const toBank = keptIn === 'bank' && exchange === BANK_LABEL;
+  const bankNgn = useBankNaira(toBank && pick.id === 'usdc' ? receivedUi : null);
   return (
     <Screen className="relative overflow-hidden">
       {demo ? <DemoBanner label="Demo receipt · no money moved" /> : <Confetti />}
@@ -160,10 +166,11 @@ export function Receipt({ pick, receivedNgn, receivedUi, floorNgn, priceTs, kept
         <Row label="We promised" value={formatMinimum(floorNgn)} />
         <Row label={demo ? 'You’d receive about' : 'You received'} value={<span className="text-up">{formatNairaReceived(receivedNgn)} ✓</span>} strong />
         <Row label="It went to" value={keptLabel(keptIn, exchange)} />
+        {bankNgn != null ? <Row label={demo ? 'Would land in your bank' : 'On its way to your bank'} value={`about ${formatNaira(bankNgn)}`} strong /> : null}
         {signature ? <Row label="Proof" value={<a className="text-primary underline underline-offset-[3px]" href={`https://solscan.io/tx/${signature}`} target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>} /> : null}
       </div>
       <Caption className="mt-3">We promised {formatPromise(floorNgn, pick.id)}.</Caption>
-      {keptIn === 'bank' && exchange === BANK_LABEL ? <Note className="mt-3">{demo ? 'Paj would pay' : 'Paj is paying'} this into your bank account as naira, usually within minutes, at Paj&apos;s rate when it pays.</Note> : null}
+      {toBank ? <Note className="mt-3">{demo ? 'Paj would pay' : 'Paj is paying'} this into your bank account as naira, usually within minutes, at Paj&apos;s rate when it pays.</Note> : null}
       <BottomActions>
         {keptIn === 'link' && keptLink ? (
           <>
