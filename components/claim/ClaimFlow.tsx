@@ -220,7 +220,9 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
       setBadges((x) => ({ ...x, [mint]: b }));
       const name = b.pick?.label;
       if (b.verdict === 'refused') { setRefused({ name, badge: b }); setStep('refused'); return; }
-      const p: Pick = b.pick ?? { id: mint, label: name ?? 'The coin you pasted', symbol: '', mint, decimals: 0, tokenProgram: 'spl', tier: b.tier, shelf: 'other' };
+      // The badge only clears a pasted coin once it has read the mint (real decimals), so no pick = no card.
+      const p = b.pick;
+      if (!p) { setPasteError("We couldn't check that coin right now. Try again, or pick one above."); return; }
       setCustomPicks((c) => (c.some((x) => x.mint === mint) ? c : [...c, p]));
       try { const q = await getQuotes([p.id]); q.quotes.forEach(market.addQuote); } catch { /* card shows -- */ }
       setPick(p);

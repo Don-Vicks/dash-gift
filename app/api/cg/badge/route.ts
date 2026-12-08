@@ -14,7 +14,8 @@ export async function GET(req: Request) {
   if (!BASE58.test(mint)) return fail(400, 'mint must be a Solana address (or a pick id)');
   try {
     const badge = await getBadge(mint);
-    const body: BadgeResponse = { ...badge, pick };
+    // Allowlisted picks keep their own words; a pasted coin gets CoinGecko's name and the mint's decimals.
+    const body: BadgeResponse = { ...badge, pick: pick ?? badge.pick };
     return ok(body);
   } catch (e) {
     return fail(502, message(e));

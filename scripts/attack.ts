@@ -1,4 +1,4 @@
-// pnpm attack <short-fill|rug-token|double-claim|bad-link|wrong-pin|spray-race|holding-empty|stale-price|token-account-address|fake-preview|all>
+// pnpm attack <short-fill|rug-token|token2022-trap|double-claim|bad-link|wrong-pin|spray-race|holding-empty|stale-price|token-account-address|fake-preview|all>
 // Each attack runs against Solana mainnet in simulation only. No keys, no funds; nothing is submitted.
 import { Keypair, PublicKey } from '@solana/web3.js';
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
@@ -102,6 +102,27 @@ async function rugToken(): Promise<Result> {
   return {
     pass,
     line: `rug-token: fake PAXG → ${fake.verdict} [${fake.reasonCodes.join(', ')}]; USDC → ${usdc.verdict} (Tier ${usdc.tier}); AAPLx → ${aaplx.verdict} (Tier ${aaplx.tier}) ${pass ? '✔' : '✘'}`,
+  };
+}
+
+async function token2022Trap(): Promise<Result> {
+  // A real, liquid Token-2022 coin that is not on our allowlist and whose issuer keeps a permanent delegate
+  // (PayPal USD: it can move coins out of any wallet). Pasted, the badge must refuse it; AAPLx (allowlisted,
+  // same powers plus pause) stays allowed with the plain issuer line. Read-only mainnet reads, nothing is built.
+  const PYUSD = '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo';
+  const { getBadge } = await import('@/lib/coingecko/badge');
+  const { readMintRisk } = await import('@/lib/solana/mint-risk');
+  const chain = await readMintRisk(getConnection(), PYUSD);
+  await sleep(500);
+  const trap = await getBadge(PYUSD);
+  await sleep(500);
+  const aaplx = await getBadge(PRESETS.find((p) => p.id === 'aaplx')!.mint);
+  const issuerLine = aaplx.lines.find((l) => l.code === 'ISSUER_CAN_TAKE_BACK')?.text;
+  const pass = chain.codes.includes('PERMANENT_DELEGATE') && trap.verdict === 'refused' && trap.reasonCodes.includes('PERMANENT_DELEGATE')
+    && aaplx.verdict !== 'refused' && Boolean(issuerLine);
+  return {
+    pass,
+    line: `token2022-trap: PYUSD (not allowlisted) on chain [${chain.codes.join(', ')}] → ${trap.verdict} [${trap.reasonCodes.join(', ')}]; AAPLx → ${aaplx.verdict} (Tier ${aaplx.tier}): "${issuerLine ?? 'no issuer line'}" ${pass ? '✔' : '✘'}`,
   };
 }
 
@@ -237,7 +258,7 @@ async function fakePreview(): Promise<Result> {
 }
 
 const ATTACKS: Record<string, () => Promise<Result>> = {
-  'short-fill': shortFill, 'rug-token': rugToken, 'double-claim': doubleClaim, 'bad-link': badLink, 'wrong-pin': wrongPin,
+  'short-fill': shortFill, 'rug-token': rugToken, 'token2022-trap': token2022Trap, 'double-claim': doubleClaim, 'bad-link': badLink, 'wrong-pin': wrongPin,
   'spray-race': sprayRace, 'holding-empty': holdingEmpty, 'stale-price': stalePrice, 'token-account-address': tokenAccountAddress,
   'fake-preview': fakePreview,
 };
