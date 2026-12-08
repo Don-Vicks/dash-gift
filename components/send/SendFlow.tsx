@@ -1,8 +1,7 @@
 'use client';
 // Sender: ₦ amount + message → seed in the browser → /api/send/build → wallet signs → Share.
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
-import { useWalletModal } from '@solana/wallet-adapter-react-ui';
 import bs58 from 'bs58';
 import { BackButton, BottomActions, Button, Caption, Field, Note, Row, Screen, Wordmark, cx, inputCls } from '@/components/ui';
 import { formatNaira, formatRate, formatUsd, shortAddr } from '@/lib/client/format';
@@ -14,11 +13,15 @@ import { decodeTx } from '@/lib/client/tx';
 import { useMarket } from '@/lib/client/useMarket';
 import { GIFT_SOL_LAMPORTS } from '@/lib/solana/constants';
 import { ShareScreen } from './ShareScreen';
+import { WalletGate } from './WalletGate';
+import { SenderError, formatFunds, friendlySendError, fundsShortfall, readSenderFunds, solCost, solNeeded, type SenderFunds } from './funds';
 
 const MIN_NGN = 1_000;
 const MAX_NGN = 2_000_000;
 const PRESET_NGN = [5_000, 10_000, 20_000, 50_000];
-const GIFT_SOL = GIFT_SOL_LAMPORTS / 1e9;
+/** SOL the sender spends per gift: the SOL that rides in the gift, its dollar-account rent and the network fee. */
+const SEND_SOL = solCost(1, 1, GIFT_SOL_LAMPORTS) / 1e9;
+const SEND_SOL_LABEL = `about ${SEND_SOL.toFixed(3)} SOL`;
 
 function parseNgn(s: string): number {
   const n = Number(s.replace(/[^\d]/g, ''));
@@ -30,17 +33,16 @@ async function waitForConfirm(connection: ReturnType<typeof useConnection>['conn
   while (Date.now() - t0 < ms) {
     const { value } = await connection.getSignatureStatuses([sig]);
     const s = value[0];
-    if (s?.err) throw new Error('The transfer failed on chain. Nothing was taken except, at most, a tiny network fee.');
+    if (s?.err) throw new SenderError('The transfer failed on chain. Nothing was taken except, at most, a tiny network fee.');
     if (s && (s.confirmationStatus === 'confirmed' || s.confirmationStatus === 'finalized')) return;
     await new Promise((r) => setTimeout(r, 1500));
   }
-  throw new Error('Still waiting for the network. Check My Dashes in a minute; the link is saved there.');
+  throw new SenderError('Still waiting for the network. Check My Dashes in a minute; the link is saved there.');
 }
 
 export function SendFlow({ onBack }: { onBack: () => void }) {
-  const { publicKey, sendTransaction, wallet, disconnect } = useWallet();
+  const { publicKey, sendTransaction, wallet, disconnect, connecting } = useWallet();
   const { connection } = useConnection();
-  const { setVisible } = useWalletModal();
   const market = useMarket(['sol']);
   const [amount, setAmount] = useState('20,000');
   const [message, setMessage] = useState('Merry Christmas Mum');
@@ -50,6 +52,8 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState<null | 'building' | 'signing' | 'confirming'>(null);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<MyDash | null>(null);
+  const [funds, setFunds] = useState<SenderFunds | null>(null);
+  const [short, setShort] = useState<string[]>([]);
 
   useEffect(() => { setName(getSenderName()); }, []);
 
@@ -58,16 +62,35 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
   const street = market.rates?.streetNgnPerUsd ?? null;
   const usd = ref ? ngn / ref : null;
   const solNgn = market.quotes.sol?.priceNgn ?? null;
-  const feeNgn = solNgn ? GIFT_SOL * solNgn : null;
+  const feeNgn = solNgn ? SEND_SOL * solNgn : null;
   const streetMore = ref && street ? Math.round(((street - ref) / ref) * 100) : null;
   const amountErr = ngn && ngn < MIN_NGN ? `The smallest Dash is ${formatNaira(MIN_NGN)}.` : ngn > MAX_NGN ? `The largest Dash is ${formatNaira(MAX_NGN)}.` : null;
   const pinErr = pinOn && !PIN_RE.test(pin) ? 'The PIN is 4 numbers.' : null;
   const ready = !!ref && ngn >= MIN_NGN && ngn <= MAX_NGN && name.trim().length > 0 && !pinErr;
 
+  const needUsdcRaw = usd ? BigInt(usdToUsdcRaw(usd)) : 0n;
+  const needLamports = solNeeded(1, 1, GIFT_SOL_LAMPORTS);
+
+  // What's in the wallet, read once on connect and again right before building.
+  const check = useCallback(async (): Promise<string[] | null> => {
+    if (!publicKey) return null;
+    try {
+      const f = await readSenderFunds(connection, publicKey);
+      setFunds(f);
+      return fundsShortfall(f, { usdcRaw: needUsdcRaw, lamports: needLamports });
+    } catch {
+      return null; // can't read: let the wallet's own check decide, with a friendly message if it fails
+    }
+  }, [publicKey, connection, needUsdcRaw, needLamports]);
+
+  useEffect(() => { setFunds(null); setShort([]); if (publicKey) void check(); }, [publicKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (funds) setShort(fundsShortfall(funds, { usdcRaw: needUsdcRaw, lamports: needLamports })); }, [funds, needUsdcRaw, needLamports]);
+
   const wrap = async () => {
     setErr(null);
-    if (!publicKey) { setVisible(true); return; }
-    if (!ready || !usd) return;
+    if (!publicKey || !ready || !usd) return;
+    const gap = await check();
+    if (gap?.length) { setShort(gap); return; }
     setSenderName(name.trim());
     const seed = newSeed();
     const lockPin = pinOn ? pin : undefined;
@@ -79,11 +102,13 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
     // Save the seed (and PIN) BEFORE money moves, so a crash can't lose the gift.
     const record: MyDash = { giftPubkey, seed: bs58.encode(seed), link, ngn, usdcRaw, message: message.trim() || undefined, from: name.trim(), createdAt: Date.now(), status: 'signing', ...(lockPin ? { pin: lockPin } : {}) };
     upsertDash(record);
+    const progress = { signed: false };
     try {
       const built = await sendBuild({ sender: publicKey.toBase58(), giftPubkey, usdcRaw });
       setBusy('signing');
       const tx = decodeTx(built.txBase64);
       const sig = await sendTransaction(tx, connection);
+      progress.signed = true;
       patchDash(giftPubkey, { signature: sig });
       setBusy('confirming');
       await waitForConfirm(connection, sig);
@@ -91,9 +116,8 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
       setDone({ ...record, status: 'sent', signature: sig });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      const rejected = /reject|cancel|declin/i.test(msg);
-      if (rejected) patchDash(giftPubkey, { status: 'failed' });
-      setErr(rejected ? 'You cancelled in your wallet. Nothing was sent.' : msg || 'Something went wrong. Nothing was sent.');
+      if (!progress.signed && /reject|cancel|declin|denied/i.test(msg)) patchDash(giftPubkey, { status: 'failed' });
+      setErr(friendlySendError(e, { signed: progress.signed }));
     } finally {
       setBusy(null);
     }
@@ -101,7 +125,15 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
 
   if (done) return <ShareScreen dash={done} onAnother={() => { setDone(null); }} />;
 
-  const label = !publicKey ? 'Connect a wallet to wrap it' : busy === 'building' ? 'Getting it ready…' : busy === 'signing' ? 'Confirm in your wallet…' : busy === 'confirming' ? 'Sending…' : 'Wrap it up';
+  if (!publicKey && !connecting) {
+    const needUsd = Math.ceil(ref ? (ngn || 20_000) / ref : 14);
+    return (
+      <WalletGate title="Send a Dash" returnPath="/?send=1" onBack={onBack}
+        need={`To send, you need a Solana wallet (Phantom) with about $${needUsd} USDC for a ${formatNaira(ngn || 20_000)} Dash, plus a little SOL for fees.`} />
+    );
+  }
+
+  const label = !publicKey ? 'Connecting…' : short.length ? 'Not enough in your wallet' : busy === 'building' ? 'Getting it ready…' : busy === 'signing' ? 'Confirm in your wallet…' : busy === 'confirming' ? 'Sending…' : 'Wrap it up';
 
   return (
     <Screen>
@@ -162,15 +194,23 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
         <div className="rounded-[20px] border border-border bg-card px-4 py-1.5">
           <Row label="CoinGecko reference rate" value={`${formatRate(ref)} per $1`} />
           <Row label="Street rate (Luno)" value={<>{formatRate(street)}{streetMore != null ? <span className="text-muted-foreground"> ({streetMore}% more)</span> : null}</>} />
-          <Row label={`Sending fee (${GIFT_SOL} SOL)`} value={formatNaira(feeNgn)} />
-          <Row label="You pay" value={`${formatUsd(usd)} + ${GIFT_SOL} SOL`} strong />
+          <Row label={`Sending fee (${SEND_SOL_LABEL})`} value={formatNaira(feeNgn)} />
+          <Row label="You pay" value={`${formatUsd(usd)} + ${SEND_SOL_LABEL}`} strong />
+          {funds ? <Row label="In your wallet" value={formatFunds(funds)} /> : null}
         </div>
-        <Caption>The gift is priced at the reference rate. Unopened gifts come back to you, fee included. Prices by CoinGecko.</Caption>
+        <Caption>The gift is priced at the reference rate. Not opened? Take it back any time from My Dashes on this phone, fee included. Prices by CoinGecko.</Caption>
+        {short.length ? (
+          <Note icon="!">
+            {short.map((l) => <span key={l} className="block">{l}</span>)}
+            <span className="mt-1 block">Add some to your wallet, or send a smaller Dash.</span>
+            <button type="button" onClick={() => void check()} className="mt-1 min-h-10 font-semibold underline underline-offset-[3px]">Check again</button>
+          </Note>
+        ) : null}
         {err ? <Note icon="!">{err}</Note> : null}
         {market.error && !ref ? <Note>We can&apos;t reach the price service right now. Try again in a minute.</Note> : null}
 
         <BottomActions>
-          <Button type="submit" disabled={!!busy || (!!publicKey && !ready)}>{label}</Button>
+          <Button type="submit" disabled={!!busy || !publicKey || !ready || short.length > 0}>{label}</Button>
         </BottomActions>
       </form>
     </Screen>

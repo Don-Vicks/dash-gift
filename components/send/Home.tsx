@@ -21,7 +21,7 @@ export function Home() {
       <section className="enter pt-8">
         <h1 className="font-display text-[40px] font-extrabold leading-[44px] tracking-[-0.02em]">Send ₦20,000 of anything as a link.</h1>
         <p className="mt-4 text-lg leading-7 text-muted-foreground">
-          They pick dollars, Solana coin, Apple shares or a safe coin, priced live in naira by CoinGecko. They get the full value, or nothing moves.
+          They pick dollars, Solana coin, Apple shares or a safe coin, priced live in naira by CoinGecko. They get at least that value (CoinGecko price, less a 1.5% buffer), or nothing moves.
         </p>
       </section>
       <div className="enter-2 my-10" aria-hidden>

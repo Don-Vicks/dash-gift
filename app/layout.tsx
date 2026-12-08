@@ -12,13 +12,13 @@ const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://dashgift.vercel.app';
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
   title: { default: 'Dash: send ₦20,000 of anything as a link', template: '%s · Dash' },
-  description: 'They pick dollars, Solana coin, Apple shares or a safe coin, priced live in naira by CoinGecko. They get the full value, or nothing moves.',
+  description: 'They pick dollars, Solana coin, Apple shares or a safe coin, priced live in naira by CoinGecko. They get at least that value, or nothing moves.',
   applicationName: 'Dash',
   openGraph: {
     type: 'website',
     siteName: 'Dash',
     title: 'Dash: send ₦20,000 of anything as a link',
-    description: 'Priced live in naira by CoinGecko. The full value, or nothing moves.',
+    description: 'Priced live in naira by CoinGecko. At least that value, or nothing moves.',
     url: SITE,
   },
   twitter: { card: 'summary_large_image' },

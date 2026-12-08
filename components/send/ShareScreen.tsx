@@ -13,7 +13,7 @@ export function PreviewCard({ from, ngn, message }: { from?: string; ngn: number
       <div className="flex items-center gap-4 bg-primary p-4 text-primary-foreground">
         <span aria-hidden className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-gold font-display text-xl font-extrabold text-gold-foreground">₦</span>
         <div className="min-w-0">
-          <p className="text-sm opacity-90">{from ?? 'Someone'} sent you a Dash</p>
+          <p className="text-sm opacity-90">{from || 'Your friend'} sent you a Dash</p>
           <p className="font-display text-[28px] font-extrabold leading-8 tracking-[-0.02em] tabular">{formatNaira(ngn)}</p>
           {message ? <p className="truncate text-sm opacity-90">{message}</p> : null}
         </div>
