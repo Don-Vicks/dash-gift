@@ -21,7 +21,9 @@ export type HistoryResponse = { pickId: string; points: Array<{ ts: number; pric
 
 // ---- Owned by the Solana core builder (app/api/gift/*, app/api/claim/*, app/api/send/*) ----
 /** GET /api/gift/<giftPubkey> */
-export type GiftStateResponse = { giftPubkey: string; usdcRaw: string; lamports: number; claimed: boolean };
+/** `history` only when the key is empty: never funded (no txs), opened (a dash:v1 claim memo for this key), or taken back. */
+export type GiftHistory = 'never-funded' | 'opened' | 'taken-back';
+export type GiftStateResponse = { giftPubkey: string; usdcRaw: string; lamports: number; claimed: boolean; history?: GiftHistory };
 
 /** POST /api/send/build  — sender's wallet signs this (funds the gift key with USDC + 0.006 SOL) */
 export type SendBuildRequest = { sender: string; giftPubkey: string; usdcRaw: string };
