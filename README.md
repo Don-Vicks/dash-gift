@@ -167,7 +167,7 @@ pnpm typecheck && pnpm test && pnpm build
 
 `.env.example` variables: `COINGECKO_API_KEY` and `COINGECKO_PLAN` (empty key uses fixtures), `JUPITER_API_KEY` (empty uses the keyless lite-api), `SOLANA_RPC_URL` and `NEXT_PUBLIC_SOLANA_RPC_URL` (empty uses public RPCs), `NEXT_PUBLIC_SITE_URL`, `PAJ_API_KEY` (empty hides bank cash-out) and `PAJ_MOCK=1` (local dev only: fake banks and accounts, so the bank screens can be tried with no key).
 
-CI (`.github/workflows/ci.yml`) runs typecheck, tests and build, a gitleaks scan of every commit, and a mainnet simulation job: the full attack suite, three demo claims and a Spray, with the logs uploaded as a run artifact. A failed attack turns that job red. It does not block a merge, because public RPCs rate-limit; set an optional `SOLANA_RPC_URL` repo secret to use your own RPC.
+CI (`.github/workflows/ci.yml`) runs typecheck, tests and build, a gitleaks secret scan (the new commits on each push or pull request, the whole history on a manual run), and a mainnet simulation job: the full attack suite, three demo claims and a Spray, with the logs uploaded as a run artifact. A failed attack turns that job red. It does not block a merge, because public RPCs rate-limit; set an optional `SOLANA_RPC_URL` repo secret to use your own RPC.
 
 ## Notes
 

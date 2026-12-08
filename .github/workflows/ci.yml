@@ -28,7 +28,8 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  # Scans every commit for keys and secrets. Fails the workflow on a find.
+  # Scans for keys and secrets: the new commits on a push or pull request, the whole history on a manual run.
+  # Fails the workflow on a find.
   secret-scan:
     runs-on: ubuntu-latest
     steps:
