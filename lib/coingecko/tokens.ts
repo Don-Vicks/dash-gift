@@ -28,6 +28,8 @@ export interface TokenInfoAttrs {
   holders?: { count?: number | null; distribution_percentage?: { top_10?: string | null } | null } | null;
   mint_authority?: string | null;
   freeze_authority?: string | null;
+  image_url?: string | null;
+  image?: { thumb?: string | null; small?: string | null; large?: string | null } | null;
 }
 export interface PoolAttrs {
   address: string;

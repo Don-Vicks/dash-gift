@@ -1,5 +1,6 @@
 'use client';
 // "How do you want it?" Choice cards are a radiogroup. Badge lines show on the picked card.
+import { CoinLogo } from '@/components/CoinLogo';
 import { useEffect, useState } from 'react';
 import { PublicKey } from '@solana/web3.js';
 import type { Pick, PickQuote } from '@/lib/types';
@@ -81,7 +82,7 @@ function ChoiceCard({ pick, quote, selected, onSelect, badge, giftUsd, giftNgn }
         selected ? 'border-[2.5px] border-primary p-[12.5px] shadow-[0_0_0_4px_rgb(15_107_69/0.10)]' : 'border-[1.5px] border-border',
       )}
     >
-      <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-full bg-muted font-display text-base font-extrabold">{w.mark}</span>
+      <CoinLogo mint={pick.mint} mark={w.mark} />
       <span className="min-w-0">
         <span className="block font-[650] leading-5">{w.card}</span>
         <span className="tabular block text-sm text-muted-foreground">
