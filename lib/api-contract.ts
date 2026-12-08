@@ -37,6 +37,7 @@ export type ClaimPlanRequest = {
   usdcRaw?: string;        // required unless stand_in (default 14.2 USDC)
   simulate?: boolean;      // default true
   stand_in?: boolean;      // demo path: simulate with SIM_STANDIN_WALLET / showcase gift, sigVerify:false
+  attack?: 'short-fill';   // demo only (400 without stand_in): Lighthouse floor +5% over the CoinGecko promise, so it reverts
 };
 export type ClaimPlanResponse = {
   floorRaw: string; floorUi: number; floorNgn: number;
@@ -51,6 +52,10 @@ export type ClaimPlanResponse = {
   };
   standIn?: boolean;                                       // demo ran on the public stand-in wallet, not a real gift
   priceSource?: 'coingecko' | 'fixture';                   // where priceUsd came from
+  // Demo (stand_in) only, never on a real claim:
+  attack?: 'short-fill';                                   // this plan is the deliberate short-fill test
+  lhLog?: string;                                          // last Lighthouse log line of the simulation (0x1771 on a refusal)
+  inspectorMessage?: string;                               // base64 unsigned message, for Solana Explorer's inspector
 };
 
 /** POST /api/claim/submit — browser sends the gift-key-signed tx; server relays and confirms.
@@ -106,7 +111,7 @@ export type SprayStateResponse = {
 };
 
 /** POST /api/spray/claim — the normal claim plan for one share, plus the guest's name memo. Guest signs with the share key. */
-export type SprayClaimRequest = Omit<ClaimPlanRequest, 'giftPubkey'> & {
+export type SprayClaimRequest = Omit<ClaimPlanRequest, 'giftPubkey' | 'attack'> & {
   envelope: string;
   index: number;
   sharePubkey?: string;            // required unless stand_in

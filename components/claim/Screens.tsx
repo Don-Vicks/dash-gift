@@ -14,6 +14,7 @@ import { SHOWCASE_GIFT_PUBKEY } from '@/lib/solana/constants';
 import { qtyWords, words } from '@/lib/client/picks';
 import { demoRows, floorMaths, type DemoRowData } from '@/lib/client/demo-rows';
 import { whatsappShareUrl } from '@/lib/client/gift';
+import { explorerInspectorUrl } from '@/lib/solana/demo-attack';
 import { BANK_LABEL } from './BankPayout';
 
 export const QUOTE_LOCK_S = 30;
@@ -326,14 +327,27 @@ export function DemoBanner({ onExit, label = 'Demo gift · no money moves' }: { 
   );
 }
 
-export function DemoResult({ pick, plan, giftPubkey, usdcIn, onAnother, onContinue }: {
+export function DemoResult({ pick, plan, giftPubkey, usdcIn, onAnother, onContinue, onShortFill }: {
   pick: Pick; plan: ClaimPlanResponse; giftPubkey: string; onAnother: () => void;
   /** Dollars the plan was built for (the floor maths in "For the curious" uses it). */
   usdcIn?: number | null;
   /** Walk on through the rest of the receiver's screens (demo versions: no wallet, no money). */
   onContinue?: () => void;
+  /** Re-plan the same claim with the floor 5% over the CoinGecko promise (demo only): the chain should refuse it. */
+  onShortFill?: () => Promise<ClaimPlanResponse>;
 }) {
   const ok = plan.sim?.ok === true;
+  const [attack, setAttack] = useState<ClaimPlanResponse | null>(null);
+  const [attackBusy, setAttackBusy] = useState(false);
+  const [attackErr, setAttackErr] = useState<string | null>(null);
+  const breakPromise = async () => {
+    if (!onShortFill) return;
+    setAttackBusy(true); setAttackErr(null);
+    try { setAttack(await onShortFill()); }
+    catch (e) { setAttack(null); setAttackErr(e instanceof Error ? e.message : String(e)); }
+    finally { setAttackBusy(false); }
+  };
+  const refused = attack?.sim?.ok === false && attack.sim.code === 'PRICE_MOVED';
   const w = words(pick);
   const showcase = process.env.NEXT_PUBLIC_SHOWCASE_TX;
   const unit = pick.symbol || 'tokens';
@@ -362,6 +376,32 @@ export function DemoResult({ pick, plan, giftPubkey, usdcIn, onAnother, onContin
       <ul className="enter-2 mt-5 flex flex-col rounded-[20px] border border-border bg-card px-4 py-1.5">
         {demoRows(pick, plan).map((r) => <DemoRow key={r.label} {...r} />)}
       </ul>
+      {ok && onShortFill ? (
+        <section aria-live="polite" className="mt-4 rounded-[20px] border border-border bg-card p-4 text-[15px] leading-[22px]">
+          {attack && refused ? (
+            <>
+              <h2 className="font-[650]"><span aria-hidden>✘ </span>Solana refused it. Nothing moved.</h2>
+              <p className="mt-1 text-muted-foreground">We asked for 5% more {unit} than the CoinGecko price allows. The check inside the transaction said no, so the whole transaction stopped.</p>
+              {attack.lhLog ? <pre className="mt-3 whitespace-pre-wrap break-all rounded-[12px] bg-accent px-3 py-2 font-mono text-[12.5px] leading-[18px] text-accent-foreground">{attack.lhLog}</pre> : null}
+              {attack.inspectorMessage ? (
+                <a className="mt-3 inline-flex min-h-12 items-center text-primary underline underline-offset-[3px]" href={explorerInspectorUrl(attack.inspectorMessage)} target="_blank" rel="noopener noreferrer">Open this exact transaction in Solana Explorer ↗</a>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <h2 className="font-[650]">Try to break the promise</h2>
+              <p className="mt-1 text-muted-foreground">
+                {attack ? `The test did not give a clear answer this time (${attack.sim?.ok ? 'it passed' : attack.sim?.err ?? 'not simulated'}). Nothing moved. Try it again.`
+                  : attackErr ? `The test could not run this time: ${attackErr}. Nothing moved.`
+                  : 'Ask Solana for 5% more than the CoinGecko price allows. The check inside the transaction should refuse it.'}
+              </p>
+              <Button variant="ghost" className="mt-3" disabled={attackBusy} onClick={() => void breakPromise()}>
+                {attackBusy ? 'Asking Solana…' : 'Ask for 5% more than CoinGecko'}
+              </Button>
+            </>
+          )}
+        </section>
+      ) : null}
       <details className="mt-4 rounded-[20px] border border-border bg-card p-4 text-[15px] leading-[22px]">
         <summary className="min-h-8 cursor-pointer font-[650]">For the curious</summary>
         <p className="mt-2 text-muted-foreground">
@@ -389,7 +429,13 @@ export function DemoResult({ pick, plan, giftPubkey, usdcIn, onAnother, onContin
             <Fragment key={k}><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-all">{v}</dd></Fragment>
           ))}
         </dl>
-        <p className="mt-2 text-muted-foreground">Run it yourself: <code className="font-mono text-[13px]">pnpm demo-claim --pick {pick.id}</code></p>
+        {plan.inspectorMessage ? (
+          <p className="mt-2 text-muted-foreground">
+            <a className="text-primary underline underline-offset-[3px]" href={explorerInspectorUrl(plan.inspectorMessage)} target="_blank" rel="noopener noreferrer">Open this exact transaction in Solana Explorer ↗</a>
+            {' '}It reads the same bytes we simulated and names every step. After about a minute, Explorer&apos;s own re-run may say the transaction is too old; that is expected.
+          </p>
+        ) : null}
+        <p className="mt-2 text-muted-foreground">Run it yourself: <code className="font-mono text-[13px]">pnpm demo-claim --pick {pick.id}</code>{onShortFill ? <> and <code className="font-mono text-[13px]">pnpm attack short-fill</code></> : null}</p>
       </details>
       <BottomActions>
         {ok && onContinue ? (

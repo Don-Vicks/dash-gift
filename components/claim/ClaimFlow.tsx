@@ -486,7 +486,9 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
       if (demo) return p && plan ? <ThankYou demo from={from} receivedNgn={where === 'bank' ? giftNgn ?? plan.p.expectedNgn : plan.p.expectedNgn} pick={where === 'bank' ? findPick('usdc')! : p} /> : null;
       return p && result ? <ThankYou from={from} receivedNgn={result.receivedNgn} pick={p} /> : null;
     case 'demo-result':
-      return p && plan ? <DemoResult pick={p} plan={plan.p} giftPubkey={giftPubkey} usdcIn={giftUsd} onAnother={() => { setPlan(null); setStep('choose'); }} onContinue={() => setStep('where')} /> : null;
+      return p && plan ? <DemoResult pick={p} plan={plan.p} giftPubkey={giftPubkey} usdcIn={giftUsd} onAnother={() => { setPlan(null); setStep('choose'); }} onContinue={() => setStep('where')}
+        // The same pick and amount, with the floor 5% over the CoinGecko promise: the chain should refuse it.
+        onShortFill={!planner && usdcRaw ? () => claimPlan({ receiver: Keypair.generate().publicKey.toBase58(), pickId: p.id, usdcRaw, simulate: true, stand_in: true, attack: 'short-fill' }) : undefined} /> : null;
     case 'error': {
       // A claim this tab sent may still land: never say "nothing moved" then. "Check again" asks the chain.
       const snap = demo ? null : recallPending(giftPubkey);

@@ -47,7 +47,7 @@ Every row is a command that needs no keys and no funds. They read mainnet and si
 | Claim | Command | Expected | Result (7 Dec 2026) |
 |---|---|---|---|
 | A judge can see a real claim with no funds | `pnpm demo-claim --pick aaplx` | Mainnet simulation succeeds; received ≥ floor | Pass: 14.2 USDC to AAPLx, 911 / 1232 bytes, simulated receive 0.04067 AAPLx ≥ floor 0.03988 |
-| A short fill can't land | `pnpm attack short-fill` | Floor +5%: simulation reverts with the Lighthouse error | Pass: reverted by Lighthouse 0x1771, nothing moved |
+| A short fill can't land | `pnpm attack short-fill`, or in the browser: `/demo` → *Ask for 5% more than CoinGecko* (shows the raw 0x1771 line and an Explorer link to the exact transaction) | Floor +5%: simulation reverts with the Lighthouse error | Pass: reverted by Lighthouse 0x1771, nothing moved |
 | Fake tokens are refused, real ones explained | `pnpm attack rug-token` | Fake PAXG refused with reason codes; USDC and AAPLx pass as Tier A | Pass: fake PAXG refused (TOP10_OVER_50, FEW_HOLDERS, LOOKALIKE_OF_LISTED_COIN and more); USDC and AAPLx explained |
 | A gift can't be claimed twice | `pnpm attack double-claim` | Second claim fails: empty gift | Pass: EMPTY_GIFT from the builder and from the mainnet simulation |
 | A tampered link gets nothing | `pnpm attack bad-link` | Wrong key finds no funds | Pass: random seed holds 0 USDC and 0 lamports; tampered fragment derives a different key |

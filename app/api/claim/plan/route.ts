@@ -2,6 +2,7 @@ import { Keypair } from '@solana/web3.js';
 import type { ClaimPlanRequest, ClaimPlanResponse } from '@/lib/api-contract';
 import { getBadge } from '@/lib/coingecko/badge';
 import { buildClaim, simulateClaim } from '@/lib/solana/claim';
+import { demoAttackOpts, lighthouseLine } from '@/lib/solana/demo-attack';
 import { QUOTE_LOCK_SECONDS, SHOWCASE_GIFT_PUBKEY, SIM_STANDIN_WALLET } from '@/lib/solana/constants';
 import { rawToUi } from '@/lib/solana/floor';
 import { assertPubkey, fail, json, parseRaw, readJson } from '@/lib/solana/http';
@@ -19,6 +20,7 @@ export async function POST(req: Request) {
     const b = await readJson<ClaimPlanRequest>(req);
     const conn = getConnection();
     if (typeof b.pickId !== 'string') throw new Error('pickId required');
+    const attack = demoAttackOpts(b); // gated on the request's stand_in, not the local standIn (false with a showcase gift)
 
     let pick = findPick(b.pickId);
     if (!pick) {
@@ -48,7 +50,7 @@ export async function POST(req: Request) {
     const quote = await getQuoteForPick(pick, { requireLive: !b.stand_in });
     const built = await buildClaim(
       { giftPubkey, receiver, pick, usdcRaw, priceUsd: quote.priceUsd, priceTs: quote.ts },
-      { conn, standIn, poolAddress: quote.poolAddress },
+      { conn, standIn, poolAddress: quote.poolAddress, ...attack },
     );
     const sim = b.simulate === false ? undefined : await simulateClaim(built, conn);
     const expectedOutUi = rawToUi(built.expectedOutRaw, built.decimals, built.multiplier);
@@ -65,6 +67,11 @@ export async function POST(req: Request) {
         giftLeftLamports: sim.giftPostLamports, giftLeftUsdcRaw: sim.giftPostUsdcRaw?.toString(),
       },
       standIn, priceSource: quote.source,
+      ...(b.stand_in === true ? {
+        attack: attack.floorBump ? 'short-fill' as const : undefined,
+        lhLog: lighthouseLine(sim?.logs),
+        inspectorMessage: Buffer.from(built.tx.message.serialize()).toString('base64'),
+      } : {}),
     });
   } catch (e) {
     return fail(e);
