@@ -94,7 +94,11 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
       {demo && where === 'phantom' ? (
         <Note className="enter mt-4">In a real gift, Phantom would ask you to connect here. This is a demo, so no wallet connects.</Note>
       ) : null}
-      {demo && where === 'bank' ? (
+      {where === 'bank' && paj === null ? (
+        // Same as the option above: wait for the bank check, so the exchange form doesn't show and then switch.
+        <div className="enter mt-4 flex flex-col gap-2"><span className="sr-only">Checking how you can cash out</span><Skeleton className="w-full" /><Skeleton className="w-3/4" /></div>
+      ) : null}
+      {demo && where === 'bank' && paj !== null ? (
         bankOn ? (
           <div className="enter mt-4 flex flex-col gap-3">
             <Note>Cash out sends your gift as Dollars (digital) to Paj, {pickName === 'Dollars' ? 'so nothing changes' : `so we won't change it into ${pickName}`}. Paj pays it into your account as naira.</Note>
@@ -104,7 +108,7 @@ export function Where({ pickName, giftNgn, giftUsd, streetNgn, where, setWhere, 
           <Note className="enter mt-4">In a real gift, you&apos;d pick Yellow Card, Breet or Quidax and paste its USDC (Solana) address here. This is a demo, so there&apos;s nothing to paste.</Note>
         )
       ) : null}
-      {where === 'bank' && !demo ? (
+      {where === 'bank' && !demo && paj !== null ? (
         <div className="enter mt-4 flex flex-col gap-3">
           <div role="radiogroup" aria-label="Your cash-out app" className="flex flex-wrap gap-2">
             {[...(bankOn ? [BANK_LABEL] : []), ...EXCHANGES].map((x) => (
