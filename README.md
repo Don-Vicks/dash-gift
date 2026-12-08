@@ -21,6 +21,21 @@ Or run every check at once and save the output: `pnpm proof` (see [Claims to com
 
 Live app: https://dashgift.vercel.app
 
+## For judges
+
+Each row points at a file or a command in this repo. Commands need Node 22 or later and pnpm 10, no keys and no funds.
+
+| To check | Look at | Or run |
+|---|---|---|
+| It works end to end | [Claims to commands](#claims-to-commands), [latest proof run](evidence/2026-12-08/proof.txt) | `pnpm proof` |
+| The safety claims | [Claims to commands](#claims-to-commands), `scripts/attack.ts` | `pnpm attack all --brief` |
+| CoinGecko use | [How CoinGecko API is used](#how-coingecko-api-is-used), [lib/coingecko/README.md](lib/coingecko/README.md) | `pnpm demo-claim --pick aaplx` (prints each price source) |
+| Solana use | [How Solana is used](#how-solana-is-used), `lib/solana/claim.ts`, `lib/solana/lighthouse.ts` | `pnpm verify-claim <signature>` (needs a real claim, see [Status](#status)) |
+| Unit tests | `tests/` | `pnpm test` |
+| Usefulness | [PILOT.md](PILOT.md) (real-user sessions, filled in only as they happen) | |
+| The story | [Demo video](#demo-video) | |
+| When and how it was built | [When and how it was built](#when-and-how-it-was-built) | `git log --reverse` |
+
 | Unwrap | Choose | Promise | Simulated on mainnet |
 |---|---|---|---|
 | ![Unwrap](docs/screens/01-unwrap.jpg) | ![Choose](docs/screens/02-choose.jpg) | ![Promise](docs/screens/03-promise.jpg) | ![Simulated](docs/screens/04-simulated.jpg) |
@@ -42,7 +57,7 @@ The receiver is the hero. They need no app, no wallet and no crypto words. They 
 5. **Promise.** The app simulates the claim and shows "You'll get at least X, or nothing happens". If the price moved, it says so and asks for a refresh.
 6. **Claim.** One transaction, signed in the browser by the gift key: swap through Jupiter, Lighthouse check, sweep, memo.
 7. **Keep it.** Default is "keep it in this link": a new link that the receiver saves to their own WhatsApp first. Or send to Phantom, or cash out: to a Nigerian bank account in naira through Paj (pick the bank, type the account number, confirm the name the bank returns), or to an exchange's USDC (Solana) deposit address. The receipt shows naira promised and naira received.
-8. **Spray.** One link, many shares. A red envelope for a group chat or a party screen. One transaction funds the shares; each guest claims the next free one; a TV view (the same Spray link with `&tv=1`) shows who caught what.
+8. **Spray.** One link, many shares. A red envelope for a group chat or a party screen. The sender's wallet signs one or two transactions to fund the shares (shares are split so each transaction fits Solana's 1,232-byte limit; 10 shares need 2); each guest claims the next free one; a TV view (the same Spray link with `&tv=1`) shows who caught what.
 
 ## Claims to commands
 
@@ -112,6 +127,9 @@ Every price, rate and safety line comes from CoinGecko. The browser never calls 
 | `/onchain/networks/solana/tokens/{addr}/info` | Real-coin badge: verified flag, coin id, trust score, holders, authorities | `lib/coingecko/badge.ts` |
 | `/coins/{id}/market_chart?vs_currency=ngn&days=180` | 6-month naira history on choice cards | `lib/coingecko/history.ts` |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/day` | Sparkline and history for xStocks | `quotes.ts`, `history.ts` |
+| `/onchain/networks/solana/tokens/{addr}/info` (`image`) | Coin logos on the choice cards, served from Dash's own `/api/cg/logo` so gift pages keep a strict image policy | `app/api/cg/logo/route.ts`, `components/CoinLogo.tsx` |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | `pnpm verify-claim`: the memo price must sit inside CoinGecko's hourly low/high for the claim time, ±2% | `lib/solana/history-check.ts` |
+| `/coins/{id}/market_chart/range?vs_currency=usd` | The same check for a coin with no pool in the memo | `lib/solana/history-check.ts` |
 
 - **The promise comes from CoinGecko.** `floor = USDC amount / CoinGecko price x (1 - 1.5%)`, in raw units. The price and time go in the on-chain memo, so anyone can recompute the floor later.
 - **Plans.** `COINGECKO_PLAN=demo` works. `pro` uses the Analyst key. No endpoint here needs Analyst.
@@ -128,10 +146,17 @@ Every price, rate and safety line comes from CoinGecko. The browser never calls 
 | Token-2022 xStocks | AAPLx, TSLAx, NVDAx, SPYx are Token-2022 mints. The claim creates the receiver account under the right program | `lib/solana/claim.ts`, `picks.ts` |
 | Scaled-UI multiplier | xStocks show balance = raw x multiplier. The floor is asserted in raw units, divided by the active multiplier | `lib/solana/floor.ts` |
 | Memo | `dash:v1:<gift>:<floorRaw>:<cgPriceUsd>:<cgTs>:<pool>` on every claim, so `verify-claim` can recompute the promise | `lib/solana/claim.ts`, `verify.ts` |
-| Spray | One transaction funds N share keys derived from the seed and an index | `lib/solana/spray*.ts` |
+| Spray | One or two wallet-signed transactions fund N share keys derived from the seed and an index. Shares are split greedily to fit 1,232 bytes: 2 transactions for N = 10 (`planFundingTxs`) | `lib/solana/spray*.ts` |
 | Paj (naira cash-out) | Paj's bank account address: register a bank code and account number, get a Solana address that pays that account in naira, any amount, any number of times. Cash-out sends USDC there in one or more transactions (one per coin, each with its own Lighthouse floor). The Paj key stays on the server; without `PAJ_API_KEY` the bank option is hidden | `lib/paj/client.ts`, `app/api/paj/*`, `components/claim/BankPayout.tsx` |
 
-Transaction sizes from the pre-flight on mainnet (limit 1,232 bytes, delta check): AAPLx 834 B, TSLAx 927 B, SPYx 930 B, BONK 1,133 B at 28 max accounts. Compute use measured 86k to 198k units, and about 250k for PAXG. USDC claims ask for 300k. A swap claim is first simulated at 1.4M, then asks for what it used plus 20%, never under 300k. If a route is too big or runs out of compute, the builder retries with fewer accounts, then uses the absolute assertion.
+Transaction sizes (limit 1,232 bytes) and compute depend on the Jupiter route, which changes from run to run, so each number below names its path and its run:
+
+- **Receiver claim, Lighthouse delta check, from the [8 Dec 2026 proof run](evidence/2026-12-08/proof.txt):** Dollars 746 B and 75k compute units, SOL 935 B and 128k, AAPLx 881 B and 160k. The 7 Dec AAPLx run in [Claims to commands](#claims-to-commands) took another route: 911 B.
+- **Spray, same proof run:** funding 3 shares 759 B and 60k; one share's claim into AAPLx 943 B.
+- **Earlier pre-flight on mainnet, delta check:** AAPLx 834 B, TSLAx 927 B, SPYx 930 B, BONK 1,133 B at 28 max accounts; compute 86k to 198k units, about 250k for PAXG.
+- **Try-it Blink buy** (a different transaction, see [Status](#status)): Apple shares 1,042 B.
+
+Compute limit: USDC claims ask for 300k (`CU_LIMIT` in `lib/solana/constants.ts`). A swap claim is first simulated at 1.4M, then asks for what it used plus 20%, never under 300k. If a route is too big or runs out of compute, the builder retries with fewer accounts, then uses the absolute assertion.
 
 ## Security model
 
@@ -140,8 +165,19 @@ Transaction sizes from the pre-flight on mainnet (limit 1,232 bytes, delta check
 - **CSP** on `/g`, `/k` and `/s`: scripts only from this site (Next.js needs `'unsafe-inline'`), connections only to this site and the RPC, `no-referrer`, `noindex`, no framing. See `next.config.ts`.
 - **Share text encodes `#` as `%23`.** Without that, WhatsApp cuts the seed off. This is tested (`tests/ui/whatsapp.test.ts`).
 - **Optional PIN.** The gift key is derived from the seed plus a 4-digit PIN with scrypt, so a leaked link alone opens nothing. The PIN goes by voice or SMS. Limit: a 4-digit PIN can be brute-forced offline (10,000 tries, minutes on a laptop), so it slows a thief, it does not stop a determined one.
-- **The chain enforces the promise,** not the app. A buggy or malicious front end still can't get a fill below the floor past Lighthouse.
+- **The chain enforces the floor that is in the signed transaction.** The receiver's browser builds the claim from the open-source code in `lib/solana/claim.ts`, which always adds the Lighthouse check. With that check in, a fill below the floor reverts (0x1771) and nothing moves. A different, modified front end could leave the check out, so `pnpm verify-claim <signature>` shows whether a real claim carried it and met its floor.
+- **Spray is one share per phone, softly.** The guest page remembers in the phone's browser storage (`localStorage`) which share it caught. Clearing that storage or using another browser gets round it; it stops casual double-catching, not a determined guest.
 - **Keep-in-link saves first.** The new link is shown and saved before the claim runs, so a closed tab can't lose the money.
+
+## Demo video
+
+Linked here before submission (deadline 15 Dec 2026). Until then, [/demo](https://dashgift.vercel.app/demo) shows the same receiver screens.
+
+## When and how it was built
+
+- Built for this hackathon. The first commit is `5108510` on 7 Dec 2026 (`git log --reverse` shows it); there is no earlier code.
+- Written with Claude Code as a coding agent. Victor owns the project, chose what to build and reviews each change.
+- Victor's other hackathon entry, Keeper, is a separate project in its own repo. It shares no code with Dash.
 
 ## Architecture
 

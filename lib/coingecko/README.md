@@ -12,8 +12,11 @@ Every price, rate and safety line in Dash comes from CoinGecko. The browser neve
 | `/onchain/networks/solana/tokens/{addr}/info` | Real-coin badge: `gt_verified`, `coingecko_coin_id`, `gt_score`, holders, mint/freeze authority | `badge.ts` |
 | `/coins/{id}/market_chart?vs_currency=ngn&days=180` | 6-month naira history on choice cards (coins with a CoinGecko id) | `history.ts` |
 | `/onchain/networks/solana/pools/{pool}/ohlcv/day` | 7-day sparkline and 6-month history for xStocks (pool candles x reference rate) | `quotes.ts`, `history.ts` |
+| `/onchain/networks/solana/tokens/{addr}/info` (`image.small`, `image.large`, `image_url`) | Coin logos, fetched by the server and served from Dash's own origin, so gift pages keep a strict image policy. Only CoinGecko and GeckoTerminal image hosts, under 256 KB, cached a day | `app/api/cg/logo/route.ts`, `logo.ts` |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/hour` | `pnpm verify-claim`: the price in the claim memo must sit inside CoinGecko's hourly low/high around the memo time, ±2% | `lib/solana/history-check.ts` |
+| `/coins/{id}/market_chart/range?vs_currency=usd` | The same verify-claim check for a coin with no pool in the memo | `lib/solana/history-check.ts` |
 
-Routes: `GET /api/cg/rates`, `/api/cg/quotes?ids=`, `/api/cg/badge?mint=`, `/api/cg/history?id=&days=` (contracts in `lib/api-contract.ts`).
+Routes: `GET /api/cg/rates`, `/api/cg/quotes?ids=`, `/api/cg/badge?mint=`, `/api/cg/history?id=&days=` (contracts in `lib/api-contract.ts`), and `/api/cg/logo?mint=`, which returns the image itself.
 
 ## Plans and keyless mode
 
