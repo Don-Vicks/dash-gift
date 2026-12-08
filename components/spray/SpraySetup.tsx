@@ -146,11 +146,12 @@ export function SpraySetup() {
           <div role="radiogroup" aria-label="How to split it" className="mt-1.5 grid grid-cols-2 gap-1 rounded-[16px] bg-muted p-1">
             {(['equal', 'lucky'] as const).map((k) => (
               <button key={k} type="button" role="radio" aria-checked={split === k} onClick={() => setSplit(k)}
+                aria-label={k === 'equal' ? 'Equal' : 'Lucky'} aria-describedby={`spray-split-${k}-note`}
                 className={cx('relative min-h-14 rounded-[12px] border-2 px-3 py-2 text-left transition-colors',
                   split === k ? 'border-primary bg-secondary text-secondary-foreground' : 'border-transparent opacity-80 hover:opacity-100')}>
                 {split === k ? <span aria-hidden className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><CheckIcon size={13} /></span> : null}
                 <span className="block font-[650]">{k === 'equal' ? 'Equal' : 'Lucky'}</span>
-                <span className={cx('tabular block text-sm', split === k ? 'text-secondary-foreground' : 'text-muted-foreground')}>{k === 'equal' ? `${formatNaira(each)} each` : `${formatNaira(SPRAY_MIN_SHARE_NGN)} and up`}</span>
+                <span id={`spray-split-${k}-note`} className={cx('tabular block text-sm', split === k ? 'text-secondary-foreground' : 'text-muted-foreground')}>{k === 'equal' ? `${formatNaira(each)} each` : `${formatNaira(SPRAY_MIN_SHARE_NGN)} and up`}</span>
               </button>
             ))}
           </div>
