@@ -198,6 +198,16 @@ async function tokenAccountAddress(): Promise<Result> {
     }
     await sleep(400);
   }
+  // Control: an ordinary, funded wallet must still pass the address check. From an empty link the builder then
+  // stops at EMPTY_GIFT, which it only reaches once the address was accepted. (Without this, a check that refused
+  // every address would also pass.)
+  try {
+    await buildHoldingSend({ from: Keypair.generate().publicKey.toBase58(), to: SIM_STANDIN_WALLET, mode: 'exchange' });
+    pass = false; parts.push('control, cash out → ordinary wallet: built from an empty link ✘');
+  } catch (e) {
+    const ok = e instanceof ClaimError && e.code === 'EMPTY_GIFT';
+    pass &&= ok; parts.push(`control, cash out → ordinary wallet: ${ok ? 'address accepted ✔' : `${(e as Error).message} ✘`}`);
+  }
   return { pass, line: `token-account-address: ${usdcAccount.slice(0, 8)}… is a USDC token account → ${parts.join('; ')}` };
 }
 
