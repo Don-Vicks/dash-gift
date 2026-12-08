@@ -33,6 +33,7 @@ function errorWords(e: unknown): { code?: string; text: string } {
   const msg = e instanceof Error ? e.message : String(e);
   if (/PRICE_MOVED|0x1771|6001/i.test(msg)) return { code: 'PRICE_MOVED', text: 'The price moved before it landed, so we stopped it.' };
   if (/EMPTY_GIFT|already|claimed/i.test(msg)) return { code: 'EMPTY_GIFT', text: 'This gift was opened somewhere else.' };
+  if (/PRICE_STALE|prices are catching up/i.test(msg)) return { code: 'PRICE_STALE', text: 'CoinGecko prices are catching up. Try again in a minute.' };
   if (e instanceof ApiError && e.status >= 500) return { text: 'Our server had a problem. Try again in a minute.' };
   if (/fetch|network/i.test(msg)) return { text: 'Your internet dropped for a moment. Try again.' };
   return { text: 'Something got in the way. You can try again now.' };

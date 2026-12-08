@@ -42,7 +42,7 @@ export async function POST(req: Request) {
       : (await getGiftState(conn, share)).usdcRaw;
 
     const sprayMemo = buildSprayMemo(envelope, b.index, b.name);
-    const quote = await getQuoteForPick(pick);
+    const quote = await getQuoteForPick(pick, { requireLive: !b.stand_in });
     const built = await buildClaim(
       { giftPubkey: share, receiver, pick, usdcRaw, priceUsd: quote.priceUsd, priceTs: quote.ts },
       { conn, standIn, poolAddress: quote.poolAddress, extraMemo: sprayMemo },

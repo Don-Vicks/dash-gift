@@ -52,6 +52,7 @@ Every row is a command that needs no keys and no funds. They read mainnet and si
 | Two guests can't take the same Spray share | `pnpm attack spray-race` | Loser fails cleanly and retries the next share | Pass: share 0 EMPTY_GIFT, retry share 1 |
 | A kept link can't send what it doesn't hold | `pnpm attack holding-empty` | Refused | Pass: EMPTY_GIFT |
 | A wrong PIN opens nothing | `pnpm attack wrong-pin` | Wrong PIN derives an empty key; the claim builder refuses with EMPTY_GIFT | Pass, 8 Dec 2026 |
+| A real claim or cash-out never uses a saved or old price | `pnpm attack stale-price` | CoinGecko unreachable: real claims refuse with PRICE_STALE (price must be live and under 90 s old); the demo still uses the saved prices | Pass, 8 Dec 2026: AAPLx and SOL refused PRICE_STALE |
 | A real claim obeyed its promise | `pnpm verify-claim <signature>` | Decodes the Lighthouse instruction bytes, recomputes the floor from the memo price and the multiplier, checks CoinGecko history within a band, checks the balance change ≥ floor | Needs a real claim signature; not run yet (see Status) |
 
 `pnpm attack all` runs every attack in the suite. `pnpm test` runs the unit tests (floor maths with the scaled-UI multiplier, the badge, Lighthouse encoders, tx size, link and WhatsApp encoding, spray).

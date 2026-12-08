@@ -45,7 +45,7 @@ export async function POST(req: Request) {
       usdcRaw = parseRaw(b.usdcRaw, 'usdcRaw');
     }
 
-    const quote = await getQuoteForPick(pick);
+    const quote = await getQuoteForPick(pick, { requireLive: !b.stand_in });
     const built = await buildClaim(
       { giftPubkey, receiver, pick, usdcRaw, priceUsd: quote.priceUsd, priceTs: quote.ts },
       { conn, standIn, poolAddress: quote.poolAddress },

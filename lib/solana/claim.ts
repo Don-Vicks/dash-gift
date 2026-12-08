@@ -24,8 +24,10 @@ import { getConnection } from './rpc';
 import { getGiftState, tokenAmountFromData, USDC } from './state';
 
 export type SimCode = NonNullable<SimResult['code']>;
+/** PRICE_STALE: a real claim or cash-out refused because CoinGecko's price is a saved snapshot or too old. */
+export type ClaimCode = SimCode | 'PRICE_STALE';
 export class ClaimError extends Error {
-  constructor(public code: SimCode, message: string) { super(message); this.name = 'ClaimError'; }
+  constructor(public code: ClaimCode, message: string) { super(message); this.name = 'ClaimError'; }
 }
 
 /** Lamports a stand-in simulation sweeps (the stand-in wallet is not a real gift, so it can't end at 0). */

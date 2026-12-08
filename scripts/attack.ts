@@ -1,4 +1,4 @@
-// pnpm attack <short-fill|rug-token|double-claim|bad-link|wrong-pin|spray-race|holding-empty|all>
+// pnpm attack <short-fill|rug-token|double-claim|bad-link|wrong-pin|spray-race|holding-empty|stale-price|all>
 // Each attack runs against Solana mainnet in simulation only. No keys, no funds; nothing is submitted.
 import { Keypair } from '@solana/web3.js';
 import bs58 from 'bs58';
@@ -7,6 +7,8 @@ import { encodePinLink, keypairFromSeed, linkMatches, newSeed, pinKeypair } from
 import { getConnection } from '@/lib/solana/rpc';
 import { getGiftState } from '@/lib/solana/state';
 import { buildHoldingSend, planCashOut } from '@/lib/solana/holding';
+import { getQuoteForPick } from '@/lib/solana/picks';
+import { clearCache } from '@/lib/coingecko/client';
 import { buildSprayMemo, envelopeKeypair, sharePubkeys } from '@/lib/solana/spray';
 import { arg, ClaimError, resolvePickOrExit, runClaimSim, sleep } from './_common';
 
@@ -142,9 +144,39 @@ async function holdingEmpty(): Promise<Result> {
   return { pass, line: `holding-empty: empty kept link → ${parts.join('; ')}` };
 }
 
+async function stalePrice(): Promise<Result> {
+  // CoinGecko down (rate limit, outage): the price module falls back to its saved 7 Dec snapshot. A real claim must
+  // refuse that rather than set its floor and memo from an old price. Runs in this process, offline, no RPC.
+  const prev = process.env.COINGECKO_OFFLINE;
+  process.env.COINGECKO_OFFLINE = '1';
+  clearCache();
+  const parts: string[] = [];
+  let pass = true;
+  try {
+    for (const id of ['aaplx', 'sol']) {
+      const pick = resolvePickOrExit(id);
+      try {
+        const q = await getQuoteForPick(pick, { requireLive: true });
+        pass = false; parts.push(`${id}: accepted a ${q.source} price ✘`);
+      } catch (e) {
+        const ok = e instanceof ClaimError && e.code === 'PRICE_STALE';
+        pass &&= ok; parts.push(`${id}: ${ok ? 'refused PRICE_STALE ✔' : `${(e as Error).message} ✘`}`);
+      }
+    }
+    const demo = await getQuoteForPick(resolvePickOrExit('aaplx'));
+    const demoOk = demo.source === 'fixture' && demo.priceUsd > 0;
+    pass &&= demoOk;
+    parts.push(`demo (stand-in) still prices from the saved snapshot ${demoOk ? '✔' : '✘'}`);
+  } finally {
+    if (prev === undefined) delete process.env.COINGECKO_OFFLINE; else process.env.COINGECKO_OFFLINE = prev;
+    clearCache();
+  }
+  return { pass, line: `stale-price: CoinGecko unreachable, saved price only → ${parts.join('; ')}` };
+}
+
 const ATTACKS: Record<string, () => Promise<Result>> = {
   'short-fill': shortFill, 'rug-token': rugToken, 'double-claim': doubleClaim, 'bad-link': badLink, 'wrong-pin': wrongPin,
-  'spray-race': sprayRace, 'holding-empty': holdingEmpty,
+  'spray-race': sprayRace, 'holding-empty': holdingEmpty, 'stale-price': stalePrice,
 };
 
 async function main() {

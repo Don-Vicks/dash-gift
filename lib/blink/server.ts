@@ -12,7 +12,7 @@ export function liveDeps(): BlinkDeps {
   return {
     conn,
     ngnPerUsd: async () => (await getNairaRates()).referenceNgnPerUsd,
-    priceUsd: async (pick) => (await getQuoteForPick(pick)).priceUsd,
+    priceUsd: async (pick) => (await getQuoteForPick(pick, { requireLive: true })).priceUsd, // a Blink claim is always real
     loadAlts: async (addrs) => {
       const out: AddressLookupTableAccount[] = [];
       for (const a of addrs) {

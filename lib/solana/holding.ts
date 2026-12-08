@@ -21,7 +21,7 @@ import { CU_PRICE_MICROLAMPORTS, DEFAULT_TOLERANCE_PCT, RENT_EXEMPT_SYSTEM_MIN, 
 import { computeFloorRaw, mintFactsFromAccount, rawToUi } from './floor';
 import { getQuote, getSwapInstructions, routeLabel, toIx } from './jupiter';
 import { IntegerOperator, assertAccountDeltaIx, memoryCloseIx, memoryPda, memoryWriteIx } from './lighthouse';
-import { findPick } from './picks';
+import { assertLiveQuote, findPick } from './picks';
 import { getConnection } from './rpc';
 import { USDC } from './state';
 
@@ -213,10 +213,20 @@ export function planCashOut(h: { lamports: number; tokens: HeldToken[] }, opts: 
 
 type SwapSrc = { mint: string; amountRaw: bigint; decimals: number; multiplier: number; priceUsd?: number; tokenAccount: string; tokenProgram: 'spl' | 'token-2022' };
 
-/** Jupiter swap of `src` into `usdcDst`, wrapped in a Lighthouse delta check (≥ CoinGecko price × (1 − 1.5%)). */
-async function swapToUsdc(conn: Connection, from: PublicKey, usdcDst: PublicKey, src: SwapSrc, closeSource: boolean) {
+/**
+ * Jupiter swap of `src` into `usdcDst`, wrapped in a Lighthouse delta check (≥ CoinGecko price × (1 − 1.5%)).
+ * live (a real cash-out): re-quote now and refuse a saved or old CoinGecko price (PRICE_STALE) instead of reusing the
+ * price read with the holding.
+ */
+async function swapToUsdc(conn: Connection, from: PublicKey, usdcDst: PublicKey, src: SwapSrc, closeSource: boolean, live: boolean) {
   const isSol = src.tokenAccount === ''; // the key's own lamports (a wSOL token account is swapped as a token)
-  const priceUsd = src.priceUsd ?? (await quoteFor(isSol || src.mint === WSOL_MINT ? 'sol' : (findPick(src.mint)?.id ?? src.mint)))?.priceUsd;
+  const id = isSol || src.mint === WSOL_MINT ? 'sol' : (findPick(src.mint)?.id ?? src.mint);
+  let priceUsd = live ? undefined : src.priceUsd;
+  if (priceUsd === undefined) {
+    const q = await quoteFor(id);
+    if (q && live) assertLiveQuote(q);
+    priceUsd = q?.priceUsd;
+  }
   if (!priceUsd) throw new ClaimError('OTHER', 'CoinGecko has no price for this coin right now, so we can\'t promise a cash-out amount');
   const usdIn = rawToUi(src.amountRaw, src.decimals, src.multiplier) * priceUsd;
   const floorUsdcRaw = computeFloorRaw({ usdcRaw: BigInt(Math.floor(usdIn * 1e6)), priceUsd: 1, decimals: 6, tolerancePct: DEFAULT_TOLERANCE_PCT });
@@ -264,7 +274,7 @@ async function buildCashOutStep(
     const coin = plan.coins.find((t) => t.mint === target);
     if (!coin) throw new ClaimError('OTHER', 'That coin is not in this link, or has no price');
     const amountRaw = opts.standIn ? BigInt(Math.min(Number(coin.amountRaw), STANDIN_UNITS * 10 ** coin.decimals)) : coin.amountRaw;
-    const s = await swapToUsdc(conn, from, usdcDst, { ...coin, amountRaw }, !opts.standIn);
+    const s = await swapToUsdc(conn, from, usdcDst, { ...coin, amountRaw }, !opts.standIn, !opts.standIn);
     body.push(...s.ixs); alts = s.alts; swapInfo = s.swap;
     moved.push({ mint: coin.mint, amountRaw });
   } else {
@@ -277,7 +287,7 @@ async function buildCashOutStep(
     if (u && !opts.standIn) body.push(createCloseAccountInstruction(new PublicKey(u.tokenAccount), from, from));
     const solRaw = opts.standIn ? 50_000_000n : plan.solSellRaw;
     if (solRaw > 0n && (!opts.mints || opts.mints.includes('sol'))) {
-      const s = await swapToUsdc(conn, from, usdcDst, { mint: WSOL_MINT, amountRaw: solRaw, decimals: 9, multiplier: 1, tokenAccount: '', tokenProgram: 'spl' }, false);
+      const s = await swapToUsdc(conn, from, usdcDst, { mint: WSOL_MINT, amountRaw: solRaw, decimals: 9, multiplier: 1, tokenAccount: '', tokenProgram: 'spl' }, false, !opts.standIn);
       body.push(...s.ixs); alts = s.alts; swapInfo = s.swap;
       moved.push({ mint: WSOL_MINT, amountRaw: solRaw });
     }
