@@ -422,7 +422,8 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
   const p = planPick();
   const planningWords = planWait === 2
     ? 'Still working. Slow internet can take up to 30 seconds. Nothing has moved.'
-    : planWait === 1 && p ? `Finding the best price for ${words(p).receipt}…` : 'Checking the price';
+    // Dollars (and every bank cash-out) is no swap, so there is no price to hunt for: just say it is being readied.
+    : planWait === 1 && p ? (p.id === 'usdc' ? 'Getting your dollars ready…' : `Finding the best price for ${words(p).receipt}…`) : 'Checking the price';
 
   switch (step) {
     case 'loading':
