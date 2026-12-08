@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GET as gift } from '@/app/api/og/gift/route';
 import { GET as receipt } from '@/app/api/og/receipt/route';
+import { GET as demo } from '@/app/api/og/demo/route';
 import Site from '@/app/opengraph-image';
 import { CG_CREDIT, Card, cleanMessage, cleanText, parseNaira } from '@/app/api/og/_lib/card';
 
@@ -38,6 +39,11 @@ describe('og cards', () => {
     expect(b.length).toBeLessThan(300_000);
     const s = await png(await Site(), 'site');
     expect(s.length).toBeLessThan(300_000);
+  });
+  it('demo card is a 1200x630 PNG under 300 KB', async () => {
+    const b = await png(await demo(), 'demo');
+    expect(dims(b)).toEqual({ w: 1200, h: 630 });
+    expect(b.length).toBeLessThan(300_000);
   });
   it('every card carries the exact "Data by CoinGecko API" credit', () => {
     expect(CG_CREDIT).toBe('Data by CoinGecko API');

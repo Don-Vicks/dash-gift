@@ -189,7 +189,8 @@ export function ThankYou({ from, receivedNgn, pick, demo }: { from: string; rece
   const w = words(pick);
   const today = formatDateWAT(Date.now());
   // The link's page carries the og:image receipt card (/api/og/receipt). No secrets in it: amount and pick name only.
-  const cardUrl = `${typeof window === 'undefined' ? '' : window.location.origin}/thanks?${new URLSearchParams({ n: String(Math.round(receivedNgn)), p: w.receipt })}`;
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  const cardUrl = `${origin}/thanks?${new URLSearchParams({ n: String(Math.round(receivedNgn)), p: w.receipt })}`;
   const thanks = isNamed(from) ? `Thank you, ${from}` : 'Thank you';
   const text = `${thanks}. I got ${formatNairaReceived(receivedNgn)} of ${w.receipt} with Dash.${words_.trim() ? ` ${words_.trim()}` : ''} ${cardUrl}`;
   return (
@@ -201,6 +202,7 @@ export function ThankYou({ from, receivedNgn, pick, demo }: { from: string; rece
         <div className="bg-primary px-5 py-6 text-primary-foreground">
           <p className="font-display text-2xl font-extrabold tracking-[-0.02em]">{thanks}</p>
           <p className="mt-1 tabular">I got {formatNairaReceived(receivedNgn)} of {w.short}</p>
+          {words_.trim() ? <p className="mt-2 break-words italic">“{words_.trim()}”</p> : null}
         </div>
         <div className="flex justify-between px-5 py-3 text-[13px] text-muted-foreground"><span>dash<span className="text-gold-text">.</span></span><span>{today}</span></div>
       </div>
@@ -209,7 +211,8 @@ export function ThankYou({ from, receivedNgn, pick, demo }: { from: string; rece
       <Caption className="mt-5">Pass the joy on. Send a Dash to someone, in naira, from this phone.</Caption>
       {demo ? (
         <BottomActions>
-          <LinkButton href="/">Send your own Dash</LinkButton>
+          <LinkButton href={whatsappShareUrl(`Merry Christmas! See how a ₦20,000 Dash gift opens. It's a demo, no money moves: ${origin}/demo`)} target="_blank" rel="noopener noreferrer"><ChatIcon />Send this demo to a friend</LinkButton>
+          <LinkButton variant="ghost" href="/?send=1">Send your own Dash</LinkButton>
           <Caption className="text-center">That was the whole demo. No wallet, no money moved.</Caption>
         </BottomActions>
       ) : (
