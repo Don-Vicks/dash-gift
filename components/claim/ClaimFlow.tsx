@@ -407,9 +407,22 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, phantomKey]);
 
+  // Planning can take 7-30 s on a slow line: say more the longer it runs, so a silent screen doesn't read as stuck.
+  const [planWait, setPlanWait] = useState(0);
+  useEffect(() => {
+    setPlanWait(0);
+    if (step !== 'planning') return;
+    const a = setTimeout(() => setPlanWait(1), 4_000);
+    const b = setTimeout(() => setPlanWait(2), 10_000);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  }, [step]);
+
   // ---- Render ----
   const banner = demo ? <DemoBanner /> : undefined;
   const p = planPick();
+  const planningWords = planWait === 2
+    ? 'Still working. Slow internet can take up to 30 seconds. Nothing has moved.'
+    : planWait === 1 && p ? `Finding the best price for ${words(p).receipt}…` : 'Checking the price';
 
   switch (step) {
     case 'loading':
@@ -419,7 +432,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
           {banner}
           <div className="flex flex-1 flex-col items-center justify-center gap-3" aria-live="polite">
             <Skeleton className="h-12 w-48" /><Skeleton className="w-32" />
-            <p className="text-sm text-muted-foreground">{step === 'planning' ? 'Checking the price' : 'Opening your gift'}</p>
+            <p className="text-sm text-muted-foreground">{step === 'planning' ? planningWords : 'Opening your gift'}</p>
           </div>
         </Screen>
       );

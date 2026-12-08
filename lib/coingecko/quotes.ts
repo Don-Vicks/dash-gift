@@ -80,11 +80,26 @@ export async function getPickQuotes(ids: string[]): Promise<PickQuote[]> {
     chainTs = p.ts;
   }
 
+  // Pool lookups (and pool candles) for every pick at once, not one after another: a cold call for nine
+  // picks was waiting on nine pool lookups in a row.
+  const rowFor = (r: (typeof resolved)[number]) => (r.pick?.coingeckoId ? markets.get(r.pick.coingeckoId) : undefined);
+  const pools = await Promise.all(
+    resolved.map((r) => bestEffort(async () => topPool((await getTokenPools(r.mint)).data)?.address)),
+  );
+  // A listed coin's top pool often holds it as the quote token (wSOL: MONERO / SOL, USDC: MONERO / USDC),
+  // so pool candles would chart another coin. Listed coins keep the markets row's 7-day history.
+  const weeks = await Promise.all(
+    resolved.map((r, i) => {
+      const pool = pools[i];
+      return !rowFor(r) && pool && Number(prices[r.mint]) > 0 ? bestEffort(() => weeklyCandles(pool)) : undefined;
+    }),
+  );
+
   const out: PickQuote[] = [];
-  for (const r of resolved) {
+  for (const [i, r] of resolved.entries()) {
     const cgId = r.pick?.coingeckoId;
-    const row = cgId ? markets.get(cgId) : undefined;
-    const poolAddress = await bestEffort(async () => topPool((await getTokenPools(r.mint)).data)?.address);
+    const row = rowFor(r);
+    const poolAddress = pools[i];
     const chainPrice = Number(prices[r.mint]);
     // Use the markets row when it is live, or when no live onchain price beat the fixture row.
     if (row && cgId && (marketsLive || !(chainSource === 'coingecko' && chainPrice > 0))) {
@@ -100,9 +115,7 @@ export async function getPickQuotes(ids: string[]): Promise<PickQuote[]> {
       continue;
     }
     if (!(chainPrice > 0)) continue;
-    // A listed coin's top pool often holds it as the quote token (wSOL: MONERO / SOL, USDC: MONERO / USDC),
-    // so pool candles would chart another coin. Listed coins keep the markets row's 7-day history.
-    const week = !row && poolAddress ? await bestEffort(() => weeklyCandles(poolAddress)) : undefined;
+    const week = weeks[i];
     out.push({
       pickId: r.pick?.id ?? r.mint,
       priceUsd: chainPrice,
