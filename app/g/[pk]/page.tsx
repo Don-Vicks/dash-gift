@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { ClaimFlow } from '@/components/claim/ClaimFlow';
 import { WalletProvider } from '@/components/WalletProvider';
 import { formatNaira } from '@/lib/client/format';
-import { cleanText } from '@/app/api/og/_lib/card';
+import { cleanMessage, cleanText } from '@/app/api/og/_lib/card';
 import { cardAmount } from '@/app/api/og/_lib/amount';
 
 /** Gift card design / data version (2 = amount from the chain). */
@@ -26,7 +26,7 @@ export async function generateMetadata({ params, searchParams }: { params: Param
   const { pk } = await params;
   const sp = await searchParams;
   const from = cleanText(one(sp.f), 24) || 'Your friend';
-  const message = cleanText(one(sp.m), 80) || undefined;
+  const message = cleanMessage(one(sp.m), 80) || undefined;
   const ngn = await cardAmount(pk);
   const title = ngn ? `${from} sent you a Dash: ${formatNaira(ngn)}` : "You've been sent a Dash";
   const description = message ?? 'Tap to open. Prices by CoinGecko.';

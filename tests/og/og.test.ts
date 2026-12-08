@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { GET as gift } from '@/app/api/og/gift/route';
 import { GET as receipt } from '@/app/api/og/receipt/route';
 import Site from '@/app/opengraph-image';
-import { cleanText, parseNaira } from '@/app/api/og/_lib/card';
+import { cleanMessage, cleanText, parseNaira } from '@/app/api/og/_lib/card';
 
 // PNGs land in the OS temp folder (OG_OUT to override) so you can eyeball them.
 const OUT = process.env.OG_OUT || join(tmpdir(), 'dash-og');
@@ -45,5 +45,21 @@ describe('og cards', () => {
     expect(cleanText('x'.repeat(100), 80).endsWith('…')).toBe(true);
     expect(parseNaira('20000')).toBe(20000);
     for (const bad of ['', 'abc', '-5', '0', '1e9', '99999999999', undefined]) expect(parseNaira(bad)).toBeUndefined();
+  });
+});
+
+describe('sender message', () => {
+  it('blanks money amounts so a message cannot claim a different gift size', () => {
+    expect(cleanMessage('₦500,000 for you!', 80)).toBe('₦… for you!');
+    expect(cleanMessage('Here is N50k', 80)).toBe('Here is ₦…');
+    expect(cleanMessage('NGN 1,000,000 inside', 80)).toBe('₦… inside');
+    expect(cleanMessage('20000 naira for your birthday', 80)).toBe('₦… for your birthday');
+    expect(cleanMessage('$300 gift', 80)).toBe('₦… gift');
+    expect(cleanMessage('300 dollars', 80)).toBe('₦…');
+  });
+  it('leaves ordinary words and numbers alone', () => {
+    expect(cleanMessage('Happy 30th birthday, Nkem!', 80)).toBe('Happy 30th birthday, Nkem!');
+    expect(cleanMessage('See you on Dec 25 at 7pm', 80)).toBe('See you on Dec 25 at 7pm');
+    expect(cleanMessage('No 1 fan', 80)).toBe('No 1 fan');
   });
 });

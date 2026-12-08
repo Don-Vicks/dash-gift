@@ -28,6 +28,17 @@ export function cleanText(raw: string | null | undefined, max: number): string {
   return cps.length > max ? cps.slice(0, max - 1).join('').trimEnd() + '…' : s;
 }
 
+/**
+ * The sender's message, cleaned, with money amounts blanked ("₦500,000", "N50k", "$300", "20000 naira" → "₦…").
+ * The amount a gift holds is read from the chain; a message must not be able to claim a different one.
+ */
+export function cleanMessage(raw: string | null | undefined, max: number): string {
+  const s = cleanText(raw, max);
+  return s
+    .replace(/(?:₦|\bngn|\bn(?=\s?\d)|\$|\busd)\s?\d[\d,.]*(?:\s*(?:k|m|million|thousand)\b)?/gi, '₦…')
+    .replace(/\b\d[\d,.]*(?:\s*(?:k|m|million|thousand))?\s*(?:naira|dollars?|usdc?)\b/gi, '₦…');
+}
+
 /** Whole naira, 1 to 999,999,999. Anything else is "no amount". */
 export function parseNaira(raw: string | null | undefined): number | undefined {
   if (!raw || !/^\d{1,9}(\.\d+)?$/.test(raw.trim())) return undefined;

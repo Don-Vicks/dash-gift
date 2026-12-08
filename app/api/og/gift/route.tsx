@@ -1,5 +1,5 @@
 import { ImageResponse } from 'next/og';
-import { Card, SIZE, cleanText, loadFonts, naira } from '../_lib/card';
+import { Card, SIZE, cleanMessage, cleanText, loadFonts, naira } from '../_lib/card';
 import { cardAmount } from '../_lib/amount';
 
 export const runtime = 'nodejs';
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const from = cleanText(q.get('f'), 24);
-  const message = cleanText(q.get('m'), 80);
+  const message = cleanMessage(q.get('m'), 80);
   const n = await cardAmount(q.get('k'));
   return new ImageResponse(
     n ? (
