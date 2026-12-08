@@ -202,12 +202,18 @@ function FactsTable({ facts }: { facts: NonNullable<BadgeResponse['facts']> }) {
 
 export function Refused({ name, badge, giftNgn, onBack }: { name?: string; badge: BadgeResponse; giftNgn: number | null; onBack: () => void }) {
   const bad = badge.lines.filter((l) => !l.ok);
+  // CoinGecko didn't answer: nothing is known against the coin, so don't call it a copy.
+  const unchecked = badge.reasonCodes.includes('CG_UNAVAILABLE');
   return (
     <Screen>
       <div className="enter pt-10 text-center">
         <span aria-hidden className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent text-3xl text-accent-foreground">!</span>
-        <h1 className="title mt-5">We won&apos;t send this one</h1>
-        <p className="mt-2 text-muted-foreground">{name ? <>It calls itself “{name}”, but we can&apos;t vouch for it.</> : <>We can&apos;t vouch for this coin.</>} It could be a copy of a real coin.</p>
+        <h1 className="title mt-5">{unchecked ? <>We couldn&apos;t check this coin</> : <>We won&apos;t send this one</>}</h1>
+        <p className="mt-2 text-muted-foreground">
+          {unchecked
+            ? <>CoinGecko didn&apos;t answer us just now, so we won&apos;t send it yet.</>
+            : <>{name ? <>It calls itself “{name}”, but we can&apos;t vouch for it.</> : <>We can&apos;t vouch for this coin.</>} It could be a copy of a real coin.</>}
+        </p>
       </div>
       <div className="enter-2 mt-6 rounded-[20px] border border-border bg-card p-4">
         <p className="mb-2 font-[650]">What we found</p>
@@ -219,7 +225,7 @@ export function Refused({ name, badge, giftNgn, onBack }: { name?: string; badge
         {badge.facts ? <FactsTable facts={badge.facts} /> : null}
       </div>
       <Caption className="mt-3">
-        <CgCredit />{badge.source === 'fixture' ? ' · saved data, not live' : ''}. Your {giftNgn == null ? 'gift' : formatNaira(giftNgn)} hasn&apos;t moved.
+        <CgCredit />{badge.source === 'fixture' && !unchecked ? ' · saved data, not live' : ''}. Your {giftNgn == null ? 'gift' : formatNaira(giftNgn)} hasn&apos;t moved.
       </Caption>
       <BottomActions><Button onClick={onBack}>Pick something else</Button></BottomActions>
     </Screen>
