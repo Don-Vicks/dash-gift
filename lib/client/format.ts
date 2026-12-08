@@ -75,9 +75,10 @@ export function formatUsdShort(n: number | null | undefined): string {
   const a = Math.abs(n);
   const sign = n < 0 ? '-' : '';
   const short = (v: number, unit: string) => `${sign}$${v >= 100 ? int.format(v) : one.format(v).replace(/\.0$/, '')}${unit}`;
-  if (a >= 1e9) return short(a / 1e9, 'B');
-  if (a >= 1e6) return short(a / 1e6, 'M');
-  if (a >= 1e3) return short(a / 1e3, 'k');
+  // Step up a unit where rounding would reach 1,000 ("$1M", never "$1,000k").
+  if (a >= 999.5e6) return short(a / 1e9, 'B');
+  if (a >= 999.5e3) return short(a / 1e6, 'M');
+  if (a >= 999.5) return short(a / 1e3, 'k');
   return `${sign}$${int.format(a)}`;
 }
 

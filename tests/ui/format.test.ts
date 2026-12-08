@@ -106,4 +106,11 @@ describe('formatUsdShort', () => {
     expect(formatUsdShort(950)).toBe('$950');
     expect(formatUsdShort(undefined)).toBe('--');
   });
+
+  it('steps up a unit instead of showing 1,000 of the smaller one', () => {
+    expect(formatUsdShort(999_950)).toBe('$1M');
+    expect(formatUsdShort(999_999_999)).toBe('$1B');
+    expect(formatUsdShort(999.7)).toBe('$1k');
+    expect(formatUsdShort(999_400)).toBe('$999k');
+  });
 });
