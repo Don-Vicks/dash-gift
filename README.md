@@ -17,7 +17,7 @@ Or run every check at once and save the output: `pnpm proof` (see [Claims to com
 
 [![CI](https://github.com/Don-Vicks/dash-gift/actions/workflows/ci.yml/badge.svg)](https://github.com/Don-Vicks/dash-gift/actions/workflows/ci.yml)
 
-**Proof:** [Claims to commands](#claims-to-commands) · [Status table](#status) · [PILOT.md](PILOT.md) (real-user sessions, filled in as they happen) · [How CoinGecko API is used](#how-coingecko-api-is-used) · [How Solana is used](#how-solana-is-used)
+**Proof:** [Claims to commands](#claims-to-commands) · [Latest `pnpm proof` run](evidence/2026-12-08/proof.txt) · [Status table](#status) · [PILOT.md](PILOT.md) (real-user sessions, filled in as they happen) · [How CoinGecko API is used](#how-coingecko-api-is-used) · [How Solana is used](#how-solana-is-used)
 
 Live app: https://dashgift.vercel.app
 
@@ -47,6 +47,8 @@ The receiver is the hero. They need no app, no wallet and no crypto words. They 
 ## Claims to commands
 
 Every row is a command that needs no keys and no funds. They read mainnet and simulate; nothing is submitted. Results below were run on 7 Dec 2026 against the public RPC, without a CoinGecko key. Without a key, USD prices for every pick (Apple and other xStocks, SOL, PAXG, USDY) come live from CoinGecko's keyless onchain endpoint; only the naira rate comes from the dated fixtures. `pnpm demo-claim` prints both sources, for example `USD price: live CoinGecko at <time>; naira rate: fixture from 7 Dec 2026`. A free CoinGecko Demo key (`COINGECKO_API_KEY` with `COINGECKO_PLAN=demo`) makes everything live.
+
+Full output, with a line number for each result: [evidence/2026-12-08/proof.txt](evidence/2026-12-08/proof.txt) (`pnpm proof`, commit b3c083e). In that run 16 of 17 checks passed. `token2022-trap` failed inside the full suite: the keyless CoinGecko lookup for PYUSD came back empty (TOKEN_NOT_FOUND), so the badge refused it for that reason, not for the maker's take-back power. Run alone, `pnpm attack token2022-trap` passes. The file keeps the failure as it happened.
 
 | Claim | Command | Expected | Result (7 Dec 2026) |
 |---|---|---|---|
