@@ -139,7 +139,13 @@ async function token2022Trap(): Promise<Result> {
   const { readMintRisk } = await import('@/lib/solana/mint-risk');
   const chain = await readMintRisk(getConnection(), PYUSD);
   await sleep(500);
-  const trap = await getBadge(PYUSD);
+  let trap = await getBadge(PYUSD);
+  // PYUSD has no saved fixture, so a CoinGecko 429 (likely right after rug-token in `all`) reads as TOKEN_NOT_FOUND.
+  // Wait out the rate limit and ask once more before judging.
+  if (trap.reasonCodes.includes('TOKEN_NOT_FOUND')) {
+    await sleep(20_000);
+    trap = await getBadge(PYUSD);
+  }
   await sleep(500);
   const aaplx = await getBadge(PRESETS.find((p) => p.id === 'aaplx')!.mint);
   const issuerLine = aaplx.lines.find((l) => l.code === 'ISSUER_CAN_TAKE_BACK')?.text;
