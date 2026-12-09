@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { keypairFromSeed, whatsappShareUrl } from '@/lib/client/gift';
 import { giftLink, shareText } from '@/lib/client/links';
+import { sprayShareText, sprayTvText } from '@/lib/client/spray';
 
 describe('wa.me share encoding', () => {
   it('encodes # as %23 so the seed survives', () => {
@@ -41,5 +42,27 @@ describe('shareText', () => {
     expect(t).toContain("I'll tell you the 4-digit PIN to open it.");
     expect(t.endsWith(pinLink)).toBe(true);
     expect(shareText(link, { ngn: 20000 })).not.toContain('PIN');
+  });
+});
+
+describe('sprayShareText', () => {
+  const link = 'https://dash.app/s/ENV?f=Victor&m=Happy+40th%2C+Tolu%21&n=50000&c=10#SeEd123';
+  it('names the host, the naira total, the shares, and ends with the link', () => {
+    const t = sprayShareText(link, { host: 'Victor', message: 'Happy 40th, Tolu!', ngn: 50000, shares: 10 });
+    expect(t).toBe(`Victor is spraying ₦50,000 for Happy 40th, Tolu! 10 shares, first come first served. Open it, type your name and catch one: ${link}`);
+    expect(t.endsWith(link)).toBe(true);
+  });
+  it('works without a message, a name or an amount', () => {
+    expect(sprayShareText(link, { host: 'Victor', ngn: 50000, shares: 10 }).startsWith('Victor is spraying ₦50,000! 10 shares, first come first served.')).toBe(true);
+    expect(sprayShareText(link, { host: '  ', ngn: 50000, shares: 10 }).startsWith('Someone is spraying ₦50,000!')).toBe(true);
+    expect(sprayShareText(link, { host: 'Victor', shares: 5 }).startsWith('Victor is spraying at the party! 5 shares')).toBe(true);
+    expect(sprayShareText(link, { host: 'Victor', message: 'Tolu at 40', ngn: 1234567.6, shares: 3 }).startsWith('Victor is spraying ₦1,234,568 for Tolu at 40! 3 shares')).toBe(true);
+  });
+  it('marks demo texts, and the seed survives the wa.me encoding', () => {
+    expect(sprayShareText(link, { host: 'Victor', ngn: 50000, shares: 10 }, { demo: true }).startsWith('[Demo] Victor is spraying')).toBe(true);
+    expect(sprayTvText('https://dash.app/s/ENV?tv=1#SeEd123')).toBe('Open this on the TV or laptop for the party screen: https://dash.app/s/ENV?tv=1#SeEd123');
+    const url = whatsappShareUrl(sprayShareText(link, { host: 'Victor', ngn: 50000, shares: 10 }));
+    expect(url).not.toContain('#');
+    expect(decodeURIComponent(url.split('text=')[1]).endsWith(link)).toBe(true);
   });
 });

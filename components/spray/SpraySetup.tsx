@@ -15,6 +15,7 @@ import { bytesToB64, decodeTx } from '@/lib/client/tx';
 import { useMarket } from '@/lib/client/useMarket';
 import { SPRAY_SHARE_SOL_LAMPORTS } from '@/lib/solana/constants';
 import { WalletGate } from '@/components/send/WalletGate';
+import { SprayReady, type SprayReadyProps } from './SprayReady';
 import { formatFunds, friendlySendError, fundsShortfall, readSenderFunds, solCost, solNeeded, type SenderFunds } from '@/components/send/funds';
 
 /** Funding txs for n shares (5 fit in one 1,232-byte tx; see planFundingTxs). */
@@ -34,6 +35,7 @@ export function SpraySetup() {
   const [gate, setGate] = useState(false);
   const [errLink, setErrLink] = useState<string | null>(null);
   const [funds, setFunds] = useState<SenderFunds | null>(null);
+  const [done, setDone] = useState<SprayReadyProps | null>(null);
   useEffect(() => { setHost(getSenderName()); }, []);
   useEffect(() => {
     setFunds(null);
@@ -87,7 +89,9 @@ export function SpraySetup() {
       const sigs: string[] = [];
       for (const tx of signed) sigs.push((await claimSubmit({ signedTxBase64: bytesToB64(tx.serialize()) })).signature);
       upsertSpray({ ...record, signatures: sigs, status: 'sent' });
-      window.location.assign(sprayLink(envelope, seed, { host: host.trim(), message: message.trim() || undefined, ngn: total, shares }, { tv: true }));
+      // 'Your Spray is ready': the host shares the guest link (group chat, copy) and sends the party screen to the TV.
+      const meta = { host: host.trim(), message: message.trim() || undefined, ngn: total, shares };
+      setDone({ ...meta, split, guestLink: sprayLink(envelope, seed, meta), tvLink: sprayLink(envelope, seed, meta, { tv: true }) });
     } catch (e) {
       upsertSpray({ ...record, status: 'failed' });
       setErr(friendlySendError(e, { signed: submitted }));
@@ -97,6 +101,8 @@ export function SpraySetup() {
       setBusy(null);
     }
   };
+
+  if (done) return <SprayReady {...done} />;
 
   if (gate && !publicKey && !connecting) {
     return (

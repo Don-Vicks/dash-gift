@@ -2,6 +2,7 @@
 // except inside the link itself (in the #fragment).
 import bs58 from 'bs58';
 import { siteOrigin } from './links';
+import { formatNaira } from './format';
 
 export { envelopeKeypair, shareKeypair, shareSeed, sharePubkeys, cleanName, nextFundedShare, pickFundedShare, seedShares, SPRAY_MAX_SHARES, SPRAY_NAME_MAX, SPRAY_MIN_SHARE_NGN } from '@/lib/solana/spray';
 
@@ -17,6 +18,22 @@ export function sprayLink(envelope: string, seed: Uint8Array, meta: SprayMeta, o
   if (opts.tv) q.set('tv', '1');
   return `${(opts.origin ?? siteOrigin()).replace(/\/$/, '')}/s/${envelope}?${q}#${bs58.encode(seed)}`;
 }
+
+/**
+ * What the host sends to the group chat. Plain and specific: who, how much, how many shares, what to do. The link stays
+ * last so WhatsApp builds the Spray card from it. `demo` starts it with "[Demo] " so a demo can't pass as a real Spray.
+ */
+export function sprayShareText(link: string, meta: SprayMeta, opts: { demo?: boolean } = {}): string {
+  const who = meta.host?.trim() || 'Someone';
+  const amount = meta.ngn && Number.isFinite(meta.ngn) && meta.ngn > 0 ? ` ${formatNaira(meta.ngn)}` : ' at the party';
+  const msg = meta.message?.trim().replace(/\s+/g, ' ');
+  const reason = msg ? ` for ${msg}${/[.!?]$/.test(msg) ? '' : '!'}` : '!';
+  return `${opts.demo ? '[Demo] ' : ''}${who} is spraying${amount}${reason} ${meta.shares} shares, first come first served. Open it, type your name and catch one: ${link}`;
+}
+
+/** What the host sends to themselves, to open the party screen on the TV or a laptop. */
+export const sprayTvText = (tvLink: string, opts: { demo?: boolean } = {}) =>
+  `${opts.demo ? '[Demo] ' : ''}Open this on the TV or laptop for the party screen: ${tvLink}`;
 
 export interface MySpray {
   envelope: string; seed: string; sender: string; shares: number; ngn: number; usdcTotalRaw: string;
