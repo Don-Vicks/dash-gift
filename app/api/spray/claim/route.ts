@@ -9,7 +9,7 @@ import { rawToUi } from '@/lib/solana/floor';
 import { assertPubkey, fail, json, parseRaw, readJson } from '@/lib/solana/http';
 import { findPick, getQuoteForPick, isMint, pickFromMint } from '@/lib/solana/picks';
 import { getConnection } from '@/lib/solana/rpc';
-import { buildSprayMemo, SPRAY_MAX_SHARES } from '@/lib/solana/spray';
+import { buildSprayMemo, SPRAY_MAX_SHARES, sprayStillFundedWords } from '@/lib/solana/spray';
 import { getGiftState } from '@/lib/solana/state';
 
 export const runtime = 'nodejs';
@@ -48,6 +48,12 @@ export async function POST(req: Request) {
       { conn, standIn, poolAddress: quote.poolAddress, extraMemo: sprayMemo },
     );
     const sim = b.simulate === false ? undefined : await simulateClaim(built, conn);
+    // EMPTY_GIFT but the share still holds USDC and SOL: nobody caught it, this coin just can't be paid for from it.
+    // Said in plain words (422), so the guest picks another coin instead of skipping a funded share.
+    if (!standIn && sim && !sim.ok && sim.code === 'EMPTY_GIFT') {
+      const words = sprayStillFundedWords(sim, await getGiftState(conn, share), pick.id);
+      if (words) return json({ error: words }, 422);
+    }
     const expectedOutUi = rawToUi(built.expectedOutRaw, built.decimals, built.multiplier);
     return json<SprayClaimResponse>({
       floorRaw: built.floorRaw.toString(), floorUi: built.floorUi, floorNgn: built.floorUi * quote.priceNgn,

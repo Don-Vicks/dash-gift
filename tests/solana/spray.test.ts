@@ -4,7 +4,7 @@ import { getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { sha256 } from '@noble/hashes/sha2.js';
 import {
   buildFundMemo, buildSprayMemo, cleanName, envelopeKeypair, minShareRaw, nextFundedShare, parseFundMemo, pickFundedShare, parseSprayMemo, shareKeypair, shareSeed,
-  seedShares, sharePubkeys, splitAmounts, SPRAY_MAX_SHARES,
+  seedShares, sharePubkeys, splitAmounts, SPRAY_COST_WORDS, SPRAY_COST_WORDS_USDC, SPRAY_MAX_SHARES, sprayStillFundedWords,
 } from '@/lib/solana/spray';
 import { planFundingTxs } from '@/lib/solana/spray-fund';
 import { FUNDING_TX_READS, getSprayView, parseFundingTx } from '@/lib/solana/spray-state';
@@ -282,5 +282,27 @@ describe('spray guest and TV: only the shares the seed derives', () => {
       { index: 0, pubkey: keys[0] }, { index: 1, pubkey: stranger }, { index: 2, pubkey: keys[3] }, { index: 3, pubkey: keys[3] }, { index: 12, pubkey: stranger },
     ];
     expect(seedShares(keys, list).map((s) => s.index)).toEqual([0, 3]);
+  });
+});
+
+describe('a claim that failed EMPTY_GIFT while the share is still funded', () => {
+  const emptySim = { ok: false, code: 'EMPTY_GIFT' };
+  it('share still holds USDC and SOL: plain words, not a lost race', () => {
+    expect(sprayStillFundedWords(emptySim, { usdcRaw: 3_000_000n, lamports: 4_500_000 }, 'sol')).toBe(SPRAY_COST_WORDS);
+    expect(sprayStillFundedWords(emptySim, { usdcRaw: 3_000_000n, lamports: 4_500_000 }, 'usdc')).toBe(SPRAY_COST_WORDS_USDC);
+  });
+  it('share really emptied (caught by someone else): stays EMPTY_GIFT, the guest moves on', () => {
+    expect(sprayStillFundedWords(emptySim, { usdcRaw: 0n, lamports: 0 }, 'sol')).toBeNull();
+    expect(sprayStillFundedWords(emptySim, { usdcRaw: 3_000_000n, lamports: 0 }, 'sol')).toBeNull();
+    expect(sprayStillFundedWords(emptySim, { usdcRaw: 0n, lamports: 4_500_000 }, 'sol')).toBeNull();
+  });
+  it('only an EMPTY_GIFT failure is looked at', () => {
+    const funded = { usdcRaw: 3_000_000n, lamports: 4_500_000 };
+    expect(sprayStillFundedWords(undefined, funded, 'sol')).toBeNull();
+    expect(sprayStillFundedWords({ ok: true }, funded, 'sol')).toBeNull();
+    expect(sprayStillFundedWords({ ok: false, code: 'COMPUTE' }, funded, 'sol')).toBeNull();
+  });
+  it('the words never read as a lost race to the claim screen', () => {
+    for (const w of [SPRAY_COST_WORDS, SPRAY_COST_WORDS_USDC]) expect(w).not.toMatch(/EMPTY_GIFT|already|claimed|empty/i);
   });
 });

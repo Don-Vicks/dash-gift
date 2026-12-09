@@ -50,6 +50,22 @@ export function nextFundedShare<S extends { index: number; status: string }>(sha
   return shares.filter((s) => s.status === 'funded' && !tried.has(s.index)).sort((a, b) => a.index - b.index)[0];
 }
 
+/** Said when a share still holds its dollars and SOL but the claim for this coin can't be paid for from it. */
+export const SPRAY_COST_WORDS = 'This coin costs more to deliver than this share carries. Pick Dollars or another coin.';
+export const SPRAY_COST_WORDS_USDC = 'This share could not pay to deliver it this time. Nothing moved. Try again in a minute.';
+
+/**
+ * A claim simulation can come back EMPTY_GIFT from an "insufficient funds" log that has nothing to do with a lost race:
+ * the share is short on SOL for a heavy coin, or a swap route comes up short. Read again after the simulation, a share
+ * that still holds USDC and SOL was not caught by anyone, so the guest must not be moved on (she would skip a funded
+ * share). Returns the plain words to show instead, or null when it really is empty (or the simulation said otherwise).
+ */
+export function sprayStillFundedWords(sim: { ok: boolean; code?: string } | undefined, after: { usdcRaw: bigint; lamports: number }, pickId: string): string | null {
+  if (!sim || sim.ok || sim.code !== 'EMPTY_GIFT') return null;
+  if (after.usdcRaw <= 0n || after.lamports <= 0) return null;
+  return pickId === 'usdc' ? SPRAY_COST_WORDS_USDC : SPRAY_COST_WORDS;
+}
+
 /** A random number in [0, 1) from the browser's (or Node's) crypto source. */
 function cryptoRand(): number {
   const b = new Uint32Array(1);

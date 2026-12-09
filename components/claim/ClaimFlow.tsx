@@ -40,6 +40,8 @@ function errorWords(e: unknown): { code?: string; text: string } {
   const msg = e instanceof Error ? e.message : String(e);
   // BAD_ADDRESS (lib/solana/address.ts): the server's own words already say what to do.
   if (/can't take your gift/.test(msg)) return { code: 'BAD_ADDRESS', text: msg };
+  // Spray (app/api/spray/claim): the share is still funded but can't pay for this coin. The server's words say what to do.
+  if (/costs more to deliver|could not pay to deliver/.test(msg)) return { code: 'COST', text: msg };
   if (/PRICE_MOVED|0x1771|6001/i.test(msg)) return { code: 'PRICE_MOVED', text: 'The price moved before it landed, so we stopped it.' };
   if (/EMPTY_GIFT|already|claimed/i.test(msg)) return { code: 'EMPTY_GIFT', text: 'This gift was opened somewhere else.' };
   if (/COMPUTE|more compute|out of compute/.test(msg)) return { code: 'COMPUTE', text: COMPUTE_WORDS };
