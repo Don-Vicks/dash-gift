@@ -155,9 +155,9 @@ export function SpraySetup() {
         <div>
           <p className="text-sm font-medium text-muted-foreground">How many people can catch?</p>
           <div className="mt-1.5 flex items-center gap-4">
-            <button type="button" aria-label="Fewer" onClick={() => setShares((s) => Math.max(2, s - 1))} className="h-12 w-12 rounded-[14px] bg-muted text-2xl font-semibold">−</button>
+            <button type="button" aria-label="Fewer" disabled={shares <= 2} onClick={() => setShares((s) => Math.max(2, s - 1))} className="h-12 w-12 rounded-[14px] bg-muted text-2xl font-semibold disabled:opacity-40">−</button>
             <span className="tabular min-w-10 text-center font-display text-3xl font-extrabold" aria-live="polite">{shares}</span>
-            <button type="button" aria-label="More" onClick={() => setShares((s) => Math.min(SPRAY_MAX_SHARES, s + 1))} className="h-12 w-12 rounded-[14px] bg-muted text-2xl font-semibold">+</button>
+            <button type="button" aria-label="More" disabled={shares >= SPRAY_MAX_SHARES} onClick={() => setShares((s) => Math.min(SPRAY_MAX_SHARES, s + 1))} className="h-12 w-12 rounded-[14px] bg-muted text-2xl font-semibold disabled:opacity-40">+</button>
           </div>
         </div>
         <div>
