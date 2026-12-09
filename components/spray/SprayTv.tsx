@@ -1,14 +1,15 @@
 'use client';
-// Party TV screen (/s/[pk]?tv=1#seed). Always dark (Owambe Night).
+// Party TV screen (/s/[pk]?tv=1#seed). Always dark (Owambe Night). The seed is taken out of the address bar once read.
 // Polls GET /api/spray/<envelope> every 3 s: who caught what comes from the guests' claim memos on chain.
 // On the sender's device (the spray is in My Sprays) unclaimed shares can be taken back: each share key signs its own reclaim.
 // Only shares whose key this link's seed derives are shown, counted or taken back: a stranger's tx can't add any.
+import bs58 from 'bs58';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SprayStateResponse } from '@/lib/api-contract';
 import { claimSubmit, getSpray, reclaimPlan } from '@/lib/client/api';
 import { decodeFragment } from '@/lib/client/gift';
 import { finaleStats, isEqualSplitRaw, partyGame, partyOver } from '@/lib/client/party-stats';
-import { envelopeKeypair, findSpray, seedShares, shareKeypair, sharePubkeys, sprayLink, SPRAY_MAX_SHARES, type MySpray } from '@/lib/client/spray';
+import { envelopeKeypair, findSpray, recallSeed, rememberSeed, seedShares, shareKeypair, sharePubkeys, sprayLink, SPRAY_MAX_SHARES, type MySpray } from '@/lib/client/spray';
 import { signWithKey } from '@/lib/client/tx';
 import { friendlySendError } from '@/components/send/funds';
 import type { FinaleProps } from './Finale';
@@ -26,10 +27,15 @@ export function SprayTv({ pk, message = 'Spray!', host = 'Your host', ngn, share
   useEffect(() => {
     if (seen.current) return;
     seen.current = true;
-    const s = decodeFragment(window.location.hash);
+    // The seed leaves the address bar once read (as on the guest page); it stays in memory and in this tab's
+    // sessionStorage, so a reload of the party screen still works. The QR below carries the guest link.
+    const mySpray = findSpray(pk);
+    const s = decodeFragment(window.location.hash) ?? recallSeed(pk) ?? (mySpray ? bs58.decode(mySpray.seed) : null);
+    if (window.location.hash) history.replaceState(history.state, '', window.location.pathname + window.location.search);
     if (!s || envelopeKeypair(s).publicKey.toBase58() !== pk) { setBad(true); return; }
+    rememberSeed(pk, s);
     setSeed(s);
-    setMine(findSpray(pk));
+    setMine(mySpray);
   }, [pk]);
 
   useEffect(() => {
