@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import type { VersionedTransaction } from '@solana/web3.js';
 import bs58 from 'bs58';
-import { BottomActions, Button, Caption, CheckIcon, Field, Note, Row, Screen, Skeleton, Wordmark, cx, inputCls } from '@/components/ui';
-import { formatNaira, shortAddr } from '@/lib/client/format';
+import { BottomActions, Button, Caption, CgCredit, CheckIcon, Field, Note, Row, Screen, Skeleton, Wordmark, cx, inputCls } from '@/components/ui';
+import { formatNaira, quoteParts, rateParts, shortAddr } from '@/lib/client/format';
 import { claimSubmit, sprayBuild, usdToUsdcRaw } from '@/lib/client/api';
 import { newSeed } from '@/lib/client/gift';
 import { getSenderName, setSenderName } from '@/lib/client/storage';
@@ -190,6 +190,7 @@ export function SpraySetup() {
         <Caption>
           Why the cost? Each share carries about {perShareNgn ? `${formatNaira(perShareNgn)} of SOL` : `${perShareSol.toFixed(3)} SOL`} so a guest can open it with no wallet; it goes with the share to whoever catches it.
           Shares nobody catches come back to you from the party screen, SOL included.
+          {' '}Naira amounts use CoinGecko&apos;s rate. <CgCredit parts={[...rateParts(market.rates), ...quoteParts(market.quotes.sol)]} />.
         </Caption>
         <Caption>Anyone with the link can catch a share.</Caption>
         {short.length ? <Note icon="!">{short.map((l) => <span key={l} className="block">{l}</span>)}<span className="mt-1 block">Add some to your wallet, or spray less.</span></Note> : null}
