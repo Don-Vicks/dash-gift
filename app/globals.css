@@ -246,6 +246,13 @@ body {
 /* The "big one is still in the envelope" line on the party screen breathes, so the room notices it. */
 .tease-pulse { animation: tease-pulse 1800ms ease-in-out infinite; transform-origin: left center; }
 @keyframes tease-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .72; transform: scale(1.03); } }
+/* Finale (All caught!): one fast shower of notes that falls once and leaves, and the credits rolling up from the bottom
+   of their window over 12 s, then holding on the last rows. --from and --end are measured by the Finale component. */
+.note-n.rain-n { opacity: .85; animation: note-fall var(--dur, 2.2s) linear var(--delay, 0s) 1 both; }
+.credits { display: flex; flex-direction: column; }
+.credits-roll { animation: credits-roll 12s linear 400ms both; }
+.credits-fade { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1.4em); mask-image: linear-gradient(to bottom, transparent, #000 1.4em); }
+@keyframes credits-roll { from { transform: translateY(var(--from, 0)); } to { transform: translateY(var(--end, 0)); } }
 
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -262,6 +269,9 @@ body {
   .note-burst { display: none; }
   .tease-pulse { animation: none; }
   .note-n { animation: none; top: var(--rest-top, 20%); transform: rotate(var(--spin, 12deg)); }
+  .note-n.rain-n { display: none; }
+  .credits, .credits-roll { animation: none; transform: none; display: grid; grid-template-columns: 1fr 1fr; column-gap: 2rem; }
+  .credits-fade { -webkit-mask-image: none; mask-image: none; }
   .progress-line > span { transition: none; }
 }
 

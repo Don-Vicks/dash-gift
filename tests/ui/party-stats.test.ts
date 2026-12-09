@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addPops, bigLeft, crownOf, emptyPops, isEqualSplit, isEqualSplitRaw, leftCount, newCatches, newCrownKey, nextPop, partyGame, popQueue, teaseLine } from '@/lib/client/party-stats';
+import { addPops, bigLeft, crownOf, emptyPops, finaleStats, formatDuration, partyOver, isEqualSplit, isEqualSplitRaw, leftCount, newCatches, newCrownKey, nextPop, partyGame, popQueue, teaseLine } from '@/lib/client/party-stats';
 import { formatNaira } from '@/lib/client/format';
 import { DEMO_HEAD_START, DEMO_SHARES, demoBoard } from '@/lib/client/spray-demo';
 
@@ -163,5 +163,85 @@ describe('demo crown order', () => {
     expect(p.crown?.name).toBe('Mum');
     expect(p.leftCount).toBe(DEMO_SHARES.length - DEMO_HEAD_START - 1);
     expect(p.bigLeftNgn).toBe(9800);
+  });
+});
+
+describe('finaleStats', () => {
+  const shares = [
+    { name: 'Ada', ngn: 7_400, status: 'caught', caughtAt: 1_000 },
+    { name: 'Tunde', ngn: 3_100, status: 'reclaimed' },
+    { name: '', ngn: 9_800, status: 'caught', caughtAt: 1_221 },
+    { name: 'Bisi', ngn: 5_200, status: 'caught', caughtAt: 1_048 },
+  ];
+
+  it('credits the caught shares only, in the order caught, and leaves the taken-back share out of every figure', () => {
+    const s = finaleStats(shares);
+    expect(s.caught).toBe(3);
+    expect(s.reclaimed).toBe(1);
+    expect(s.credits).toEqual([{ name: 'Ada', ngn: 7_400 }, { name: 'Bisi', ngn: 5_200 }, { name: 'A guest', ngn: 9_800 }]);
+    expect(s.caughtNgn).toBe(22_400);
+    expect(s.biggest).toEqual({ name: 'A guest', ngn: 9_800 });
+    expect(s.first).toEqual({ name: 'Ada' });
+    expect(s.durationS).toBe(221);
+  });
+
+  it('times run from the first catch, not the funding: no duration when a caught share has no time', () => {
+    const s = finaleStats([{ ...shares[0], caughtAt: undefined }, shares[2], shares[3]]);
+    expect(s.first).toEqual({ name: 'Bisi' });
+    expect(s.durationS).toBeNull();
+    expect(s.credits.map((c) => c.name)).toEqual(['Bisi', 'A guest', 'Ada']);
+  });
+
+  it('one catch: no duration; no times at all: no first', () => {
+    expect(finaleStats([shares[0], shares[1]]).durationS).toBeNull();
+    const untimed = finaleStats([{ name: 'Ada', ngn: 100, status: 'caught' }, { name: 'Bisi', ngn: 200, status: 'caught' }]);
+    expect(untimed.first).toBeNull();
+    expect(untimed.durationS).toBeNull();
+    expect(untimed.credits.map((c) => c.name)).toEqual(['Ada', 'Bisi']);
+  });
+
+  it('a tie in time keeps share order; a tie in amount keeps the earlier catch as biggest', () => {
+    const s = finaleStats([
+      { name: 'B', ngn: 500, status: 'caught', caughtAt: 10, index: 1 },
+      { name: 'A', ngn: 500, status: 'caught', caughtAt: 10, index: 0 },
+    ]);
+    expect(s.credits.map((c) => c.name)).toEqual(['A', 'B']);
+    expect(s.biggest).toEqual({ name: 'A', ngn: 500 });
+  });
+
+  it('no naira rate: no total and no biggest, names still credited', () => {
+    const s = finaleStats([{ name: 'Ada', ngn: null, status: 'caught', caughtAt: 5 }]);
+    expect(s.caughtNgn).toBeNull();
+    expect(s.biggest).toBeNull();
+    expect(s.credits).toEqual([{ name: 'Ada', ngn: null }]);
+  });
+
+  it('the demo board, full, gives Ada first and Chioma the biggest catch', () => {
+    const s = finaleStats(DEMO_SHARES.map(([name, ngn], k) => ({ name, ngn, status: 'caught', caughtAt: 8 + 6 * k })));
+    expect(s.first).toEqual({ name: 'Ada' });
+    expect(s.biggest).toEqual({ name: 'Chioma', ngn: 9_800 });
+    expect(s.caughtNgn).toBe(50_000);
+    expect(s.durationS).toBe(54);
+  });
+});
+
+describe('formatDuration', () => {
+  it('reads like a person would say it', () => {
+    expect(formatDuration(48)).toBe('48 s');
+    expect(formatDuration(221)).toBe('3 min 41 s');
+    expect(formatDuration(3600)).toBe('1 h 0 min');
+    expect(formatDuration(0)).toBe('0 s');
+  });
+});
+
+describe('partyOver', () => {
+  const st = (...xs: string[]) => xs.map((status) => ({ status }));
+  it('only when every share is caught or taken back, all of them are on the board, and one was caught', () => {
+    expect(partyOver(true, 3, st('caught', 'reclaimed', 'caught'))).toBe(true);
+    expect(partyOver(true, 3, st('caught', 'funded', 'caught'))).toBe(false);
+    expect(partyOver(true, 3, st('caught', 'empty', 'caught'))).toBe(false);
+    expect(partyOver(true, 3, st('caught', 'caught'))).toBe(false);
+    expect(partyOver(true, 2, st('reclaimed', 'reclaimed'))).toBe(false);
+    expect(partyOver(false, 1, st('caught'))).toBe(false);
   });
 });

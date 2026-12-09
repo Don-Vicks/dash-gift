@@ -7,10 +7,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SprayStateResponse } from '@/lib/api-contract';
 import { claimSubmit, getSpray, reclaimPlan } from '@/lib/client/api';
 import { decodeFragment } from '@/lib/client/gift';
-import { isEqualSplitRaw, partyGame } from '@/lib/client/party-stats';
+import { finaleStats, isEqualSplitRaw, partyGame, partyOver } from '@/lib/client/party-stats';
 import { envelopeKeypair, findSpray, seedShares, shareKeypair, sharePubkeys, sprayLink, SPRAY_MAX_SHARES, type MySpray } from '@/lib/client/spray';
 import { signWithKey } from '@/lib/client/tx';
 import { friendlySendError } from '@/components/send/funds';
+import type { FinaleProps } from './Finale';
 import { HallControls } from './HallControls';
 import { PartyScreen } from './PartyScreen';
 
@@ -63,6 +64,17 @@ export function SprayTv({ pk, message = 'Spray!', host = 'Your host', ngn, share
       equal ? (toNgn(raws.reduce((a, b) => (b > a ? b : a))) ?? undefined) : undefined)
     : undefined;
   const link = seed ? sprayLink(pk, seed, { host, message, ngn, shares: n }) : '';
+  // The finale: every share caught or taken back (none waiting, none drained but not read yet). Once it shows it stays,
+  // so a poll that briefly comes back short never takes it away or plays the rain and the fanfare again.
+  const [finale, setFinale] = useState<FinaleProps | undefined>();
+  useEffect(() => {
+    if (!state?.found || !partyOver(true, state.n, own)) return;
+    const r = state.ngnPerUsd ?? null;
+    setFinale({
+      stats: finaleStats(own.map((s) => ({ name: s.name ?? '', ngn: r ? (Number(s.usdcRaw) / 1e6) * r : null, status: s.status, caughtAt: s.caughtAt, index: s.index }))),
+      host, message, live: true, againHref: mine ? '/spray' : undefined,
+    });
+  }, [state, own, host, message, mine]);
 
   const takeBack = async () => {
     if (!seed || !mine) return;
@@ -93,11 +105,11 @@ export function SprayTv({ pk, message = 'Spray!', host = 'Your host', ngn, share
   return (
     <PartyScreen
       qr={link} qrLabel="Scan to catch a share" message={message} host={host} totalNgn={totalNgn} leftNgn={leftNgn} n={n}
-      caught={caughtList} party={party}
+      caught={caughtList} party={party} finale={finale}
       filling={!!state && !state.found}
       loaded={!!state}
       controls={<HallControls />}
-      footer={canTakeBack ? (
+      footer={canTakeBack && !finale ? (
         <div className="mt-6">
           <button type="button" disabled={reclaim === 'busy'} onClick={() => void takeBack()} className="min-h-12 rounded-full border border-border px-5 text-base text-muted-foreground hover:bg-card">
             {reclaim === 'busy' ? 'Taking back…' : `Party over? Take back ${funded.length} unclaimed share${funded.length === 1 ? '' : 's'}`}

@@ -146,3 +146,73 @@ export function newCrownKey(prev: string | null | undefined, now: string | null 
   if (!prev || !now || prev === now) return null;
   return fresh.some((c) => c.key === now) ? now : null;
 }
+
+// ---------- Finale: "All caught!" and the credits, once every share is caught or taken back ----------
+// Every figure comes from the shares the screen already reads (live: claim memos and block times on chain).
+// Timing is anchored on the FIRST CATCH, never on the funding tx: a host can fund hours before the party starts.
+
+export interface FinaleShare { name: string; ngn: number | null; status: string; caughtAt?: number; index?: number }
+
+export interface FinaleStats {
+  caught: number;
+  reclaimed: number;
+  /** Naira of the caught shares; null when any caught share has no naira figure (no rate yet). */
+  caughtNgn: number | null;
+  biggest: { name: string; ngn: number } | null;
+  /** The first guest to catch. Null when no caught share has a time. */
+  first: { name: string } | null;
+  /** Seconds from the first catch to the last; null unless 2+ caught, every one timed, and it took longer than 0 s. */
+  durationS: number | null;
+  /** Caught shares only, in the order they were caught (ties and untimed shares by index). */
+  credits: Array<{ name: string; ngn: number | null }>;
+}
+
+const guestName = (s: string | undefined) => (s && s.trim() ? s.trim() : 'A guest');
+
+export function finaleStats(shares: FinaleShare[]): FinaleStats {
+  const caught = shares
+    .map((s, i) => ({ ...s, index: s.index ?? i }))
+    .filter((s) => s.status === 'caught')
+    .sort((a, b) => {
+      const ta = a.caughtAt ?? Infinity, tb = b.caughtAt ?? Infinity;
+      return ta !== tb ? ta - tb : a.index - b.index;
+    });
+  const credits = caught.map((s) => ({ name: guestName(s.name), ngn: s.ngn != null && Number.isFinite(s.ngn) ? s.ngn : null }));
+  let biggest: FinaleStats['biggest'] = null;
+  for (const c of credits) if (c.ngn != null && (!biggest || c.ngn > biggest.ngn)) biggest = { name: c.name, ngn: c.ngn };
+  const caughtNgn = credits.every((c) => c.ngn != null) ? credits.reduce((t, c) => t + (c.ngn as number), 0) : null;
+  const timed = caught.filter((s) => s.caughtAt != null && Number.isFinite(s.caughtAt));
+  const first = timed.length ? { name: guestName(timed[0].name) } : null;
+  let durationS: number | null = null;
+  if (caught.length >= 2 && timed.length === caught.length) {
+    const d = Math.round((timed[timed.length - 1].caughtAt as number) - (timed[0].caughtAt as number));
+    durationS = d > 0 ? d : null;
+  }
+  return {
+    caught: caught.length,
+    reclaimed: shares.filter((s) => s.status === 'reclaimed').length,
+    caughtNgn,
+    biggest,
+    first,
+    durationS,
+    credits,
+  };
+}
+
+/** 48 → "48 s", 221 → "3 min 41 s", 3600 → "1 h 0 min". */
+export function formatDuration(s: number): string {
+  const t = Math.max(0, Math.round(s));
+  if (t < 60) return `${t} s`;
+  if (t < 3600) return `${Math.floor(t / 60)} min ${t % 60} s`;
+  return `${Math.floor(t / 3600)} h ${Math.floor((t % 3600) / 60)} min`;
+}
+
+/**
+ * The live party is over: the envelope is found, every share it made is on the board, and each one was caught or taken
+ * back, with at least one catch. A share still 'funded' or 'empty' (drained, tx not indexed yet) keeps the board open.
+ */
+export function partyOver(found: boolean, n: number, shares: Array<{ status: string }>): boolean {
+  return found && n > 0 && shares.length === n
+    && shares.every((s) => s.status === 'caught' || s.status === 'reclaimed')
+    && shares.some((s) => s.status === 'caught');
+}

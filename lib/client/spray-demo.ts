@@ -18,7 +18,10 @@ export const DEMO_SHARES: Array<[string, number]> = [
 /** How many pretend guests have already caught when the party screen opens, so it never starts empty. */
 export const DEMO_HEAD_START = 3;
 
-/** The last shares are kept for real visitors: pretend guests never take them, so a visitor always has one to catch. */
+/**
+ * The last shares are kept for real visitors, so a visitor always has one to catch. Only when no visitor has come a few
+ * seconds after the other pretend guests are done do the pretend guests take them too, so the board fills and the finale plays.
+ */
 export const DEMO_RESERVED = 2;
 export const DEMO_PRETEND_MAX = DEMO_SHARES.length - DEMO_RESERVED;
 
