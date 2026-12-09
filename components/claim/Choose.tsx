@@ -154,7 +154,7 @@ export function Choose({ from, giftNgn, giftUsd, picks, quotes, selectedId, onSe
         {!more && rest.length > 0 ? (
           <button type="button" onClick={() => setMore(true)} className="grid min-h-[64px] grid-cols-[44px_1fr_auto] items-center gap-3 rounded-[20px] border-[1.5px] border-dashed border-input bg-transparent p-3.5 text-left">
             <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-full bg-muted text-xl font-bold">+</span>
-            <span className="font-[650]">{rest.filter((p) => p.shelf === 'stocks').length ? 'Tesla, Nvidia, S&P 500 shares' : 'More choices'}{rest.some((p) => p.shelf === 'gold') ? ', gold' : ''}</span>
+            <span className="font-[650]">{rest.filter((p) => p.shelf === 'stocks').length ? 'Tesla, Nvidia, S&P 500 shares' : 'More choices'}{rest.some((p) => p.shelf === 'gold') ? (first.some((p) => p.shelf === 'gold') ? ', more gold' : ', gold') : ''}</span>
             <span className="text-sm text-muted-foreground">{rest.length} more</span>
           </button>
         ) : null}
