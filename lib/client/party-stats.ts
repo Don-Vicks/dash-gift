@@ -246,3 +246,56 @@ export function isBigShare(mineRaw: bigint, allRaw: bigint[]): boolean {
   if (allRaw.length < 2 || isEqualSplitRaw(allRaw)) return false;
   return allRaw.every((a) => a <= mineRaw);
 }
+
+// ---------- Guest board (phone): late and returning guests see who caught what instead of a dead end ----------
+
+/**
+ * Where a caught share came in: 1 for the first catch. Ordered by `caughtAt` (chain block time, in seconds, so several
+ * catches often share a second), ties by index; a catch with no time yet (block time not read) goes last.
+ * Ranks only among caught shares. Null when `index` is not a caught share.
+ */
+export function rankOf(shares: Array<{ index: number; status: string; caughtAt?: number }>, index: number): number | null {
+  const caught = shares.filter((s) => s.status === 'caught');
+  if (!caught.some((s) => s.index === index)) return null;
+  const order = [...caught].sort((a, b) => {
+    const ta = a.caughtAt ?? Infinity, tb = b.caughtAt ?? Infinity;
+    return ta !== tb ? ta - tb : a.index - b.index;
+  });
+  return order.findIndex((s) => s.index === index) + 1;
+}
+
+/** How often the guest board asks again, and when it gives up: 3 min with nothing new, or 10 min in all. */
+export const BOARD_POLL_MS = 10_000;
+export const BOARD_IDLE_MS = 3 * 60_000;
+export const BOARD_MAX_MS = 10 * 60_000;
+
+/**
+ * Should the guest board ask the server again? Only while shares are still waiting (leftRaw is not '0'), the tab is
+ * on screen, and it has not run too long, so a phone left open on the board doesn't keep hitting the RPC.
+ */
+export function shouldPoll(leftRaw: string | null | undefined, visible: boolean, t: { sinceStartMs?: number; sinceChangeMs?: number } = {}): boolean {
+  if (leftRaw === '0' || !visible) return false;
+  if ((t.sinceStartMs ?? 0) >= BOARD_MAX_MS) return false;
+  if ((t.sinceChangeMs ?? 0) >= BOARD_IDLE_MS) return false;
+  return true;
+}
+
+/**
+ * The late guest's heading. Every share gone: "All caught!". Shares still waiting (she lost a race to each one she
+ * tried): someone beat her to it, and she can try again.
+ */
+export function goneTitle(leftRaw: string | null | undefined): { title: string; line: string; retry: boolean } {
+  if (leftRaw == null || leftRaw === '0') return { title: 'All caught!', line: 'You were a bit late this time. See who caught what:', retry: false };
+  return { title: 'Someone just beat you to it', line: 'There are still shares in the envelope. Try again, or see who caught what:', retry: true };
+}
+
+/**
+ * "7 of 10 caught · ₦12,000 left", and "· 2 went back to the host" when the host took shares back. It only says
+ * "10 of 10" when all 10 were caught. No naira rate: the amount left is left out, never shown as ₦0.
+ */
+export function boardHeadline(b: { caught: number; n: number; leftNgn: number | null; back?: number }, naira: (n: number) => string): string {
+  let s = `${b.caught} of ${b.n} caught`;
+  if (b.leftNgn != null && Number.isFinite(b.leftNgn)) s += ` · ${naira(b.leftNgn)} left`;
+  if (b.back) s += ` · ${b.back} went back to the host`;
+  return s;
+}

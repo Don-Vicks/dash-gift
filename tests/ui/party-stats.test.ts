@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addPops, bigLeft, isBigShare, rollSequence, crownOf, emptyPops, finaleStats, formatDuration, partyOver, isEqualSplit, isEqualSplitRaw, leftCount, newCatches, newCrownKey, nextPop, partyGame, popQueue, teaseLine } from '@/lib/client/party-stats';
+import { BOARD_IDLE_MS, BOARD_MAX_MS, addPops, bigLeft, boardHeadline, goneTitle, rankOf, shouldPoll, isBigShare, rollSequence, crownOf, emptyPops, finaleStats, formatDuration, partyOver, isEqualSplit, isEqualSplitRaw, leftCount, newCatches, newCrownKey, nextPop, partyGame, popQueue, teaseLine } from '@/lib/client/party-stats';
 import { formatNaira } from '@/lib/client/format';
 import { DEMO_HEAD_START, DEMO_PRETEND_MAX, DEMO_SHARES, DEMO_TOTAL_NGN, demoBoard, demoPretendShares } from '@/lib/client/spray-demo';
 
@@ -290,5 +290,73 @@ describe('isBigShare (the "The big one!" chip)', () => {
   it('never on an Equal split (the first shares carry one extra raw unit) or a single share', () => {
     expect(isBigShare(3_333_334n, [3_333_334n, 3_333_333n, 3_333_333n])).toBe(false);
     expect(isBigShare(5_000_000n, [5_000_000n])).toBe(false);
+  });
+});
+
+describe('rankOf', () => {
+  const sh = (index: number, status: string, caughtAt?: number) => ({ index, status, caughtAt });
+
+  it('orders by caughtAt and breaks ties by index', () => {
+    const shares = [sh(0, 'caught', 105), sh(1, 'caught', 100), sh(2, 'caught', 100), sh(3, 'funded'), sh(4, 'caught', 101)];
+    expect(rankOf(shares, 1)).toBe(1);
+    expect(rankOf(shares, 2)).toBe(2);
+    expect(rankOf(shares, 4)).toBe(3);
+    expect(rankOf(shares, 0)).toBe(4);
+  });
+
+  it('puts a catch with no block time yet last', () => {
+    expect(rankOf([sh(0, 'caught'), sh(1, 'caught', 200)], 0)).toBe(2);
+  });
+
+  it('returns null for a share that was not caught', () => {
+    const shares = [sh(0, 'caught', 1), sh(1, 'funded'), sh(2, 'reclaimed', 3)];
+    expect(rankOf(shares, 1)).toBeNull();
+    expect(rankOf(shares, 2)).toBeNull();
+    expect(rankOf(shares, 9)).toBeNull();
+  });
+
+  it('ranks only among caught shares', () => {
+    expect(rankOf([sh(0, 'reclaimed', 1), sh(1, 'caught', 5)], 1)).toBe(1);
+  });
+});
+
+describe('shouldPoll', () => {
+  it('stops when nothing is left', () => {
+    expect(shouldPoll('0', true)).toBe(false);
+  });
+  it('pauses while the tab is hidden', () => {
+    expect(shouldPoll('5000000', false)).toBe(false);
+    expect(shouldPoll('5000000', true)).toBe(true);
+  });
+  it('keeps asking before the first answer', () => {
+    expect(shouldPoll(null, true)).toBe(true);
+  });
+  it('gives up after a quiet spell or a long run', () => {
+    expect(shouldPoll('5000000', true, { sinceChangeMs: BOARD_IDLE_MS })).toBe(false);
+    expect(shouldPoll('5000000', true, { sinceStartMs: BOARD_MAX_MS, sinceChangeMs: 0 })).toBe(false);
+    expect(shouldPoll('5000000', true, { sinceStartMs: 60_000, sinceChangeMs: 10_000 })).toBe(true);
+  });
+});
+
+describe('goneTitle', () => {
+  it('says All caught! only when nothing is left', () => {
+    expect(goneTitle('0')).toMatchObject({ title: 'All caught!', retry: false });
+    expect(goneTitle('0').line).toBe('You were a bit late this time. See who caught what:');
+  });
+  it('offers a retry when shares are still waiting', () => {
+    expect(goneTitle('1200000')).toMatchObject({ title: 'Someone just beat you to it', retry: true });
+  });
+});
+
+describe('boardHeadline', () => {
+  it('counts what was caught and what is left', () => {
+    expect(boardHeadline({ caught: 10, n: 10, leftNgn: 0 }, formatNaira)).toBe('10 of 10 caught · ₦0 left');
+    expect(boardHeadline({ caught: 8, n: 10, leftNgn: 12_000 }, formatNaira)).toBe('8 of 10 caught · ₦12,000 left');
+  });
+  it('never says 10 of 10 when the host took shares back', () => {
+    expect(boardHeadline({ caught: 7, n: 10, leftNgn: 0, back: 3 }, formatNaira)).toBe('7 of 10 caught · ₦0 left · 3 went back to the host');
+  });
+  it('leaves the naira out when there is no rate, never ₦0', () => {
+    expect(boardHeadline({ caught: 2, n: 10, leftNgn: null }, formatNaira)).toBe('2 of 10 caught');
   });
 });

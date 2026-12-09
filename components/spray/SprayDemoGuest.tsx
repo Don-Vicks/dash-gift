@@ -3,17 +3,23 @@
 // screen: type a name, tap a falling note to catch a share (the same SprayCatch as a real Spray), then the same receiver screens as /demo with that share's amount. When the
 // simulated claim passes, the name appears on the demo party screen if it is open in another tab of this browser.
 // No wallet, no money, no transactions: the claim is the /demo simulation on Solana mainnet.
+// `late` (/spray?demo=1&guest=1&late=1): what a guest who scans after the last share sees, with the pretend party's board.
 import { useCallback, useState } from 'react';
-import { BottomActions, Button, Caption, CgCredit, Field, Note, Screen, Wordmark, inputCls } from '@/components/ui';
+import { BottomActions, Button, Caption, CgCredit, Field, LinkButton, Note, Screen, Wordmark, inputCls } from '@/components/ui';
 import { ClaimFlow } from '@/components/claim/ClaimFlow';
+import { GuestBoard } from './GuestBoard';
 import { SprayCatch, type CatchResult } from './SprayCatch';
+import { crownOf } from '@/lib/client/party-stats';
 import { formatNaira } from '@/lib/client/format';
 import { DEMO_HOST, DEMO_MESSAGE, DEMO_SHARES, DEMO_TOTAL_NGN, announceDemoCatch, demoShareFor } from '@/lib/client/spray-demo';
 import { SPRAY_NAME_MAX, cleanName } from '@/lib/client/spray';
 
 type Step = 'name' | 'air' | 'claim';
 
-export function SprayDemoGuest() {
+// The pretend party's full board, newest first (DEMO_SHARES is in the order the pretend guests caught).
+const LATE_ROWS = DEMO_SHARES.map(([name, ngn]) => ({ key: name, name, ngn: ngn as number | null })).reverse();
+
+export function SprayDemoGuest({ late = false }: { late?: boolean }) {
   const [step, setStep] = useState<Step>('name');
   const [name, setName] = useState('');
   const [ngn, setNgn] = useState<number | null>(null);
@@ -38,6 +44,18 @@ export function SprayDemoGuest() {
       {children}
     </Screen>
   );
+
+  if (late) {
+    return wrap(<>
+      <h1 className="title mt-6">All caught!</h1>
+      <p className="mt-2 text-muted-foreground">You were a bit late this time. See who caught what:</p>
+      <GuestBoard rows={LATE_ROWS} n={DEMO_SHARES.length} leftNgn={0} crownKey={crownOf(LATE_ROWS)?.key} />
+      <BottomActions>
+        <LinkButton href="/spray">Spray at your own party</LinkButton>
+        <LinkButton variant="ghost" href="/spray?demo=1&guest=1">See how it works</LinkButton>
+      </BottomActions>
+    </>);
+  }
 
   if (step === 'air') {
     return wrap(<SprayCatch catchIt={catchIt} onMiss={() => setStep('name')} onCollect={() => setStep('claim')} message={DEMO_MESSAGE} host={DEMO_HOST} />);

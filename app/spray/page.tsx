@@ -27,8 +27,10 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 
 // /spray?demo=1 is the zero-funds party screen: simulated guests, no wallet, no transactions.
 // /spray?demo=1&guest=1 is the guest side of that demo: catch a pretend share, then the /demo claim simulation.
+// /spray?demo=1&guest=1&late=1 is that guest arriving after the last share: the 'All caught!' board.
 export default async function SprayPage({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
+  if (sp.demo === '1' && sp.guest === '1' && sp.late === '1') return <SpraySkin><SprayDemoGuest late /></SpraySkin>;
   if (sp.demo === '1' && sp.guest === '1') return <SpraySkin><SprayDemoGuest /></SpraySkin>;
   if (sp.demo === '1') return <>{STEPS}<SpraySkin><SprayDemo /></SpraySkin></>;
   return <>{STEPS}<WalletProvider><SpraySkin><SpraySetup /></SpraySkin></WalletProvider></>;
