@@ -4,6 +4,7 @@
 // catches there in another tab of this browser shows up here at the top, live.
 // Client only: no wallet, no network calls, no transactions.
 import { useEffect, useState } from 'react';
+import { HallControls } from './HallControls';
 import { PartyScreen, type Catch } from './PartyScreen';
 import { DEMO_HEAD_START, DEMO_HOST, DEMO_MESSAGE, DEMO_PRETEND_MAX, DEMO_SHARES, DEMO_TOTAL_NGN, onDemoCatch, type DemoCatch } from '@/lib/client/spray-demo';
 
@@ -39,6 +40,7 @@ export function SprayDemo() {
   return (
     <PartyScreen
       qr={qr} qrLabel="Scan to catch a demo share" message={DEMO_MESSAGE} host={DEMO_HOST} totalNgn={DEMO_TOTAL_NGN} leftNgn={Math.max(0, left)} n={n} caught={caught}
+      controls={<HallControls />}
       banner={
         <div className="relative z-[4] flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2.5 text-center text-sm font-semibold text-accent-foreground" role="note">
           <span>Demo party screen: the guests are pretend and no money moves.</span>

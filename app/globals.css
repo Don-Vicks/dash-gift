@@ -240,3 +240,6 @@ body {
   .note-n { animation: none; top: var(--rest-top, 20%); transform: rotate(var(--spin, 12deg)); }
   .progress-line > span { transition: none; }
 }
+
+/* ---------- Hall mode (Spray TV): the cursor hides after 3 s idle ---------- */
+.hide-cursor, .hide-cursor * { cursor: none !important; }

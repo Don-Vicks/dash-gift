@@ -10,6 +10,7 @@ import { decodeFragment } from '@/lib/client/gift';
 import { envelopeKeypair, findSpray, seedShares, shareKeypair, sharePubkeys, sprayLink, SPRAY_MAX_SHARES, type MySpray } from '@/lib/client/spray';
 import { signWithKey } from '@/lib/client/tx';
 import { friendlySendError } from '@/components/send/funds';
+import { HallControls } from './HallControls';
 import { PartyScreen } from './PartyScreen';
 
 export function SprayTv({ pk, message = 'Spray!', host = 'Your host', ngn, shares = 10 }: { pk: string; message?: string; host?: string; ngn?: number; shares?: number }) {
@@ -83,6 +84,8 @@ export function SprayTv({ pk, message = 'Spray!', host = 'Your host', ngn, share
       qr={link} qrLabel="Scan to catch a share" message={message} host={host} totalNgn={totalNgn} leftNgn={leftNgn} n={n}
       caught={caught.map((c) => ({ key: c.pubkey, name: c.name ?? '', ngn: toNgn(c.usdcRaw) }))}
       filling={!!state && !state.found}
+      loaded={!!state}
+      controls={<HallControls />}
       footer={canTakeBack ? (
         <div className="mt-6">
           <button type="button" disabled={reclaim === 'busy'} onClick={() => void takeBack()} className="min-h-12 rounded-full border border-border px-5 text-base text-muted-foreground hover:bg-card">
