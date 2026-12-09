@@ -125,12 +125,23 @@ describe('badge when CoinGecko does not answer', () => {
   });
 
   it('once CoinGecko answers again, the same coin is judged on its own facts', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(429)));
-    expect((await getBadge(PASTED, { readMint })).reasonCodes).toEqual(['CG_UNAVAILABLE']);
-    const pools = { data: [{ attributes: { address: 'pool', pool_created_at: '2023-01-01T00:00:00Z', token_price_usd: '1', reserve_in_usd: '5000000' } }] };
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(reply(200, String(url).endsWith('/info') ? info : pools))));
-    const b = await getBadge(PASTED, { readMint });
-    expect(b.verdict).toBe('safe');
-    expect(b.pick?.label).toBe('Pasted');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(429)));
+      expect((await getBadge(PASTED, { readMint })).reasonCodes).toEqual(['CG_UNAVAILABLE']);
+      const pools = { data: [{ attributes: { address: 'pool', pool_created_at: '2023-01-01T00:00:00Z', token_price_usd: '1', reserve_in_usd: '5000000' } }] };
+      const live = vi.fn((url: string) => Promise.resolve(reply(200, String(url).endsWith('/info') ? info : pools)));
+      vi.stubGlobal('fetch', live);
+      // The 429 is remembered for a few seconds, so CoinGecko isn't asked again straight away...
+      expect((await getBadge(PASTED, { readMint })).reasonCodes).toEqual(['CG_UNAVAILABLE']);
+      expect(live).not.toHaveBeenCalled();
+      // ...and once that has passed, the coin is checked again.
+      vi.setSystemTime(Date.now() + 11_000);
+      const b = await getBadge(PASTED, { readMint });
+      expect(b.verdict).toBe('safe');
+      expect(b.pick?.label).toBe('Pasted');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cgGet, clearCache } from '@/lib/coingecko/client';
+import { CACHE_MAX, CgHttpError, cacheSize, cgGet, clearCache, retryAfterMs } from '@/lib/coingecko/client';
 import { getNairaRates } from '@/lib/coingecko/rates';
 import { getTokenInfo } from '@/lib/coingecko/tokens';
 import { USDC_MINT } from '@/lib/solana/constants';
@@ -58,5 +58,69 @@ describe('client', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 429 })));
     const r = await getNairaRates();
     expect(r.source).toBe('fixture');
+  });
+
+  it('concurrent misses share one request', async () => {
+    process.env.COINGECKO_API_KEY = 'test-key';
+    const f = vi.fn().mockImplementation(async () => new Response('{"ok":1}', { status: 200 }));
+    vi.stubGlobal('fetch', f);
+    const opts = { kind: 'cg' as const, path: '/simple/price?ids=shared', ttlMs: 60_000 };
+    const [a, b, c] = await Promise.all([cgGet(opts), cgGet(opts), cgGet(opts)]);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(a).toBe(b);
+    expect(b).toBe(c);
+  });
+
+  it('a 429 with no fixture is remembered: no second call while it lasts', async () => {
+    delete process.env.COINGECKO_API_KEY;
+    const f = vi.fn().mockImplementation(async () => new Response('{}', { status: 429 }));
+    vi.stubGlobal('fetch', f);
+    const opts = { kind: 'onchain' as const, path: '/networks/solana/tokens/nofixture/info', ttlMs: 600_000 };
+    await expect(cgGet(opts)).rejects.toBeInstanceOf(CgHttpError);
+    await expect(cgGet(opts)).rejects.toMatchObject({ status: 429 });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("a 429's Retry-After holds back other calls to the same host", async () => {
+    delete process.env.COINGECKO_API_KEY;
+    const f = vi.fn().mockImplementation(async () => new Response('{}', { status: 429, headers: { 'retry-after': '30' } }));
+    vi.stubGlobal('fetch', f);
+    await expect(cgGet({ kind: 'onchain', path: '/networks/solana/tokens/a/info', ttlMs: 1000 })).rejects.toMatchObject({ status: 429 });
+    await expect(cgGet({ kind: 'onchain', path: '/networks/solana/tokens/b/info', ttlMs: 1000 })).rejects.toMatchObject({ status: 429 });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failure is retried live once it has expired', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      delete process.env.COINGECKO_API_KEY;
+      const f = vi.fn()
+        .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+        .mockResolvedValueOnce(new Response('{"ok":1}', { status: 200 }));
+      vi.stubGlobal('fetch', f);
+      const opts = { kind: 'onchain' as const, path: '/networks/solana/tokens/c/info', ttlMs: 600_000 };
+      await expect(cgGet(opts)).rejects.toMatchObject({ status: 503 });
+      vi.setSystemTime(Date.now() + 11_000);
+      const r = await cgGet(opts);
+      expect(r.source).toBe('coingecko');
+      expect(f).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the cache never holds more than CACHE_MAX entries', async () => {
+    process.env.COINGECKO_API_KEY = 'test-key';
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('{}', { status: 200 })));
+    for (let i = 0; i < CACHE_MAX + 20; i++) await cgGet({ kind: 'cg', path: `/x?i=${i}`, ttlMs: 60_000 });
+    expect(cacheSize()).toBe(CACHE_MAX);
+  });
+
+  it('reads Retry-After as seconds or a date, capped at 60 s', () => {
+    expect(retryAfterMs(null)).toBeUndefined();
+    expect(retryAfterMs('5')).toBe(5000);
+    expect(retryAfterMs('9999')).toBe(60_000);
+    expect(retryAfterMs(new Date(1_000_000 + 20_000).toUTCString(), 1_000_000)).toBe(20_000);
+    expect(retryAfterMs('soon')).toBeUndefined();
   });
 });

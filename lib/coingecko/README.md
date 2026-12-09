@@ -23,7 +23,7 @@ Routes: `GET /api/cg/rates`, `/api/cg/quotes?ids=`, `/api/cg/badge?mint=`, `/api
 - `COINGECKO_API_KEY` + `COINGECKO_PLAN=pro|demo` (default `demo`). Pro uses `pro-api.coingecko.com` with `x-cg-pro-api-key`; demo uses `api.coingecko.com` with `x-cg-demo-api-key`.
 - **No key (judges, CI):** `/simple`, `/coins` calls are served from dated fixtures in `fixtures/*.json` (each has `fetchedAt`; responses say `source: "fixture"`). Onchain calls try GeckoTerminal's public API (CoinGecko's keyless onchain data, about 30 calls/min) and fall back to fixtures if it fails.
 - `COINGECKO_OFFLINE=1` forces fixtures only. Any live failure (network, 429, 5xx) also falls back to a fixture when one exists.
-- Cache TTLs: rates 60 s, prices 15 s, token info and pools 10 min, history 1 h.
+- Cache TTLs: rates 60 s, prices 15 s, token info and pools 10 min, history 1 h. The cache holds at most 500 entries (least recently used go first), and requests already in flight are shared. A failed call (429, 5xx, timeout) is remembered for CoinGecko's `Retry-After` (up to 60 s) or 10 s, and a 429's `Retry-After` pauses every live call to that host, so a rate limit is not met with more calls.
 - Refresh fixtures: `pnpm exec tsx -e "import('./lib/coingecko/fixtures/refresh.ts').then(m => m.refreshFixtures())"`.
 
 ## Analyst-only endpoints, and what Dash does instead
