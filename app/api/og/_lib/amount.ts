@@ -102,7 +102,9 @@ export function sprayCardNaira(view: Awaited<ReturnType<SprayCardDeps['view']>>,
   if (!ngn) return undefined;
   const total = Math.max(100, Math.round(ngn / 100) * 100);
   const left = view.shares.filter((s) => s.status === 'funded').length;
-  const state = left > 0 ? 'open' : view.shares.some((s) => s.status === 'caught') ? 'caught' : 'ended';
+  // 'All caught!' only when guests caught every share; any taken back means the host ended it (the party screen's 'Party over!').
+  const has = (st: string) => view.shares.some((s) => s.status === st);
+  const state = left > 0 ? 'open' : !has('reclaimed') && has('caught') ? 'caught' : 'ended';
   return { total, n: view.n, left, state };
 }
 

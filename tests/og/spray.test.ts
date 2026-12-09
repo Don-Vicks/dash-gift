@@ -41,6 +41,8 @@ describe('spray card data (from the chain)', () => {
     expect(sprayCardNaira(found(st), 1500)).toEqual({ total: 50_000, n: 10, left: 7, state: 'open' });
     expect(sprayCardNaira(found(Array<St>(10).fill('caught')), 1500)?.state).toBe('caught');
     expect(sprayCardNaira(found(['reclaimed', 'empty']), 1500)?.state).toBe('ended');
+    // Some caught, the rest taken back by the host: ended, not 'All caught!'.
+    expect(sprayCardNaira(found([...Array<St>(7).fill('caught'), 'reclaimed', 'reclaimed', 'reclaimed']), 1500)?.state).toBe('ended');
     expect(sprayCardNaira({ found: false, n: 10, shares: [] }, 1500)).toBeUndefined();
     expect(sprayCardNaira({ found: true, n: 10, shares: [] }, 1500)).toBeUndefined();
   });
