@@ -476,7 +476,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
           {banner}
           <div className="flex flex-1 flex-col items-center justify-center gap-3" aria-live="polite">
             <Skeleton className="h-12 w-48" /><Skeleton className="w-32" />
-            <p className="text-sm text-muted-foreground">{step === 'planning' ? planningWords : 'Opening your gift'}</p>
+            <p className="max-w-[300px] text-center text-sm text-muted-foreground">{step === 'planning' ? planningWords : 'Opening your gift'}</p>
           </div>
         </Screen>
       );

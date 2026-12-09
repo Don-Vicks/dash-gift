@@ -42,11 +42,12 @@ export function Unwrap({ from, message, ngn, credit, onNext, banner }: {
       {banner}
       <div className="pt-8 text-center enter">
         <p className="text-base font-medium text-muted-foreground">{capFirst(from)} sent you a Dash</p>
-        {!open ? (
-          <p className="title-xl mt-1" aria-label={nairaAria(ngn)}>{ngn == null ? <Skeleton className="h-12 w-48" /> : formatNaira(ngn)}</p>
-        ) : (
-          <p className="title-xl mt-1 opacity-0" aria-hidden>{formatNaira(ngn)}</p>
-        )}
+        {/* Once open, the amount is on the card, so this heading folds away instead of leaving an empty band. */}
+        <div className={`grid transition-[grid-template-rows,opacity] duration-500 ${open ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]'}`} aria-hidden={open || undefined}>
+          <div className="overflow-hidden">
+            <p className="title-xl mt-1" aria-label={open ? undefined : nairaAria(ngn)}>{ngn == null ? <Skeleton className="h-12 w-48" /> : formatNaira(ngn)}</p>
+          </div>
+        </div>
         {message ? <p className="mt-2 text-lg leading-6">“{message}”</p> : null}
       </div>
 
