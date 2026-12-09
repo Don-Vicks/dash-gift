@@ -82,7 +82,7 @@ export function SprayDemoGuest({ late = false }: { late?: boolean }) {
         setStep('air');
       }}>
         <Field label="Your name (on the party screen)" htmlFor="guest-name">
-          <input id="guest-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={SPRAY_NAME_MAX} autoComplete="given-name" placeholder="Ada" />
+          <input id="guest-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={SPRAY_NAME_MAX} autoComplete="given-name" placeholder="Amaka" />
         </Field>
         <Note>In a real Spray, anyone with the link can catch a share, like cash thrown at a party. Here the party is pretend.</Note>
         <BottomActions><Button type="submit" disabled={!cleanName(name)}>Catch a share</Button></BottomActions>

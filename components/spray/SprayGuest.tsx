@@ -182,7 +182,7 @@ export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }
         <Caption className="mt-1"><CgCredit /></Caption>
         <form className="mt-6 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (cleanName(name)) { setGuestName(cleanName(name)); setStep('air'); } }}>
           <Field label="Your name (on the party screen)" htmlFor="guest-name">
-            <input id="guest-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={SPRAY_NAME_MAX} autoComplete="given-name" placeholder="Ada" />
+            <input id="guest-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={SPRAY_NAME_MAX} autoComplete="given-name" placeholder="Amaka" />
           </Field>
           <Caption>Your name shows on the party screen and is saved with the payment, where anyone can see it.</Caption>
           <Note>Anyone with this link can catch a share, like cash thrown at a party.</Note>
