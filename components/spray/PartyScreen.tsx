@@ -27,6 +27,8 @@ export function PartyScreen(p: {
   controls?: ReactNode;
   /** False until the first real data is in, so the catches already on the board never pop or make a sound. */
   loaded?: boolean;
+  /** The board starts over (the zero-funds demo): guests who left it pop again on the next round. */
+  replay?: boolean;
 }) {
   const { caught, n } = p;
   const loaded = p.loaded ?? true;
@@ -75,7 +77,7 @@ export function PartyScreen(p: {
           {p.footer}
           <p className="mt-6 text-base text-muted-foreground"><CgCredit /></p>
           {/* A new catch takes over this column only, so the QR stays clear to scan. */}
-          <CatchPop caught={caught} ready={loaded} />
+          <CatchPop caught={caught} ready={loaded} replay={p.replay} />
         </div>
       </div>
       {p.controls ? <div className="relative z-[5] flex justify-center px-8 pb-8 lg:fixed lg:left-5 lg:top-16 lg:block lg:p-0">{p.controls}</div> : null}

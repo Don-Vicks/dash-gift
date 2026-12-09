@@ -41,7 +41,7 @@ export function SprayDemo() {
 
   return (
     <PartyScreen
-      qr={qr} qrLabel="Scan to catch a demo share" message={DEMO_MESSAGE} host={DEMO_HOST} totalNgn={DEMO_TOTAL_NGN} leftNgn={Math.max(0, left)} n={n} caught={caught}
+      qr={qr} qrLabel="Scan to catch a demo share" message={DEMO_MESSAGE} host={DEMO_HOST} totalNgn={DEMO_TOTAL_NGN} leftNgn={Math.max(0, left)} n={n} caught={caught} replay
       controls={<HallControls />}
       banner={
         <div className="relative z-[4] flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2.5 text-center text-sm font-semibold text-accent-foreground" role="note">

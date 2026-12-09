@@ -58,7 +58,8 @@ function reduce(s: Pops<Catch>, a: Act): Pops<Catch> {
   return emptyPops();
 }
 
-export function CatchPop({ caught, ready }: { caught: Catch[]; ready: boolean }) {
+/** `replay`: the board can start over (the zero-funds demo), so guests who left it pop again when they come back. */
+export function CatchPop({ caught, ready, replay = false }: { caught: Catch[]; ready: boolean; replay?: boolean }) {
   const [pops, dispatch] = useReducer(reduce, undefined, emptyPops<Catch>);
   const seen = useRef(new Set<string>());
   const seeded = useRef(false);
@@ -75,9 +76,9 @@ export function CatchPop({ caught, ready }: { caught: Catch[]; ready: boolean })
       seen.current = new Set(list.map((c) => c.key));
       return;
     }
-    const fresh = newCatches(seen.current, list);
+    const fresh = newCatches(seen.current, list, { forget: replay });
     if (fresh.length) dispatch({ t: 'add', items: fresh });
-  }, [ready, sig]);
+  }, [ready, sig, replay]);
 
   // One timer per pop on screen; the ka-ching plays as it starts (only if the host turned sound on).
   const cur = pops.cur;

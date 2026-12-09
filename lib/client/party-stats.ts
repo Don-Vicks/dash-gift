@@ -3,12 +3,15 @@
 
 /**
  * The catches in `caught` the screen has not shown yet, oldest first, and remember them in `seen`.
- * `caught` arrives newest first. Keys that left `caught` are dropped from `seen` first, so the zero-funds demo,
- * which starts its pretend party over, pops its pretend guests again on the next round.
+ * `caught` arrives newest first. With `forget` (the zero-funds demo only), keys that left `caught` are dropped from
+ * `seen` first, so the demo, which starts its pretend party over, pops its pretend guests again on the next round.
+ * The live screen never forgets: a poll that briefly comes back short (a lagging RPC node) must not pop old guests again.
  */
-export function newCatches<C extends { key: string }>(seen: Set<string>, caught: C[]): C[] {
-  const now = new Set(caught.map((c) => c.key));
-  for (const k of [...seen]) if (!now.has(k)) seen.delete(k);
+export function newCatches<C extends { key: string }>(seen: Set<string>, caught: C[], opts: { forget?: boolean } = {}): C[] {
+  if (opts.forget) {
+    const now = new Set(caught.map((c) => c.key));
+    for (const k of [...seen]) if (!now.has(k)) seen.delete(k);
+  }
   const fresh: C[] = [];
   for (let i = caught.length - 1; i >= 0; i--) {
     const c = caught[i];

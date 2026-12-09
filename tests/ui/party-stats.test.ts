@@ -17,10 +17,17 @@ describe('newCatches', () => {
     expect([...seen].sort()).toEqual(['a', 'b', 'c']);
   });
 
-  it('forgets keys that left the board, so a demo that starts over pops again', () => {
+  it('with forget, drops keys that left the board, so a demo that starts over pops again', () => {
     const seen = new Set(['a', 'b', 'c', 'd']);
-    expect(newCatches(seen, k('c', 'b', 'a'))).toEqual([]);
+    expect(newCatches(seen, k('c', 'b', 'a'), { forget: true })).toEqual([]);
     expect([...seen].sort()).toEqual(['a', 'b', 'c']);
+    expect(newCatches(seen, k('d', 'c', 'b', 'a'), { forget: true })).toEqual(k('d'));
+  });
+
+  it('without forget (the live screen), a guest who drops off a short poll and comes back does not pop again', () => {
+    const seen = new Set(['a', 'b', 'c']);
+    expect(newCatches(seen, [])).toEqual([]); // a poll that came back empty
+    expect(newCatches(seen, k('c', 'b', 'a'))).toEqual([]);
     expect(newCatches(seen, k('d', 'c', 'b', 'a'))).toEqual(k('d'));
   });
 });
