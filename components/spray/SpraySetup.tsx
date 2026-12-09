@@ -10,7 +10,7 @@ import { formatNaira, shortAddr } from '@/lib/client/format';
 import { claimSubmit, sprayBuild, usdToUsdcRaw } from '@/lib/client/api';
 import { newSeed } from '@/lib/client/gift';
 import { getSenderName, setSenderName } from '@/lib/client/storage';
-import { SPRAY_MAX_SHARES, SPRAY_MIN_SHARE_NGN, envelopeKeypair, sharePubkeys, sprayLink, upsertSpray, type MySpray } from '@/lib/client/spray';
+import { SPRAY_MAX_SHARES, SPRAY_MIN_SHARE_NGN, envelopeKeypair, findSpray, sharePubkeys, sprayLink, upsertSpray, type MySpray } from '@/lib/client/spray';
 import { bytesToB64, decodeTx } from '@/lib/client/tx';
 import { useMarket } from '@/lib/client/useMarket';
 import { SPRAY_SHARE_SOL_LAMPORTS } from '@/lib/solana/constants';
@@ -37,6 +37,16 @@ export function SpraySetup() {
   const [funds, setFunds] = useState<SenderFunds | null>(null);
   const [done, setDone] = useState<SprayReadyProps | null>(null);
   useEffect(() => { setHost(getSenderName()); }, []);
+  // Back on /spray#ready=<envelope> (a reload, or the phone dropped this tab while WhatsApp was open): show the ready
+  // screen again from this device's record, so the host never loses the links or the party screen that takes shares back.
+  useEffect(() => {
+    const m = /^#ready=([1-9A-HJ-NP-Za-km-z]{32,44})$/.exec(window.location.hash);
+    const s = m ? findSpray(m[1]) : undefined;
+    if (!s || s.status !== 'sent') return;
+    const seed = bs58.decode(s.seed);
+    const meta = { host: s.host, message: s.message, ngn: s.ngn, shares: s.shares };
+    setDone({ ...meta, host: s.host ?? '', guestLink: sprayLink(s.envelope, seed, meta), tvLink: sprayLink(s.envelope, seed, meta, { tv: true }) });
+  }, []);
   useEffect(() => {
     setFunds(null);
     if (!publicKey) return;
@@ -92,6 +102,9 @@ export function SpraySetup() {
       // 'Your Spray is ready': the host shares the guest link (group chat, copy) and sends the party screen to the TV.
       const meta = { host: host.trim(), message: message.trim() || undefined, ngn: total, shares };
       setDone({ ...meta, split, guestLink: sprayLink(envelope, seed, meta), tvLink: sprayLink(envelope, seed, meta, { tv: true }) });
+      // Only the public envelope goes in the address bar (in the #fragment, never sent to a server); the seed stays in this
+      // device's record. A reload then comes back to this screen instead of an empty form.
+      window.history.replaceState(window.history.state, '', `/spray#ready=${envelope}`);
     } catch (e) {
       upsertSpray({ ...record, status: 'failed' });
       setErr(friendlySendError(e, { signed: submitted }));
