@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
 import { getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -7,7 +7,7 @@ import {
   seedShares, sharePubkeys, splitAmounts, SPRAY_MAX_SHARES,
 } from '@/lib/solana/spray';
 import { planFundingTxs } from '@/lib/solana/spray-fund';
-import { getSprayView, parseFundingTx } from '@/lib/solana/spray-state';
+import { FUNDING_TX_READS, getSprayView, parseFundingTx } from '@/lib/solana/spray-state';
 import { fakeSig, fakeTxResponse, fundingResponses, junkResponse, STUB_BLOCKHASH, stubSprayConnection, withSigs } from '@/lib/solana/spray-stub';
 import { USDC } from '@/lib/solana/state';
 import { CU_LIMIT, CU_PRICE_MICROLAMPORTS, CU_SIM_LIMIT, RENT_EXEMPT_SYSTEM_MIN, SPRAY_SHARE_SOL_LAMPORTS, TX_SIZE_LIMIT } from '@/lib/solana/constants';
@@ -207,6 +207,18 @@ describe('spray reader: forged funding', () => {
     expect(view.shares.every((s) => s.status === 'funded')).toBe(true);
     expect(conn.calls.getSignaturesForAddress).toBe(2); // two pages: 100, then 51
     expect(conn.calls.getTransaction).toEqual([fakeSig(0)]); // stops once all 3 shares are known
+  });
+
+  it('a busy address with no funding costs at most FUNDING_TX_READS tx fetches', async () => {
+    const envelope = envelopeKeypair(freshSeed()).publicKey;
+    const junkPayer = Keypair.generate().publicKey;
+    const conn = stubSprayConnection({ txs: withSigs(Array.from({ length: 250 }, (_, k) => junkResponse({ payer: junkPayer, envelope, blockTime: 1_000 + k }))) });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const view = await getSprayView(envelope.toBase58(), 3, conn);
+    warn.mockRestore();
+    expect(view.found).toBe(false);
+    expect(conn.calls.getSignaturesForAddress).toBe(2);
+    expect(conn.calls.getTransaction.length).toBe(FUNDING_TX_READS);
   });
 
   it('(d) the same wallet with another share count, and an errored funding tx, are ignored', async () => {

@@ -5,7 +5,9 @@
 //      fixes the sender (fee payer) and N. A later funding tx counts only from the same sender with the same N, and the
 //      first tx to fill a share index wins. Up to FUNDING_SIG_CAP (200) envelope signatures are read, in pages
 //      of 100, so fewer than 200 junk txs can't push the real funding out of view. Funding behind more than 200 newer txs
-//      is not found on a cold server (a warm one keeps the complete funding in memory);
+//      is not found on a cold server (a warm one keeps the complete funding in memory). A real Spray's funding txs are
+//      the oldest txs naming its envelope, so at most FUNDING_TX_READS (20) txs are fetched per read: an address with many
+//      txs that isn't a Spray can't make one request cost 200 RPC calls;
 //   2. live state: each share's lamports and USDC ATA (funded = both non-zero);
 //   3. who caught what: for emptied shares, the share key's recent txs → `dash:spray:<envelope>:<i>:<name>` memo.
 // Funding and outcomes are immutable once seen, so they are cached in memory; live state is cached for 2.5 s.
@@ -34,6 +36,8 @@ interface Funding { n: number; sender: string; fundingSigs: string[]; fundedAt?:
 /** Most envelope signatures read when looking for the funding (two pages of 100). */
 export const FUNDING_SIG_CAP = 200;
 const SIG_PAGE = 100;
+/** Most txs fetched per funding read (oldest first). A real Spray's funding is found in the first one or two. */
+export const FUNDING_TX_READS = 20;
 type Outcome = Pick<ShareView, 'status' | 'name' | 'signature' | 'caughtAt'>;
 
 const fundingCache = new Map<string, Funding>();
@@ -97,8 +101,10 @@ async function readFunding(conn: Connection, envelope: string): Promise<Funding 
   if (hit && hit.shares.size === hit.n) return hit;
   const { sigs, capped } = await envelopeSignatures(conn, new PublicKey(envelope));
   let f: Funding | null = null;
+  let reads = 0;
   for (const s of sigs.filter((x) => !x.err).reverse()) { // oldest first
     if (f && f.shares.size === f.n) break; // every share found: no more RPC calls
+    if (reads++ >= FUNDING_TX_READS) break; // not a Spray, or junk sent before the funding: stop fetching
     const res = await getTx(conn, s.signature);
     const p = res && parseFundingTx(res);
     if (!p) continue;
@@ -108,6 +114,7 @@ async function readFunding(conn: Connection, envelope: string): Promise<Funding 
     f.fundingSigs.push(s.signature);
   }
   if (capped && (!f || f.shares.size < f.n) && !warnedCap.has(envelope)) {
+    if (warnedCap.size >= 1_000) warnedCap.clear(); // any busy address can be asked for: keep the set small
     warnedCap.add(envelope);
     console.warn(`spray ${envelope}: more than ${FUNDING_SIG_CAP} txs name this envelope; its funding ${f ? 'is incomplete' : 'was not found'} in the newest ${FUNDING_SIG_CAP}`);
   }
