@@ -23,7 +23,7 @@ export interface Catch { key: string; name: string; ngn: number | null }
 export function PartyScreen(p: {
   qr: string; qrLabel: string; message: string; host: string; totalNgn: number | null; leftNgn: number | null;
   n: number; caught: Catch[]; filling?: boolean; banner?: ReactNode; footer?: ReactNode;
-  /** Hall controls (full screen, sound): fixed bottom-left on big screens, at the end of the page on phones. */
+  /** Hall controls (full screen, sound): fixed top-left on big screens (below the demo banner, clear of the QR label on short laptop screens), at the end of the page on phones. */
   controls?: ReactNode;
   /** False until the first real data is in, so the catches already on the board make no sound. */
   loaded?: boolean;
@@ -85,7 +85,7 @@ export function PartyScreen(p: {
           <p className="mt-6 text-base text-muted-foreground"><CgCredit /></p>
         </div>
       </div>
-      {p.controls ? <div className="relative z-[5] flex justify-center px-8 pb-8 lg:fixed lg:bottom-5 lg:left-5 lg:block lg:p-0">{p.controls}</div> : null}
+      {p.controls ? <div className="relative z-[5] flex justify-center px-8 pb-8 lg:fixed lg:left-5 lg:top-16 lg:block lg:p-0">{p.controls}</div> : null}
     </main>
   );
 }
