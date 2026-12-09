@@ -28,15 +28,29 @@ export const DEMO_PRETEND_MAX = DEMO_SHARES.length - DEMO_RESERVED;
 export interface DemoCatch { name: string; ngn: number }
 
 /**
+ * The shares the pretend guests hold, in the order they caught. The first DEMO_PRETEND_MAX are fixed. Past that (no
+ * visitor came in time), they take the kept shares the visitors left, so a full board always adds up to the total.
+ */
+export function demoPretendShares(pretend: number, visitorNgns: number[]): Array<[string, number]> {
+  const kept = DEMO_SHARES.slice(DEMO_PRETEND_MAX);
+  for (const v of visitorNgns) {
+    const i = kept.findIndex(([, ngn]) => ngn === v);
+    if (i >= 0) kept.splice(i, 1);
+  }
+  return [...DEMO_SHARES.slice(0, Math.min(pretend, DEMO_PRETEND_MAX)), ...kept.slice(0, Math.max(0, pretend - DEMO_PRETEND_MAX))];
+}
+
+/**
  * The demo board: who has caught (newest first: visitors, then the pretend guests in reverse) and every share with its
  * status, for the crown and the tease. `pretend` guests took the first shares; each visitor took one of the shares at
  * the end, so the shares still waiting are the ones in between.
  */
 export function demoBoard(pretend: number, visitors: Array<{ key: string; name: string; ngn: number }>) {
   const n = DEMO_SHARES.length;
+  const mine = demoPretendShares(pretend, visitors.map((v) => v.ngn));
   const caught = [
     ...visitors.map((v) => ({ key: v.key, name: v.name, ngn: v.ngn as number | null })),
-    ...DEMO_SHARES.slice(0, pretend).map(([name, ngn]) => ({ key: name, name, ngn: ngn as number | null })).reverse(),
+    ...mine.map(([name, ngn]) => ({ key: name, name, ngn: ngn as number | null })).reverse(),
   ];
   const shares = [
     ...caught.map((c) => ({ ngn: c.ngn, status: 'caught' })),

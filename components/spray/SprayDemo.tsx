@@ -9,7 +9,7 @@ import { HallControls } from './HallControls';
 import { PartyScreen, type Catch } from './PartyScreen';
 import type { FinaleProps } from './Finale';
 import { finaleStats, isEqualSplit, partyGame } from '@/lib/client/party-stats';
-import { DEMO_HEAD_START, DEMO_HOST, DEMO_MESSAGE, DEMO_PRETEND_MAX, DEMO_SHARES, DEMO_TOTAL_NGN, demoBoard, onDemoCatch, type DemoCatch } from '@/lib/client/spray-demo';
+import { DEMO_HEAD_START, DEMO_HOST, DEMO_MESSAGE, DEMO_PRETEND_MAX, DEMO_SHARES, DEMO_TOTAL_NGN, demoBoard, demoPretendShares, onDemoCatch, type DemoCatch } from '@/lib/client/spray-demo';
 
 const STEP_MS = 3_000;
 const REST_MS = 16_000;  // the board is full: the finale plays (the credits roll for 12 s), then it starts over
@@ -57,7 +57,7 @@ export function SprayDemo() {
   // Oldest first: the pretend guests in order, then the visitors as they came.
   const finale: FinaleProps | undefined = full ? {
     stats: finaleStats([
-      ...DEMO_SHARES.slice(0, pretend).map(([name, ngn]) => ({ name, ngn })),
+      ...demoPretendShares(pretend, visitors.map((v) => v.ngn)).map(([name, ngn]) => ({ name, ngn })),
       ...[...visitors].reverse().map((v) => ({ name: v.name, ngn: v.ngn })),
     ].map((c, k) => ({ ...c, status: 'caught', caughtAt: 8 + 6 * k, index: k }))),
     host: DEMO_HOST, message: DEMO_MESSAGE, live: false, againHref: '/spray',

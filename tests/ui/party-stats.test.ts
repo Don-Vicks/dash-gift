@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addPops, bigLeft, crownOf, emptyPops, finaleStats, formatDuration, partyOver, isEqualSplit, isEqualSplitRaw, leftCount, newCatches, newCrownKey, nextPop, partyGame, popQueue, teaseLine } from '@/lib/client/party-stats';
 import { formatNaira } from '@/lib/client/format';
-import { DEMO_HEAD_START, DEMO_SHARES, demoBoard } from '@/lib/client/spray-demo';
+import { DEMO_HEAD_START, DEMO_PRETEND_MAX, DEMO_SHARES, DEMO_TOTAL_NGN, demoBoard, demoPretendShares } from '@/lib/client/spray-demo';
 
 const k = (...keys: string[]) => keys.map((key) => ({ key }));
 
@@ -222,6 +222,17 @@ describe('finaleStats', () => {
     expect(s.biggest).toEqual({ name: 'Chioma', ngn: 9_800 });
     expect(s.caughtNgn).toBe(50_000);
     expect(s.durationS).toBe(54);
+  });
+});
+
+describe('demo finale total', () => {
+  it('a visitor and the late pretend guests fill the board with every share once, so it adds up to the total', () => {
+    for (const [, v] of DEMO_SHARES.slice(DEMO_PRETEND_MAX)) {
+      const board = demoBoard(DEMO_SHARES.length - 1, [{ key: 'v1', name: 'Mum', ngn: v }]);
+      expect(board.caught).toHaveLength(DEMO_SHARES.length);
+      expect(board.caught.reduce((t, c) => t + (c.ngn ?? 0), 0)).toBe(DEMO_TOTAL_NGN);
+    }
+    expect(demoPretendShares(DEMO_SHARES.length, []).reduce((t, [, n]) => t + n, 0)).toBe(DEMO_TOTAL_NGN);
   });
 });
 
