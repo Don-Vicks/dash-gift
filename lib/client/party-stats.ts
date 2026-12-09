@@ -216,3 +216,33 @@ export function partyOver(found: boolean, n: number, shares: Array<{ status: str
     && shares.every((s) => s.status === 'caught' || s.status === 'reclaimed')
     && shares.some((s) => s.status === 'caught');
 }
+
+// ---------- Guest catch (phone): the note flips and its face rolls through other shares, then lands on hers ----------
+
+/**
+ * The amounts the flipped note's face shows: `steps` amounts drawn only from `pool` (the other shares in this spray),
+ * then `final` (her share). No amount shows twice in a row, and the one before `final` is never `final`.
+ * A pool with fewer than 2 distinct amounts (an Equal split, one share, no naira rate) can't roll: [final], no roll.
+ * `rand` in [0, 1) is injectable for tests.
+ */
+export function rollSequence(final: number, pool: number[], steps = 8, rand: () => number = Math.random): number[] {
+  const distinct = [...new Set(pool.filter((v) => Number.isFinite(v)))];
+  if (distinct.length < 2 || steps < 1) return [final];
+  const seq = new Array<number>(steps + 1);
+  seq[steps] = final;
+  // Fill from the end: each amount only has to differ from the one after it, and 2+ distinct amounts always allow that.
+  for (let i = steps - 1; i >= 0; i--) {
+    const ok = distinct.filter((v) => v !== seq[i + 1]);
+    seq[i] = ok[Math.min(ok.length - 1, Math.floor(rand() * ok.length))];
+  }
+  return seq;
+}
+
+/**
+ * "The big one!": her share is the biggest in the spray, and the spray is not an Equal split. The guest page doesn't
+ * know the split type, so it is worked out from the raw USDC amounts (an Equal split's shares differ by a raw unit or so).
+ */
+export function isBigShare(mineRaw: bigint, allRaw: bigint[]): boolean {
+  if (allRaw.length < 2 || isEqualSplitRaw(allRaw)) return false;
+  return allRaw.every((a) => a <= mineRaw);
+}

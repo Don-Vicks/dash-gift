@@ -1,21 +1,29 @@
 'use client';
 // The guest side of the zero-funds Spray demo (/spray?demo=1&guest=1), what a guest sees after scanning the party
-// screen: type a name, catch a share, then the same receiver screens as /demo with that share's amount. When the
+// screen: type a name, tap a falling note to catch a share (the same SprayCatch as a real Spray), then the same receiver screens as /demo with that share's amount. When the
 // simulated claim passes, the name appears on the demo party screen if it is open in another tab of this browser.
 // No wallet, no money, no transactions: the claim is the /demo simulation on Solana mainnet.
-import { useState } from 'react';
-import { BottomActions, Button, Caption, CgCredit, Field, Note, Screen, Skeleton, Wordmark, inputCls } from '@/components/ui';
+import { useCallback, useState } from 'react';
+import { BottomActions, Button, Caption, CgCredit, Field, Note, Screen, Wordmark, inputCls } from '@/components/ui';
 import { ClaimFlow } from '@/components/claim/ClaimFlow';
+import { SprayCatch, type CatchResult } from './SprayCatch';
 import { formatNaira } from '@/lib/client/format';
-import { DEMO_HOST, DEMO_MESSAGE, DEMO_TOTAL_NGN, announceDemoCatch, demoShareFor } from '@/lib/client/spray-demo';
+import { DEMO_HOST, DEMO_MESSAGE, DEMO_SHARES, DEMO_TOTAL_NGN, announceDemoCatch, demoShareFor } from '@/lib/client/spray-demo';
 import { SPRAY_NAME_MAX, cleanName } from '@/lib/client/spray';
 
-type Step = 'name' | 'catching' | 'claim';
+type Step = 'name' | 'air' | 'claim';
 
 export function SprayDemoGuest() {
   const [step, setStep] = useState<Step>('name');
   const [name, setName] = useState('');
   const [ngn, setNgn] = useState<number | null>(null);
+
+  // The pretend lookup: her demo share (the same amount every time for the same name), and the other demo shares to
+  // roll through. A short wait, like a real lookup.
+  const catchIt = useCallback(() => new Promise<CatchResult>((resolve) => {
+    const mine = ngn ?? demoShareFor(cleanName(name));
+    setTimeout(() => resolve({ ok: true, ngn: mine, big: false, pool: DEMO_SHARES.map(([, n]) => n).filter((n) => n !== mine) }), 300);
+  }), [ngn, name]);
 
   const banner = (
     <div className="rounded-[14px] bg-gold px-4 py-2.5 text-sm font-semibold text-accent-foreground" role="note">
@@ -31,13 +39,8 @@ export function SprayDemoGuest() {
     </Screen>
   );
 
-  if (step === 'catching') {
-    return wrap(
-      <div className="flex flex-1 flex-col items-center justify-center gap-3" aria-live="polite">
-        <Skeleton className="h-12 w-48" />
-        <p className="text-sm text-muted-foreground">Catching a share</p>
-      </div>,
-    );
+  if (step === 'air') {
+    return wrap(<SprayCatch catchIt={catchIt} onMiss={() => setStep('name')} onCollect={() => setStep('claim')} message={DEMO_MESSAGE} host={DEMO_HOST} />);
   }
 
   if (step === 'claim' && ngn != null) {
@@ -58,8 +61,7 @@ export function SprayDemoGuest() {
         const who = cleanName(name);
         if (!who) return;
         setNgn(demoShareFor(who));
-        setStep('catching');
-        setTimeout(() => setStep('claim'), 1_400);
+        setStep('air');
       }}>
         <Field label="Your name (on the party screen)" htmlFor="guest-name">
           <input id="guest-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={SPRAY_NAME_MAX} autoComplete="given-name" placeholder="Ada" />

@@ -254,6 +254,33 @@ body {
 .credits-fade { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1.4em); mask-image: linear-gradient(to bottom, transparent, #000 1.4em); }
 @keyframes credits-roll { from { transform: translateY(var(--from, 0)); } to { transform: translateY(var(--end, 0)); } }
 
+/* Guest catch on the phone (SprayCatch): the falling notes take taps. The .notes layer itself stays pointer-events:none so
+   it never swallows taps meant for the caption or the button; only the notes do. Each note falls inside its own lane, so
+   the lanes can drop away (transform/opacity) without touching the note's own fall. The tapped note is hidden and a
+   separate card, placed where it was, flies to the middle (--fx/--fy), grows 2.2x and flips to show the amount. */
+.notes.dance .note-n { opacity: .95; }
+.notes.dance .note-n.catchable { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.notes.dance .note-n.held { opacity: 0; pointer-events: none; }
+.note-lane { position: absolute; inset: 0; pointer-events: none; transition: transform 700ms cubic-bezier(.55, 0, 1, .45), opacity 700ms linear; }
+.notes.away .note-lane { transform: translateY(110vh); opacity: 0; }
+.flip-wrap { position: absolute; inset: 0; pointer-events: none; z-index: 3; transition: transform 300ms cubic-bezier(.55, 0, 1, .45), opacity 300ms linear; }
+.flip-wrap.dropped { transform: translateY(160px); opacity: 0; }
+.flip-card { position: absolute; width: 132px; height: 64px; transform-style: preserve-3d; animation: note-flip 450ms var(--ease) forwards; }
+@keyframes note-flip {
+  from { transform: perspective(900px) translate(0, 0) scale(1) rotateY(0deg); }
+  to { transform: perspective(900px) translate(var(--fx, 0), var(--fy, 0)) scale(2.2) rotateY(180deg); }
+}
+.flip-face {
+  position: absolute; inset: 0; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  -webkit-backface-visibility: hidden; backface-visibility: hidden; color: #150F1F;
+  font: 800 26px var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; box-shadow: 0 6px 16px rgb(0 0 0 / .35);
+}
+.flip-front { background: var(--primary); border: 3px solid #FF9CBB; }
+.flip-front::before { content: ""; position: absolute; left: 8px; top: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--gold); }
+.flip-back { background: #F5C24B; border: 3px solid #F9D981; transform: rotateY(180deg); font-size: 22px; }
+.digit-roll { display: inline-block; animation: digit-roll 90ms linear both; }
+@keyframes digit-roll { from { opacity: .35; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   .env.wobble { animation: none; }
@@ -270,6 +297,12 @@ body {
   .tease-pulse { animation: none; }
   .note-n { animation: none; top: var(--rest-top, 20%); transform: rotate(var(--spin, 12deg)); }
   .note-n.rain-n { display: none; }
+  .note-lane, .flip-wrap { transition: opacity 200ms linear; }
+  .notes.away .note-lane, .flip-wrap.dropped { transform: none; }
+  .flip-card { animation: fade 200ms linear both; transform: scale(2.2); }
+  .flip-front { display: none; }
+  .flip-back { transform: none; }
+  .digit-roll { animation: none; }
   .credits, .credits-roll { animation: none; transform: none; display: grid; grid-template-columns: 1fr 1fr; column-gap: 2rem; }
   .credits-fade { -webkit-mask-image: none; mask-image: none; }
   .progress-line > span { transition: none; }

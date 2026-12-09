@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addPops, bigLeft, crownOf, emptyPops, finaleStats, formatDuration, partyOver, isEqualSplit, isEqualSplitRaw, leftCount, newCatches, newCrownKey, nextPop, partyGame, popQueue, teaseLine } from '@/lib/client/party-stats';
+import { addPops, bigLeft, isBigShare, rollSequence, crownOf, emptyPops, finaleStats, formatDuration, partyOver, isEqualSplit, isEqualSplitRaw, leftCount, newCatches, newCrownKey, nextPop, partyGame, popQueue, teaseLine } from '@/lib/client/party-stats';
 import { formatNaira } from '@/lib/client/format';
 import { DEMO_HEAD_START, DEMO_PRETEND_MAX, DEMO_SHARES, DEMO_TOTAL_NGN, demoBoard, demoPretendShares } from '@/lib/client/spray-demo';
 
@@ -254,5 +254,41 @@ describe('partyOver', () => {
     expect(partyOver(true, 3, st('caught', 'caught'))).toBe(false);
     expect(partyOver(true, 2, st('reclaimed', 'reclaimed'))).toBe(false);
     expect(partyOver(false, 1, st('caught'))).toBe(false);
+  });
+});
+
+describe('rollSequence (the flipped note rolls through other shares, then lands on hers)', () => {
+  const pool = [7_400, 3_100, 1_600, 5_200, 9_800];
+  it('ends on final, rolls `steps` amounts first, draws only from the pool, never the same twice in a row', () => {
+    for (const r of [() => 0, () => 0.5, () => 0.99, Math.random]) {
+      const seq = rollSequence(7_800, pool, 8, r);
+      expect(seq).toHaveLength(9);
+      expect(seq[seq.length - 1]).toBe(7_800);
+      for (const v of seq.slice(0, -1)) expect(pool).toContain(v);
+      for (let i = 1; i < seq.length; i++) expect(seq[i]).not.toBe(seq[i - 1]);
+    }
+  });
+  it('a pool holding final still never shows final just before it lands', () => {
+    const seq = rollSequence(4_700, [4_700, 9_800], 8, () => 0);
+    expect(seq[seq.length - 1]).toBe(4_700);
+    expect(seq[seq.length - 2]).toBe(9_800);
+    for (let i = 1; i < seq.length; i++) expect(seq[i]).not.toBe(seq[i - 1]);
+  });
+  it('a pool of 0 or 1 distinct amounts (Equal split, one share, no rate) gives no roll: [final]', () => {
+    expect(rollSequence(5_000, [])).toEqual([5_000]);
+    expect(rollSequence(5_000, [5_000])).toEqual([5_000]);
+    expect(rollSequence(5_000, [5_000, 5_000, 5_000])).toEqual([5_000]);
+    expect(rollSequence(5_000, [NaN, 3_000])).toEqual([5_000]);
+  });
+});
+
+describe('isBigShare (the "The big one!" chip)', () => {
+  it('only the biggest share of a Lucky split', () => {
+    expect(isBigShare(9_800_000n, [7_400_000n, 9_800_000n, 1_600_000n])).toBe(true);
+    expect(isBigShare(7_400_000n, [7_400_000n, 9_800_000n, 1_600_000n])).toBe(false);
+  });
+  it('never on an Equal split (the first shares carry one extra raw unit) or a single share', () => {
+    expect(isBigShare(3_333_334n, [3_333_334n, 3_333_333n, 3_333_333n])).toBe(false);
+    expect(isBigShare(5_000_000n, [5_000_000n])).toBe(false);
   });
 });
