@@ -2,11 +2,12 @@
 // Party TV screen (/s/[pk]?tv=1#seed). Always dark (Owambe Night).
 // Polls GET /api/spray/<envelope> every 3 s: who caught what comes from the guests' claim memos on chain.
 // On the sender's device (the spray is in My Sprays) unclaimed shares can be taken back: each share key signs its own reclaim.
-import { useEffect, useRef, useState } from 'react';
+// Only shares whose key this link's seed derives are shown, counted or taken back: a stranger's tx can't add any.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SprayStateResponse } from '@/lib/api-contract';
 import { claimSubmit, getSpray, reclaimPlan } from '@/lib/client/api';
 import { decodeFragment } from '@/lib/client/gift';
-import { envelopeKeypair, findSpray, shareKeypair, sprayLink, type MySpray } from '@/lib/client/spray';
+import { envelopeKeypair, findSpray, seedShares, shareKeypair, sharePubkeys, sprayLink, SPRAY_MAX_SHARES, type MySpray } from '@/lib/client/spray';
 import { signWithKey } from '@/lib/client/tx';
 import { friendlySendError } from '@/components/send/funds';
 import { PartyScreen } from './PartyScreen';
@@ -36,12 +37,18 @@ export function SprayTv({ pk, message = 'Spray!', host = 'Your host', ngn, share
     return () => { live = false; clearInterval(t); };
   }, [pk, shares]);
 
+  const keys = useMemo(() => (seed ? sharePubkeys(seed, SPRAY_MAX_SHARES) : null), [seed]);
+  // No seed (it is still being read): the server's list as it is. With the seed: only the shares it derives.
+  const own = useMemo(() => (keys ? seedShares(keys, state?.shares ?? []) : (state?.shares ?? [])), [keys, state]);
   const rate = state?.ngnPerUsd ?? null;
-  const toNgn = (raw: string) => (rate ? (Number(raw) / 1e6) * rate : null);
-  const caught = (state?.shares ?? []).filter((s) => s.status === 'caught').sort((a, b) => (b.caughtAt ?? 0) - (a.caughtAt ?? 0));
-  const funded = (state?.shares ?? []).filter((s) => s.status === 'funded');
-  const totalNgn = state && state.found ? toNgn(state.totalRaw) : (ngn ?? null);
-  const leftNgn = state && state.found ? toNgn(state.leftRaw) : null;
+  const toNgn = (raw: string | bigint) => (rate ? (Number(raw) / 1e6) * rate : null);
+  const sum = (list: typeof own) => list.reduce((t, s) => t + BigInt(s.usdcRaw), 0n);
+  const caught = own.filter((s) => s.status === 'caught').sort((a, b) => (b.caughtAt ?? 0) - (a.caughtAt ?? 0));
+  const funded = own.filter((s) => s.status === 'funded');
+  const totalNgn = state && state.found ? toNgn(sum(own)) : (ngn ?? null);
+  const leftNgn = state && state.found ? toNgn(sum(funded)) : null;
+  // Take-back only on the device that funded this Spray, and only if the chain agrees which wallet that was.
+  const canTakeBack = !!mine && !!state?.found && funded.length > 0 && (!state.sender || state.sender === mine.sender);
   const n = state?.found ? state.n : shares;
   const link = seed ? sprayLink(pk, seed, { host, message, ngn, shares: n }) : '';
 
@@ -76,7 +83,7 @@ export function SprayTv({ pk, message = 'Spray!', host = 'Your host', ngn, share
       qr={link} qrLabel="Scan to catch a share" message={message} host={host} totalNgn={totalNgn} leftNgn={leftNgn} n={n}
       caught={caught.map((c) => ({ key: c.pubkey, name: c.name ?? '', ngn: toNgn(c.usdcRaw) }))}
       filling={!!state && !state.found}
-      footer={mine && state?.found && funded.length ? (
+      footer={canTakeBack ? (
         <div className="mt-6">
           <button type="button" disabled={reclaim === 'busy'} onClick={() => void takeBack()} className="min-h-12 rounded-full border border-border px-5 text-base text-muted-foreground hover:bg-card">
             {reclaim === 'busy' ? 'Taking back…' : `Party over? Take back ${funded.length} unclaimed share${funded.length === 1 ? '' : 's'}`}

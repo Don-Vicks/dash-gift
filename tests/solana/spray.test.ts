@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { Keypair, SystemProgram } from '@solana/web3.js';
+import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
+import { getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { sha256 } from '@noble/hashes/sha2.js';
 import {
   buildFundMemo, buildSprayMemo, cleanName, envelopeKeypair, minShareRaw, nextFundedShare, parseFundMemo, parseSprayMemo, shareKeypair, shareSeed,
-  sharePubkeys, splitAmounts, SPRAY_MAX_SHARES,
+  seedShares, sharePubkeys, splitAmounts, SPRAY_MAX_SHARES,
 } from '@/lib/solana/spray';
 import { planFundingTxs } from '@/lib/solana/spray-fund';
+import { getSprayView, parseFundingTx } from '@/lib/solana/spray-state';
+import { fakeSig, fakeTxResponse, fundingResponses, junkResponse, STUB_BLOCKHASH, stubSprayConnection, withSigs } from '@/lib/solana/spray-stub';
+import { USDC } from '@/lib/solana/state';
 import { CU_LIMIT, CU_PRICE_MICROLAMPORTS, CU_SIM_LIMIT, RENT_EXEMPT_SYSTEM_MIN, SPRAY_SHARE_SOL_LAMPORTS, TX_SIZE_LIMIT } from '@/lib/solana/constants';
 import { agrees } from '@/lib/solana/history-check';
 
@@ -137,5 +141,114 @@ describe('spray lost race: the guest moves to the next funded share', () => {
   it('caught, reclaimed and empty shares are never tried; none left → undefined (All caught)', () => {
     expect(nextFundedShare(list, new Set([0, 1, 2]))).toBeUndefined();
     expect(nextFundedShare([{ index: 0, status: 'reclaimed' }, { index: 1, status: 'empty' }], new Set())).toBeUndefined();
+  });
+});
+
+describe('spray reader: forged funding', () => {
+  const freshSeed = () => Keypair.generate().secretKey.slice(0, 32);
+  const amounts = (n: number) => Array.from({ length: n }, (_, i) => 1_000_000n + BigInt(i) * 10_000n);
+  const plan = (seedBytes: Uint8Array, n: number) => sharePubkeys(seedBytes, n).map((pubkey, i) => ({ pubkey, usdcRaw: amounts(n)[i] }));
+  // Funded share accounts: lamports, and a USDC account holding the share's amount (u64 at byte 64).
+  const funded = (shares: Array<{ pubkey: string; usdcRaw: bigint }>) => {
+    const m = new Map<string, { lamports: number; data: Uint8Array }>();
+    for (const s of shares) {
+      const data = new Uint8Array(165);
+      new DataView(data.buffer).setBigUint64(64, s.usdcRaw, true);
+      m.set(s.pubkey, { lamports: SPRAY_SHARE_SOL_LAMPORTS, data });
+      m.set(getAssociatedTokenAddressSync(USDC, new PublicKey(s.pubkey), true).toBase58(), { lamports: 2_039_280, data });
+    }
+    return m;
+  };
+
+  it('(a) a later 10-share funding tx from another wallet is ignored: the real shares and sender stand', async () => {
+    const seedA = freshSeed();
+    const envelope = envelopeKeypair(seedA).publicKey;
+    const A = Keypair.generate().publicKey;
+    const B = Keypair.generate().publicKey;
+    const real = plan(seedA, 10);
+    const forged = plan(freshSeed(), 10);
+    const realRes = fundingResponses({ sender: A, envelope, shares: real, blockTime: 1_000 });
+    expect(realRes.length).toBe(2);
+    const conn = stubSprayConnection({ txs: withSigs([...realRes, ...fundingResponses({ sender: B, envelope, shares: forged, blockTime: 2_000 })]) });
+    const view = await getSprayView(envelope.toBase58(), undefined, conn);
+    expect(view.found).toBe(true);
+    expect(view.n).toBe(10);
+    expect(view.shares.length).toBe(10);
+    expect(view.shares.map((s) => s.pubkey)).toEqual(real.map((s) => s.pubkey));
+    expect(view.sender).toBe(A.toBase58());
+    expect(view.fundingSigs).toEqual([fakeSig(0), fakeSig(1)]);
+  });
+
+  it('(b) a forged tx with a bigger share count does not grow a 3-share Spray', async () => {
+    const seedA = freshSeed();
+    const envelope = envelopeKeypair(seedA).publicKey;
+    const real = plan(seedA, 3);
+    const attacker = Keypair.generate().publicKey;
+    // The attacker's memo says N = 10 and funds indexes 0-9 with its own keys.
+    const forged = fundingResponses({ sender: attacker, envelope, shares: plan(freshSeed(), 10), blockTime: 2_000 });
+    const conn = stubSprayConnection({ txs: withSigs([...fundingResponses({ sender: Keypair.generate().publicKey, envelope, shares: real, blockTime: 1_000 }), ...forged]) });
+    const view = await getSprayView(envelope.toBase58(), undefined, conn);
+    expect(view.n).toBe(3);
+    expect(view.shares.map((s) => s.pubkey)).toEqual(real.map((s) => s.pubkey));
+    expect(view.shares.reduce((t, s) => t + s.usdcRaw, 0n)).toBe(real.reduce((t, s) => t + s.usdcRaw, 0n));
+  });
+
+  it('(c) 150 newer junk txs naming the envelope do not hide the funding, and are never fetched', async () => {
+    const seedA = freshSeed();
+    const envelope = envelopeKeypair(seedA).publicKey;
+    const real = plan(seedA, 3);
+    const junkPayer = Keypair.generate().publicKey;
+    const junk = Array.from({ length: 150 }, (_, k) => junkResponse({ payer: junkPayer, envelope, blockTime: 2_000 + k }));
+    const txs = withSigs([...fundingResponses({ sender: Keypair.generate().publicKey, envelope, shares: real, blockTime: 1_000 }), ...junk]);
+    const conn = stubSprayConnection({ txs, accounts: funded(real) });
+    const view = await getSprayView(envelope.toBase58(), undefined, conn);
+    expect(view.found).toBe(true);
+    expect(view.n).toBe(3);
+    expect(view.shares.every((s) => s.status === 'funded')).toBe(true);
+    expect(conn.calls.getSignaturesForAddress).toBe(2); // two pages: 100, then 51
+    expect(conn.calls.getTransaction).toEqual([fakeSig(0)]); // stops once all 3 shares are known
+  });
+
+  it('(d) the same wallet with another share count, and an errored funding tx, are ignored', async () => {
+    const seedA = freshSeed();
+    const envelope = envelopeKeypair(seedA).publicKey;
+    const A = Keypair.generate().publicKey;
+    const real = plan(seedA, 3);
+    const txs = withSigs([
+      ...fundingResponses({ sender: A, envelope, shares: plan(freshSeed(), 4), blockTime: 900, err: { InstructionError: [0, 'Custom'] } }),
+      ...fundingResponses({ sender: A, envelope, shares: real, blockTime: 1_000 }),
+      ...fundingResponses({ sender: A, envelope, shares: plan(freshSeed(), 5), blockTime: 2_000 }),
+    ]);
+    const conn = stubSprayConnection({ txs });
+    const view = await getSprayView(envelope.toBase58(), undefined, conn);
+    expect(view.n).toBe(3);
+    expect(view.sender).toBe(A.toBase58());
+    expect(view.shares.map((s) => s.pubkey)).toEqual(real.map((s) => s.pubkey));
+    expect(conn.calls.getTransaction).not.toContain(txs[0].sig); // errored signature dropped before any fetch
+  });
+
+  it('a funding memo whose shares run past N, or N above the maximum, is refused', () => {
+    const envelope = envelopeKeypair(freshSeed()).publicKey;
+    const sender = Keypair.generate().publicKey;
+    const ok = fundingResponses({ sender, envelope, shares: plan(freshSeed(), 3), blockTime: 1 })[0];
+    expect(parseFundingTx(ok)?.payer).toBe(sender.toBase58());
+    const over = planFundingTxs({ sender, envelope, shares: plan(freshSeed(), 3), lamportsPerShare: 1, blockhash: STUB_BLOCKHASH })[0];
+    // Rewrite the memo to `dash:spray-fund:1:3` (3 shares from index 1 run past index 2).
+    const memoIx = over.tx.message.compiledInstructions.find((ix) => Buffer.from(ix.data).toString('utf8').startsWith('dash:spray-fund:'))!;
+    memoIx.data = Buffer.from('dash:spray-fund:1:3', 'utf8');
+    expect(parseFundingTx(fakeTxResponse(over.tx, { blockTime: 1 }))).toBeNull();
+    memoIx.data = Buffer.from('dash:spray-fund:0:99', 'utf8');
+    expect(parseFundingTx(fakeTxResponse(over.tx, { blockTime: 1 }))).toBeNull();
+  });
+});
+
+describe('spray guest and TV: only the shares the seed derives', () => {
+  it('drops a share whose key the seed does not make, and one at the wrong index', () => {
+    const keys = sharePubkeys(seed, SPRAY_MAX_SHARES);
+    const stranger = Keypair.generate().publicKey.toBase58();
+    const list = [
+      { index: 0, pubkey: keys[0] }, { index: 1, pubkey: stranger }, { index: 2, pubkey: keys[3] }, { index: 3, pubkey: keys[3] }, { index: 12, pubkey: stranger },
+    ];
+    expect(seedShares(keys, list).map((s) => s.index)).toEqual([0, 3]);
   });
 });

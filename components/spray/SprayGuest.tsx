@@ -12,7 +12,7 @@ import type { ClaimPlanRequest } from '@/lib/api-contract';
 import { getSpray, sprayClaim } from '@/lib/client/api';
 import { decodeFragment } from '@/lib/client/gift';
 import { formatNaira } from '@/lib/client/format';
-import { SPRAY_NAME_MAX, caughtHere, cleanName, envelopeKeypair, forgetSeed, getGuestName, markCaught, nextFundedShare, recallSeed, rememberSeed, setGuestName, shareKeypair, shareSeed } from '@/lib/client/spray';
+import { SPRAY_MAX_SHARES, SPRAY_NAME_MAX, caughtHere, cleanName, envelopeKeypair, forgetSeed, getGuestName, markCaught, nextFundedShare, recallSeed, rememberSeed, seedShares, setGuestName, sharePubkeys, shareSeed } from '@/lib/client/spray';
 
 type Step = 'loading' | 'bad' | 'mismatch' | 'already' | 'name' | 'finding' | 'filling' | 'gone' | 'claim';
 
@@ -45,10 +45,10 @@ export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }
     try {
       const st = await getSpray(pk, shares);
       if (!st.found) { setStep('filling'); return; }
-      const next = nextFundedShare(st.shares, tried.current);
-      if (!next) { setStep('gone'); return; }
-      // The chain's share list must match what this seed derives (a tampered seed derives other keys).
-      if (shareKeypair(seed, next.index).publicKey.toBase58() !== next.pubkey) { setStep('mismatch'); return; }
+      // Only shares this seed derives: a stranger's tx naming the envelope can't send a guest to a key it can't open.
+      const next = nextFundedShare(seedShares(sharePubkeys(seed, SPRAY_MAX_SHARES), st.shares), tried.current);
+      // Funded shares left but none this seed opens: the link was changed on the way (a tampered seed derives other keys).
+      if (!next) { setStep(nextFundedShare(st.shares, tried.current) ? 'mismatch' : 'gone'); return; }
       setShare({ index: next.index, pubkey: next.pubkey, usdcRaw: next.usdcRaw, ngn: st.ngnPerUsd ? (Number(next.usdcRaw) / 1e6) * st.ngnPerUsd : null });
       setStep('claim');
     } catch {

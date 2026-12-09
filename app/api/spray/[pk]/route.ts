@@ -18,7 +18,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ pk: string }> }
     const total = v.shares.reduce((s, x) => s + x.usdcRaw, 0n);
     const left = v.shares.filter((x) => x.status === 'funded').reduce((s, x) => s + x.usdcRaw, 0n);
     return json<SprayStateResponse>({
-      envelope: v.envelope, n: v.n, found: v.found, fundedAt: v.fundedAt,
+      envelope: v.envelope, n: v.n, found: v.found, fundedAt: v.fundedAt, sender: v.sender,
       totalRaw: total.toString(), leftRaw: left.toString(), ngnPerUsd: rates?.referenceNgnPerUsd,
       shares: v.shares.map((s) => ({ index: s.index, pubkey: s.pubkey, usdcRaw: s.usdcRaw.toString(), status: s.status, name: s.name, signature: s.signature, caughtAt: s.caughtAt })),
     });

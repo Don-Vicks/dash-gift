@@ -1,24 +1,39 @@
 // Read a Spray from chain with only its envelope pubkey (the server never sees the seed):
 //   1. funding: getSignaturesForAddress(envelope) → the funding tx(s) → share keys (SOL transfer targets, in order,
-//      from index `start` in the dash:spray-fund memo) and each share's USDC amount (the paired transferChecked);
+//      from index `start` in the dash:spray-fund memo) and each share's USDC amount (the paired transferChecked).
+//      Anyone can send a tx that names the envelope, so the reader trusts only the first funding tx (oldest first): it
+//      fixes the sender (fee payer) and N. A later funding tx counts only from the same sender with the same N, and the
+//      first tx to fill a share index wins. Up to FUNDING_SIG_CAP (200) envelope signatures are read, in pages
+//      of 100, so fewer than 200 junk txs can't push the real funding out of view. Funding behind more than 200 newer txs
+//      is not found on a cold server (a warm one keeps the complete funding in memory);
 //   2. live state: each share's lamports and USDC ATA (funded = both non-zero);
 //   3. who caught what: for emptied shares, the share key's recent txs → `dash:spray:<envelope>:<i>:<name>` memo.
 // Funding and outcomes are immutable once seen, so they are cached in memory; live state is cached for 2.5 s.
-import { PublicKey, SystemProgram, type Connection, type VersionedTransactionResponse } from '@solana/web3.js';
+import { PublicKey, SystemProgram, type ConfirmedSignatureInfo, type Connection, type VersionedTransactionResponse } from '@solana/web3.js';
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { MEMO_PROGRAM } from './constants';
 import { getConnection } from './rpc';
 import { tokenAmountFromData, USDC } from './state';
-import { parseFundMemo, parseSprayMemo } from './spray';
+import { parseFundMemo, parseSprayMemo, SPRAY_MAX_SHARES } from './spray';
 
 export type ShareStatus = 'funded' | 'caught' | 'reclaimed' | 'empty';
 export interface ShareView {
   index: number; pubkey: string; usdcRaw: bigint; status: ShareStatus;
   name?: string; signature?: string; caughtAt?: number;
 }
-export interface SprayView { envelope: string; n: number; found: boolean; fundedAt?: number; shares: ShareView[] }
+export interface SprayView {
+  envelope: string; n: number; found: boolean; fundedAt?: number; shares: ShareView[];
+  /** Fee payer of the first funding tx: the wallet that sprayed. */
+  sender?: string;
+  /** The funding txs that were accepted, oldest first (server side only; not in the API). */
+  fundingSigs?: string[];
+}
 
-interface Funding { n: number; fundedAt?: number; shares: Map<number, { pubkey: string; usdcRaw: bigint }> }
+interface Funding { n: number; sender: string; fundingSigs: string[]; fundedAt?: number; shares: Map<number, { pubkey: string; usdcRaw: bigint }> }
+
+/** Most envelope signatures read when looking for the funding (two pages of 100). */
+export const FUNDING_SIG_CAP = 200;
+const SIG_PAGE = 100;
 type Outcome = Pick<ShareView, 'status' | 'name' | 'signature' | 'caughtAt'>;
 
 const fundingCache = new Map<string, Funding>();
@@ -36,8 +51,11 @@ function txParts(res: VersionedTransactionResponse) {
   return { msg, key, memos };
 }
 
-/** Shares funded by one funding tx, keyed by share index. Exported for tests. */
-export function parseFundingTx(res: VersionedTransactionResponse): { n: number; shares: Array<{ index: number; pubkey: string; usdcRaw: bigint }> } | null {
+/**
+ * Shares funded by one funding tx, keyed by share index, and who paid for it (key 0). Exported for tests.
+ * A tx is refused when N is outside 1..SPRAY_MAX_SHARES, it funds no share, or its shares run past index N - 1.
+ */
+export function parseFundingTx(res: VersionedTransactionResponse): { n: number; payer: string; shares: Array<{ index: number; pubkey: string; usdcRaw: bigint }> } | null {
   if (res.meta?.err) return null;
   const { msg, key, memos } = txParts(res);
   const fund = memos.map(parseFundMemo).find(Boolean);
@@ -49,29 +67,51 @@ export function parseFundingTx(res: VersionedTransactionResponse): { n: number; 
     if (prog === SystemProgram.programId.toBase58() && ix.data.length === 12 && ix.data[0] === 2) sol.push(key(ix.accountKeyIndexes[1]));
     if (prog === TOKEN_PROGRAM_ID.toBase58() && ix.data[0] === 12 && key(ix.accountKeyIndexes[1]) === USDC.toBase58()) usdc.push(u64(ix.data, 1));
   }
-  if (sol.length !== usdc.length) return null;
-  return { n: fund.n, shares: sol.map((pubkey, k) => ({ index: fund.start + k, pubkey, usdcRaw: usdc[k] })) };
+  if (sol.length !== usdc.length || !sol.length) return null;
+  if (fund.n < 1 || fund.n > SPRAY_MAX_SHARES || fund.start + sol.length > fund.n) return null;
+  return { n: fund.n, payer: key(0), shares: sol.map((pubkey, k) => ({ index: fund.start + k, pubkey, usdcRaw: usdc[k] })) };
 }
 
 async function getTx(conn: Connection, sig: string) {
   return conn.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' });
 }
 
+/** Envelope signatures, newest first: pages of 100 until a short page or FUNDING_SIG_CAP. `capped`: there may be older ones. */
+async function envelopeSignatures(conn: Connection, envelope: PublicKey): Promise<{ sigs: ConfirmedSignatureInfo[]; capped: boolean }> {
+  const sigs: ConfirmedSignatureInfo[] = [];
+  let before: string | undefined;
+  for (;;) {
+    const limit = Math.min(SIG_PAGE, FUNDING_SIG_CAP - sigs.length);
+    const page = await conn.getSignaturesForAddress(envelope, { limit, before });
+    sigs.push(...page);
+    if (page.length < limit) return { sigs, capped: false };
+    if (sigs.length >= FUNDING_SIG_CAP) return { sigs, capped: true };
+    before = page[page.length - 1].signature; // cursor from the raw page, before errored entries are dropped
+  }
+}
+
+const warnedCap = new Set<string>();
+
 async function readFunding(conn: Connection, envelope: string): Promise<Funding | null> {
   const hit = fundingCache.get(envelope);
   if (hit && hit.shares.size === hit.n) return hit;
-  const sigs = (await conn.getSignaturesForAddress(new PublicKey(envelope), { limit: 20 })).filter((s) => !s.err);
-  if (!sigs.length) return null;
-  const f: Funding = { n: 0, shares: new Map() };
-  for (const s of sigs.reverse()) { // oldest first
+  const { sigs, capped } = await envelopeSignatures(conn, new PublicKey(envelope));
+  let f: Funding | null = null;
+  for (const s of sigs.filter((x) => !x.err).reverse()) { // oldest first
+    if (f && f.shares.size === f.n) break; // every share found: no more RPC calls
     const res = await getTx(conn, s.signature);
     const p = res && parseFundingTx(res);
     if (!p) continue;
-    f.n = p.n;
-    f.fundedAt = f.fundedAt ?? res.blockTime ?? undefined;
-    for (const sh of p.shares) if (!f.shares.has(sh.index)) f.shares.set(sh.index, { pubkey: sh.pubkey, usdcRaw: sh.usdcRaw });
+    if (!f) f = { n: p.n, sender: p.payer, fundingSigs: [], fundedAt: res.blockTime ?? undefined, shares: new Map() };
+    else if (p.payer !== f.sender || p.n !== f.n) continue; // another wallet, or another share count: not this Spray's funding
+    for (const sh of p.shares) if (sh.index >= 0 && sh.index < f.n && !f.shares.has(sh.index)) f.shares.set(sh.index, { pubkey: sh.pubkey, usdcRaw: sh.usdcRaw });
+    f.fundingSigs.push(s.signature);
   }
-  if (!f.n) return null;
+  if (capped && (!f || f.shares.size < f.n) && !warnedCap.has(envelope)) {
+    warnedCap.add(envelope);
+    console.warn(`spray ${envelope}: more than ${FUNDING_SIG_CAP} txs name this envelope; its funding ${f ? 'is incomplete' : 'was not found'} in the newest ${FUNDING_SIG_CAP}`);
+  }
+  if (!f) return null;
   fundingCache.set(envelope, f);
   return f;
 }
@@ -112,7 +152,7 @@ async function readSpray(conn: Connection, envelope: string, nHint?: number): Pr
     if (lamports > 0 && held > 0n) { shares.push({ index: idx[k], pubkey, usdcRaw, status: 'funded' }); continue; }
     shares.push({ index: idx[k], pubkey, usdcRaw, ...(await readOutcome(conn, envelope, pubkey)) });
   }
-  return { envelope, n: f.n, found: true, fundedAt: f.fundedAt, shares };
+  return { envelope, n: f.n, found: true, fundedAt: f.fundedAt, shares, sender: f.sender, fundingSigs: [...f.fundingSigs] };
 }
 
 export function getSprayView(envelope: string, nHint?: number, conn: Connection = getConnection()): Promise<SprayView> {

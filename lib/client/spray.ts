@@ -3,7 +3,7 @@
 import bs58 from 'bs58';
 import { siteOrigin } from './links';
 
-export { envelopeKeypair, shareKeypair, shareSeed, sharePubkeys, cleanName, nextFundedShare, SPRAY_MAX_SHARES, SPRAY_NAME_MAX, SPRAY_MIN_SHARE_NGN } from '@/lib/solana/spray';
+export { envelopeKeypair, shareKeypair, shareSeed, sharePubkeys, cleanName, nextFundedShare, seedShares, SPRAY_MAX_SHARES, SPRAY_NAME_MAX, SPRAY_MIN_SHARE_NGN } from '@/lib/solana/spray';
 
 export interface SprayMeta { host?: string; message?: string; ngn?: number; shares: number }
 

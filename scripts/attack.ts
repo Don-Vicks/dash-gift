@@ -1,5 +1,6 @@
-// pnpm attack <short-fill|rug-token|token2022-trap|double-claim|bad-link|wrong-pin|spray-race|holding-empty|stale-price|token-account-address|fake-preview|all> [--brief]
+// pnpm attack <short-fill|rug-token|token2022-trap|double-claim|bad-link|wrong-pin|spray-race|spray-forged-funding|holding-empty|stale-price|token-account-address|fake-preview|all> [--brief]
 // Each attack runs against Solana mainnet in simulation only. No keys, no funds; nothing is submitted.
+// (spray-forged-funding is offline: it replays txs through a stub connection, no RPC.)
 import { Keypair, PublicKey } from '@solana/web3.js';
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import bs58 from 'bs58';
@@ -13,6 +14,8 @@ import { buildHoldingSend, planCashOut } from '@/lib/solana/holding';
 import { getQuoteForPick } from '@/lib/solana/picks';
 import { clearCache } from '@/lib/coingecko/client';
 import { buildSprayMemo, envelopeKeypair, sharePubkeys } from '@/lib/solana/spray';
+import { getSprayView } from '@/lib/solana/spray-state';
+import { fundingResponses, junkResponse, stubSprayConnection, withSigs } from '@/lib/solana/spray-stub';
 import { arg, ClaimError, resolvePickOrExit, runClaimSim, sleep } from './_common';
 import { briefFailText, briefLine } from './_proof-format';
 
@@ -185,6 +188,40 @@ async function sprayRace(): Promise<Result> {
   return { pass, brief: 'taken share refused: EMPTY_GIFT', line: `spray-race: a taken share (modelled as an empty derived share key) → ${pre}; mainnet simulation → ${r.sim.ok ? 'success' : r.sim.code}; next-share pick: unit tests ${pass ? '✔' : '✘'}` };
 }
 
+async function sprayForgedFunding(): Promise<Result> {
+  // Anyone can send a tx that names a Spray's envelope. Replay two cases through the Spray reader with a stub connection
+  // (offline, no RPC): (1) a real 10-share funding, then a funding tx from another wallet with its own share keys;
+  // (2) a real 3-share funding, then 25 newer junk txs naming the envelope (the old reader looked at the newest 20 only).
+  const shares = (seed: Uint8Array, n: number) => sharePubkeys(seed, n).map((pubkey) => ({ pubkey, usdcRaw: 1_000_000n }));
+  const seedA = newSeed();
+  const envA = envelopeKeypair(seedA).publicKey;
+  const sender = Keypair.generate().publicKey;
+  const forged = stubSprayConnection({ txs: withSigs([
+    ...fundingResponses({ sender, envelope: envA, shares: shares(seedA, 10), blockTime: 1_000 }),
+    ...fundingResponses({ sender: Keypair.generate().publicKey, envelope: envA, shares: shares(newSeed(), 10), blockTime: 2_000 }),
+  ]) });
+  const a = await getSprayView(envA.toBase58(), undefined, forged);
+  const realKeys = sharePubkeys(seedA, 10);
+  const okA = a.found && a.n === 10 && a.sender === sender.toBase58() && a.shares.length === 10 && a.shares.every((s, i) => s.pubkey === realKeys[i]);
+
+  const seedB = newSeed();
+  const envB = envelopeKeypair(seedB).publicKey;
+  const junkPayer = Keypair.generate().publicKey;
+  const junk = stubSprayConnection({ txs: withSigs([
+    ...fundingResponses({ sender, envelope: envB, shares: shares(seedB, 3), blockTime: 1_000 }),
+    ...Array.from({ length: 25 }, (_, k) => junkResponse({ payer: junkPayer, envelope: envB, blockTime: 2_000 + k })),
+  ]) });
+  const b = await getSprayView(envB.toBase58(), undefined, junk);
+  const okB = b.found && b.n === 3 && b.sender === sender.toBase58();
+  const pass = okA && okB;
+  return {
+    pass,
+    brief: 'forged funding ignored',
+    why: okA ? `25 junk txs: found=${b.found}, n=${b.n}` : `forged payer: n=${a.n}, sender ${a.sender === sender.toBase58() ? 'kept' : 'changed'}`,
+    line: `spray-forged-funding: (offline stub, no RPC) a funding tx from another payer naming this envelope → ignored ${okA ? '✔' : '✘'}; 25 junk txs → real funding still found ${okB ? '✔' : '✘'}`,
+  };
+}
+
 async function holdingEmpty(): Promise<Result> {
   // A kept link that was already sent on / cashed out (or a guessed key) has nothing to move, in either mode.
   const empty = Keypair.generate().publicKey.toBase58();
@@ -300,7 +337,7 @@ async function fakePreview(): Promise<Result> {
 
 const ATTACKS: Record<string, () => Promise<Result>> = {
   'short-fill': shortFill, 'rug-token': rugToken, 'token2022-trap': token2022Trap, 'double-claim': doubleClaim, 'bad-link': badLink, 'wrong-pin': wrongPin,
-  'spray-race': sprayRace, 'holding-empty': holdingEmpty, 'stale-price': stalePrice, 'token-account-address': tokenAccountAddress,
+  'spray-race': sprayRace, 'spray-forged-funding': sprayForgedFunding, 'holding-empty': holdingEmpty, 'stale-price': stalePrice, 'token-account-address': tokenAccountAddress,
   'fake-preview': fakePreview,
 };
 

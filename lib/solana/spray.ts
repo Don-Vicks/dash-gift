@@ -34,6 +34,14 @@ export const sharePubkeys = (seed: Uint8Array, n: number): string[] =>
   Array.from({ length: n }, (_, i) => shareKeypair(seed, i).publicKey.toBase58());
 
 /**
+ * Only the shares this seed derives: share i must carry the key Keypair.fromSeed(sha256(seed ‖ i)). The chain list can
+ * hold keys the seed doesn't make (a forged funding tx, or a tampered link); those drop out. `keys`: sharePubkeys(seed, …).
+ */
+export function seedShares<S extends { index: number; pubkey: string }>(keys: readonly string[], shares: S[]): S[] {
+  return shares.filter((s) => Number.isInteger(s.index) && s.index >= 0 && keys[s.index] === s.pubkey);
+}
+
+/**
  * The share a guest tries next: the lowest-index funded share this guest hasn't tried yet. A share whose claim came
  * back EMPTY_GIFT (another guest caught it first) goes into `tried`, so a lost race moves on to the next share.
  * undefined: none left ("All caught").

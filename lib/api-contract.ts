@@ -104,6 +104,7 @@ export type SprayStateResponse = {
   n: number;
   found: boolean;                  // false until the funding tx is confirmed
   fundedAt?: number;
+  sender?: string;                 // wallet that paid the first funding tx; later funding from another wallet is ignored
   totalRaw: string;
   leftRaw: string;                 // USDC still in funded shares
   ngnPerUsd?: number;              // CoinGecko reference rate, for ₦ display
