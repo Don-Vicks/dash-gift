@@ -17,6 +17,7 @@ import { signWithKey } from '@/lib/client/tx';
 import { useMarket } from '@/lib/client/useMarket';
 import { rateParts } from '@/lib/client/format';
 import { senderName } from '@/lib/client/sender';
+import { freshEnough, PLAN_WAIT_LONG_MS, PLAN_WAIT_SOFT_MS, planningWords as planWords } from '@/lib/client/plan-wait';
 import { SHOWCASE_GIFT_PUBKEY, SIM_STANDIN_WALLET } from '@/lib/solana/constants';
 import { Screen, Skeleton } from '@/components/ui';
 import { Unwrap } from './Unwrap';
@@ -251,8 +252,9 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
     const p = planPick();
     const to = receiver();
     if (!p || !to || !usdcRaw) return null;
-    const r = await (planner ?? claimPlan)({ giftPubkey, receiver: to, pickId: p.id, usdcRaw, simulate: true, ...(demo ? { stand_in: true } : {}) });
-    setPlan({ p: r, until: expiresAtMs(r, Date.now()) });
+    const early = demo ? await takeDemoPrefetch(p.id) : null;
+    const r = early?.r ?? await (planner ?? claimPlan)({ giftPubkey, receiver: to, pickId: p.id, usdcRaw, simulate: true, ...(demo ? { stand_in: true } : {}) });
+    setPlan({ p: r, until: early?.until ?? expiresAtMs(r, Date.now()) });
     if (r.sim && !r.sim.ok && r.sim.code === 'PRICE_MOVED' && !demo) {
       setMoved({ wasNgn: plan ? unitNgn(plan.p) : null, nowNgn: unitNgn(r) });
     }
@@ -270,6 +272,34 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
       if (w.code === 'BAD_ADDRESS' && where === 'bank' && exchange !== BANK_LABEL) { setAddrError(w.text); setStep('where'); return; }
       setErr(w.text); setStep('error');
     }
+  };
+
+  // ---- Demo: plan the tapped pick while Choose is open ----
+  // A swap plan takes about 5-13 s. Started when a card is tapped, it is usually ready by the time "Demo: get it as …"
+  // is pressed. Demo only: no money and any receiver will do, so nothing about a real gift is planned early.
+  const demoPrefetch = useRef<{ key: string; plan: Promise<{ r: ClaimPlanResponse; until: number } | null> } | null>(null);
+  useEffect(() => {
+    if (!demo || step !== 'choose' || !pick || !usdcRaw) return;
+    const key = `${pick.id}|${usdcRaw}`;
+    if (demoPrefetch.current?.key === key) return;
+    // A short pause, so tapping through several cards plans only the one left selected.
+    const t = setTimeout(() => {
+      const plan = (planner ?? claimPlan)({ giftPubkey, receiver: Keypair.generate().publicKey.toBase58(), pickId: pick.id, usdcRaw, simulate: true, stand_in: true })
+        .then((r) => ({ r, until: expiresAtMs(r, Date.now()) }))
+        .catch(() => null); // the tap plans again and shows any error then
+      demoPrefetch.current = { key, plan };
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demo, step, pick?.id, usdcRaw]);
+
+  /** The early demo plan for this pick, once, if it still has enough of its price hold left to read. */
+  const takeDemoPrefetch = async (pickId: string) => {
+    const pre = demoPrefetch.current;
+    demoPrefetch.current = null; // used once: "see the new price" and "try another" always plan afresh
+    if (!pre || pre.key !== `${pickId}|${usdcRaw}`) return null;
+    const got = await pre.plan;
+    return got && freshEnough(got.until, Date.now()) ? got : null;
   };
 
   // ---- Choose → Where (real) / Promise (demo) ----
@@ -413,13 +443,14 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, phantomKey]);
 
-  // Planning can take 7-30 s on a slow line: say more the longer it runs, so a silent screen doesn't read as stuck.
-  const [planWait, setPlanWait] = useState(0);
+  // Planning takes about 5-13 s, longer on a slow line: say more the longer it runs, so a silent screen doesn't read
+  // as stuck. The "can take a while" line waits until well past a normal wait.
+  const [planWait, setPlanWait] = useState<0 | 1 | 2>(0);
   useEffect(() => {
     setPlanWait(0);
     if (step !== 'planning') return;
-    const a = setTimeout(() => setPlanWait(1), 4_000);
-    const b = setTimeout(() => setPlanWait(2), 10_000);
+    const a = setTimeout(() => setPlanWait(1), PLAN_WAIT_SOFT_MS);
+    const b = setTimeout(() => setPlanWait(2), PLAN_WAIT_LONG_MS);
     return () => { clearTimeout(a); clearTimeout(b); };
   }, [step]);
 
@@ -435,10 +466,7 @@ export function ClaimFlow({ mode, giftPubkey: pathPubkey, from: fromProp = 'Vict
     ? plan.p.expectedNgn / plan.p.expectedOutUi
     : market.quotes.usdc?.priceNgn ?? null;
   const bankDemoNgn = giftUsd != null && usdcNgnEach ? giftUsd * usdcNgnEach : giftNgn;
-  const planningWords = planWait === 2
-    ? 'Still working. Slow internet can take up to 30 seconds. Nothing has moved.'
-    // Dollars (and every bank cash-out) is no swap, so there is no price to hunt for: just say it is being readied.
-    : planWait === 1 && p ? (p.id === 'usdc' ? 'Getting your dollars ready…' : `Finding the best price for ${words(p).receipt}…`) : 'Checking the price';
+  const planningWords = planWords(planWait, p ? { id: p.id, name: words(p).receipt } : null);
 
   switch (step) {
     case 'loading':
