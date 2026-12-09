@@ -38,14 +38,15 @@ function Phone() {
   return (
     <div aria-hidden className="mx-auto w-full max-w-[330px] rounded-[40px] border-[10px] border-foreground/90 bg-background p-4 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.35)]">
       <div className="mx-auto mb-4 h-1.5 w-16 rounded-full bg-foreground/15" />
-      <p className="text-sm text-muted-foreground">Tunde sent you a Dash</p>
+      {/* Same sender, picks and order as /demo, so a cut from this phone to the demo matches. */}
+      <p className="text-sm text-muted-foreground">Victor sent you a Dash</p>
       <p className="font-display text-[28px] font-extrabold leading-8 tracking-[-0.02em]">₦20,000</p>
       <p className="mt-1 text-[15px] font-[650]">How do you want it?</p>
       <div className="mt-3 flex flex-col gap-2">
         <PhonePick mint={USDC} name="Dollars (digital)" note="Follows the US dollar" />
-        <PhonePick mint={AAPLX} name="Apple shares" note="Priced live in naira" selected />
-        <PhonePick mint={SOL} name="Solana coin" note="Priced live in naira" />
-        <PhonePick mint={GLDX} name="Gold" note="Priced live in naira" />
+        <PhonePick mint={SOL} name="Solana coin" note="Goes up and down a lot" />
+        <PhonePick mint={AAPLX} name="Apple shares (digital)" note="Follows the real share price" selected />
+        <PhonePick mint={GLDX} name="Gold (share-backed)" note="Follows the gold price" />
       </div>
       <div className="mt-3 rounded-[14px] bg-secondary p-3 text-[13px] leading-[18px] text-secondary-foreground">
         You&apos;ll get at least <b>₦19,700</b> of Apple shares, or nothing happens.

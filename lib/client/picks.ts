@@ -3,8 +3,8 @@ import type { Pick } from '@/lib/types';
 import { PRESETS, SHELF_EXTRAS } from '@/lib/solana/constants';
 
 export const ALL_PICKS: Pick[] = [...PRESETS, ...SHELF_EXTRAS];
-/** Shown first on the choice screen; the rest sit behind "3 more". */
-export const FIRST_PICKS = ['usdc', 'sol', 'aaplx'];
+/** Shown first on the choice screen, in this order (the landing page's phone shows the same four); the rest sit behind "more". */
+export const FIRST_PICKS = ['usdc', 'sol', 'aaplx', 'gldx'];
 
 export function findPick(idOrMint: string): Pick | undefined {
   return ALL_PICKS.find((p) => p.id === idOrMint || p.mint === idOrMint);

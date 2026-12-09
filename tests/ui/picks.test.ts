@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPick, qtyWords, usMarketOpen, words } from '@/lib/client/picks';
+import { ALL_PICKS, FIRST_PICKS, findPick, qtyWords, usMarketOpen, words } from '@/lib/client/picks';
 
 describe('qtyWords', () => {
   it('shows dollars with cents', () => {
@@ -29,5 +29,13 @@ describe('steady words', () => {
   it('says Dollars follow the US dollar and Solana coin moves a lot', () => {
     expect(words(findPick('usdc')!).steady).toBe('Follows the US dollar');
     expect(words(findPick('sol')!).steady).toBe('Goes up and down a lot');
+  });
+});
+
+describe('first picks', () => {
+  // The landing page's phone shows these four, in this order; /demo must open the same way.
+  it('opens with dollars, Solana coin, Apple shares and gold, in that order', () => {
+    const first = ALL_PICKS.filter((p) => FIRST_PICKS.includes(p.id)).map((p) => words(p).card);
+    expect(first).toEqual(['Dollars (digital)', 'Solana coin', 'Apple shares (digital)', 'Gold (share-backed)']);
   });
 });
