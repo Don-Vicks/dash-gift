@@ -7,6 +7,7 @@ import { getNairaRates } from '@/lib/coingecko/rates';
 import { GIFT_SOL_LAMPORTS, MAX_GIFT_NGN } from '@/lib/solana/constants';
 import { getConnection } from '@/lib/solana/rpc';
 import { getGiftState } from '@/lib/solana/state';
+import { getSprayView } from '@/lib/solana/spray-state';
 
 export interface CardAmountDeps {
   /** USDC (raw, 6 decimals) and SOL (lamports) held by the key, from one RPC round trip. */
@@ -74,3 +75,49 @@ export async function cardAmount(pk: string | null | undefined, deps: CardAmount
 }
 
 export const clearCardAmountCache = () => cache.clear();
+
+// ---- Spray card (/api/og/spray and /s/<envelope>) ----
+// The amount comes from the envelope's funding on chain (getSprayView), never from ?n= in the link.
+
+/** What a Spray's preview card shows, or undefined for the generic "You're invited to a Spray" card. */
+export interface SprayCardData {
+  /** What every share held when funded, at today's CoinGecko rate, to the nearest ₦100. */
+  total: number;
+  n: number;
+  left: number;
+  state: 'open' | 'caught' | 'ended';
+}
+
+export interface SprayCardDeps {
+  view: (envelope: string) => Promise<{ found: boolean; n: number; shares: Array<{ usdcRaw: bigint; status: string }> }>;
+  ngnPerUsd: () => Promise<number>;
+  timeoutMs?: number;
+}
+
+/** Pure: the card data from a Spray view and a rate. */
+export function sprayCardNaira(view: Awaited<ReturnType<SprayCardDeps['view']>>, ngnPerUsd: number): SprayCardData | undefined {
+  if (!view.found || !view.shares.length || !(view.n > 0)) return undefined;
+  const raw = view.shares.reduce((s, x) => s + x.usdcRaw, 0n); // the funded amount, caught or not
+  const ngn = nairaFromUsdc(raw, ngnPerUsd);
+  if (!ngn) return undefined;
+  const total = Math.max(100, Math.round(ngn / 100) * 100);
+  const left = view.shares.filter((s) => s.status === 'funded').length;
+  const state = left > 0 ? 'open' : view.shares.some((s) => s.status === 'caught') ? 'caught' : 'ended';
+  return { total, n: view.n, left, state };
+}
+
+const defaultSprayDeps: SprayCardDeps = {
+  view: (e) => getSprayView(e), // no nHint: nothing from the link
+  ngnPerUsd: async () => (await getNairaRates()).referenceNgnPerUsd,
+};
+
+/** The Spray card for envelope `e`. Bad key, not found, no rate, a slow RPC (2.5 s) or any error → undefined. Never throws. */
+export async function sprayCard(e: string | null | undefined, deps: SprayCardDeps = defaultSprayDeps): Promise<SprayCardData | undefined> {
+  if (!isPubkey(e)) return undefined;
+  try {
+    const [view, rate] = await withTimeout(Promise.all([deps.view(e), deps.ngnPerUsd()]), deps.timeoutMs ?? 2_500);
+    return sprayCardNaira(view, rate);
+  } catch {
+    return undefined;
+  }
+}

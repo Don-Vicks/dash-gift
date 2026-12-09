@@ -62,9 +62,9 @@ function Envelope() {
   );
 }
 
-/** `foot` is an optional lead-in before the CoinGecko credit, e.g. 'Open your gift'. */
-export function Card(props: { kicker: string; amount?: string; line?: string; foot?: string }) {
-  const { kicker, amount, line, foot } = props;
+/** `foot` is an optional lead-in before the CoinGecko credit, e.g. 'Open your gift'. `sub` is a second line under `line`. */
+export function Card(props: { kicker: string; amount?: string; line?: string; sub?: string; foot?: string }) {
+  const { kicker, amount, line, sub, foot } = props;
   return (
     <div style={{ width: 1200, height: 630, display: 'flex', position: 'relative', background: C.bg, alignItems: 'center', padding: '0 80px', fontFamily: 'Bricolage', color: C.fg }}>
       <div style={{ display: 'flex', position: 'absolute', right: 0, top: 0, width: 18, height: 630, background: C.gold }} />
@@ -73,6 +73,7 @@ export function Card(props: { kicker: string; amount?: string; line?: string; fo
         <div style={{ display: 'block', width: 520, fontSize: 40, fontWeight: 600, color: C.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{kicker}</div>
         {amount ? <div style={{ display: 'flex', fontSize: amount.length > 9 ? 100 : 130, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1, margin: '12px 0 18px' }}>{amount}</div> : <div style={{ display: 'flex', height: 24 }} />}
         {line ? <div style={{ display: 'flex', fontSize: 40, fontWeight: 600, lineHeight: 1.25, overflow: 'hidden' }}>{line}</div> : null}
+        {sub ? <div style={{ display: 'flex', fontSize: 36, fontWeight: 600, lineHeight: 1.25, marginTop: 8, color: C.green }}>{sub}</div> : null}
       </div>
       <div style={{ display: 'flex', position: 'absolute', left: 80, right: 98, bottom: 44, justifyContent: 'space-between', alignItems: 'center', fontSize: 26, fontWeight: 600, color: C.muted }}>
         <div style={{ display: 'flex', fontSize: 40, fontWeight: 800, color: C.fg }}>dash<span style={{ color: C.gold }}>.</span></div>
