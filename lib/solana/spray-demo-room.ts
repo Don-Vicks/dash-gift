@@ -7,6 +7,12 @@ import { cleanName } from './spray';
 
 export const DEMO_ROOM_MAX = 50;
 export const DEMO_ROOM_TTL_MS = 30 * 60_000;
+/**
+ * A catch stays hidden from the party screen this long after the tap. The phone's note lands her amount 1.2 s after
+ * the tap (SprayCatch's MIN_ROLL_MS), so with the screen reading every second her name pops 0 to 1 s after the flip,
+ * not before it.
+ */
+export const DEMO_ROOM_REVEAL_MS = 1_200;
 
 interface Room { catches: DemoRoomCatch[]; exp: number }
 const rooms = new Map<string, Room>();
@@ -29,8 +35,9 @@ export function demoRoomId(raw: string): string {
   return id;
 }
 
+/** The catches the party screen may show: those at least DEMO_ROOM_REVEAL_MS old. */
 export function demoRoomCatches(id: string, now = Date.now()): DemoRoomCatch[] {
-  return live(id, now)?.catches ?? [];
+  return (live(id, now)?.catches ?? []).filter((c) => c.at + DEMO_ROOM_REVEAL_MS <= now);
 }
 
 /** A phone catches the room's next kept share. Throws on a name that cleans to nothing. */

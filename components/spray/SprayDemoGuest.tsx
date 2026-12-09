@@ -3,8 +3,8 @@
 // screen: type a name, tap a falling note to catch a share (the same SprayCatch as a real Spray), then the same receiver screens as /demo with that share's amount. When the
 // simulated claim passes, the name appears on the demo party screen if it is open in another tab of this browser.
 // With a demo room (&room=TOLU40, from the QR of /spray?demo=1&room=TOLU40), tapping the note catches the room's next
-// kept share through /api/spray-demo/<room> (demo names only), so the name shows on that party screen about a second
-// after the note flips, like a real Spray. If the room can't be reached she still gets a demo share; if every kept
+// kept share through /api/spray-demo/<room> (demo names only), so the name shows on that party screen within a second
+// after the note flips (the room holds the catch back until then), like a real Spray. If the room can't be reached she still gets a demo share; if every kept
 // share is taken she sees 'All caught!'.
 // No wallet, no money, no transactions: the claim is the /demo simulation on Solana mainnet.
 // `late` (/spray?demo=1&guest=1&late=1): what a guest who scans after the last share sees, with the pretend party's board.
