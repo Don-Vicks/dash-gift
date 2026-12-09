@@ -225,6 +225,24 @@ body {
 @keyframes catch-flash { 0% { background: var(--gold); color: #150F1F; } 100% { } }
 .catch-flash .text-gold { animation: catch-flash-text 900ms var(--ease) both; }
 @keyframes catch-flash-text { 0% { color: #150F1F; } 100% { } }
+/* Catch takeover (CatchPop): the name pops in, a burst of notes flies out from the centre, the card fades at the end. */
+.pop-name { animation: pop-in 420ms var(--ease) both; }
+@keyframes pop-in { 0% { opacity: 0; transform: scale(.6); } 60% { opacity: 1; transform: scale(1.08); } 100% { opacity: 1; transform: scale(1); } }
+.pop-out { animation: pop-fade-out 250ms linear calc(var(--pop-ms, 2400ms) - 250ms) forwards; }
+@keyframes pop-fade-out { to { opacity: 0; } }
+.note-burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.note-burst i {
+  position: absolute; left: -33px; top: -16px; width: 66px; height: 32px; border-radius: 4px; background: var(--primary);
+  border: 2px solid #FF9CBB; color: #150F1F; display: flex; align-items: center; justify-content: center;
+  font: 800 18px var(--font-display); font-style: normal; opacity: 0;
+  animation: note-burst 1100ms var(--ease) forwards;
+}
+.note-burst i.gold { background: #F5C24B; border-color: #F9D981; }
+@keyframes note-burst {
+  0% { opacity: 1; transform: translate(0, 0) scale(.4); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1); }
+}
 
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -237,6 +255,8 @@ body {
   .catch-flash .text-gold { animation: none; }
   .skeleton { animation: none; }
   .confetti { display: none; }
+  .pop-name { animation: fade 200ms linear both; }
+  .note-burst { display: none; }
   .note-n { animation: none; top: var(--rest-top, 20%); transform: rotate(var(--spin, 12deg)); }
   .progress-line > span { transition: none; }
 }

@@ -3,7 +3,7 @@
 // already caught, so it is never an empty screen. The QR opens the demo guest (/spray?demo=1&guest=1): a visitor who
 // catches there in another tab of this browser shows up here at the top, live.
 // Client only: no wallet, no network calls, no transactions.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HallControls } from './HallControls';
 import { PartyScreen, type Catch } from './PartyScreen';
 import { DEMO_HEAD_START, DEMO_HOST, DEMO_MESSAGE, DEMO_PRETEND_MAX, DEMO_SHARES, DEMO_TOTAL_NGN, onDemoCatch, type DemoCatch } from '@/lib/client/spray-demo';
@@ -17,7 +17,9 @@ export function SprayDemo() {
   const [visitors, setVisitors] = useState<Array<DemoCatch & { id: number }>>([]);
   const [qr, setQr] = useState('');
   useEffect(() => { setQr(`${window.location.origin}/spray?demo=1&guest=1`); }, []);
-  useEffect(() => onDemoCatch((c) => setVisitors((v) => [{ ...c, id: Date.now() }, ...v])), []);
+  // Each visitor gets their own key, even when two land in the same millisecond, so each one pops on the screen.
+  const nextId = useRef(0);
+  useEffect(() => onDemoCatch((c) => { const id = ++nextId.current; setVisitors((v) => [{ ...c, id }, ...v]); }), []);
 
   const n = DEMO_SHARES.length;
   // Pretend guests take the first shares only; the last ones wait for visitors (each visitor also frees no pretend share).

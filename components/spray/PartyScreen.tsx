@@ -2,11 +2,11 @@
 // The party TV view (Owambe Night), shared by the live screen (SprayTv) and the zero-funds demo (SprayDemo).
 // Notes fall behind the QR, never over it.
 // Hall mode: the QR and the caught count are sized to read and scan from about 5 m off a TV.
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { QrCode } from '@/components/QrCode';
 import { CgCredit } from '@/components/ui';
 import { formatNaira } from '@/lib/client/format';
-import { ding } from '@/lib/client/party-sound';
+import { CatchPop } from './CatchPop';
 
 const QR_SIZE: CSSProperties = { width: 'clamp(240px, min(46vh, 34vw), 560px)', height: 'auto' };
 const ROW_TEXT = 'text-xl lg:text-[length:clamp(22px,4vh,44px)]';
@@ -25,20 +25,11 @@ export function PartyScreen(p: {
   n: number; caught: Catch[]; filling?: boolean; banner?: ReactNode; footer?: ReactNode;
   /** Hall controls (full screen, sound): fixed top-left on big screens (below the demo banner, clear of the QR label on short laptop screens), at the end of the page on phones. */
   controls?: ReactNode;
-  /** False until the first real data is in, so the catches already on the board make no sound. */
+  /** False until the first real data is in, so the catches already on the board never pop or make a sound. */
   loaded?: boolean;
 }) {
   const { caught, n } = p;
   const loaded = p.loaded ?? true;
-  const head = caught[0]?.key;
-  // A new catch on top (and the board grew) plays the catch sound, if the host turned sound on.
-  const last = useRef<{ key: string | undefined; len: number } | null>(null);
-  useEffect(() => {
-    if (!loaded) return;
-    const prev = last.current;
-    last.current = { key: head, len: caught.length };
-    if (prev && head && head !== prev.key && caught.length > prev.len) ding();
-  }, [loaded, head, caught.length]);
   return (
     <main className="relative min-h-dvh overflow-hidden" style={{ background: 'radial-gradient(ellipse at 30% 40%, #5B2A86 0%, #150F1F 70%)' }}>
       <div className="notes" aria-hidden>
@@ -83,6 +74,8 @@ export function PartyScreen(p: {
           </ul>
           {p.footer}
           <p className="mt-6 text-base text-muted-foreground"><CgCredit /></p>
+          {/* A new catch takes over this column only, so the QR stays clear to scan. */}
+          <CatchPop caught={caught} ready={loaded} />
         </div>
       </div>
       {p.controls ? <div className="relative z-[5] flex justify-center px-8 pb-8 lg:fixed lg:left-5 lg:top-16 lg:block lg:p-0">{p.controls}</div> : null}
