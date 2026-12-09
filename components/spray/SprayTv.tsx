@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SprayStateResponse } from '@/lib/api-contract';
 import { claimSubmit, getSpray, reclaimPlan } from '@/lib/client/api';
 import { decodeFragment } from '@/lib/client/gift';
+import { isEqualSplitRaw, partyGame } from '@/lib/client/party-stats';
 import { envelopeKeypair, findSpray, seedShares, shareKeypair, sharePubkeys, sprayLink, SPRAY_MAX_SHARES, type MySpray } from '@/lib/client/spray';
 import { signWithKey } from '@/lib/client/tx';
 import { friendlySendError } from '@/components/send/funds';
@@ -51,6 +52,16 @@ export function SprayTv({ pk, message = 'Spray!', host = 'Your host', ngn, share
   // Take-back only on the device that funded this Spray, and only if the chain agrees which wallet that was.
   const canTakeBack = !!mine && !!state?.found && funded.length > 0 && (!state.sender || state.sender === mine.sender);
   const n = state?.found ? state.n : shares;
+  const caughtList = caught.map((c) => ({ key: c.pubkey, name: c.name ?? '', ngn: toNgn(c.usdcRaw) }));
+  // The crown and the tease need naira figures: left out until the envelope is found and the rate is in.
+  // Equal or Lucky is read from raw USDC, so rate drift never flips it. If the funding went out in 2 txs and only one
+  // has landed, the list is partial for a moment: the tease then speaks for the shares seen so far.
+  const raws = own.map((s) => BigInt(s.usdcRaw));
+  const equal = isEqualSplitRaw(raws);
+  const party = state?.found && rate && own.length
+    ? partyGame(caughtList, own.map((s) => ({ ngn: toNgn(s.usdcRaw), status: s.status })), equal,
+      equal ? (toNgn(raws.reduce((a, b) => (b > a ? b : a))) ?? undefined) : undefined)
+    : undefined;
   const link = seed ? sprayLink(pk, seed, { host, message, ngn, shares: n }) : '';
 
   const takeBack = async () => {
@@ -82,7 +93,7 @@ export function SprayTv({ pk, message = 'Spray!', host = 'Your host', ngn, share
   return (
     <PartyScreen
       qr={link} qrLabel="Scan to catch a share" message={message} host={host} totalNgn={totalNgn} leftNgn={leftNgn} n={n}
-      caught={caught.map((c) => ({ key: c.pubkey, name: c.name ?? '', ngn: toNgn(c.usdcRaw) }))}
+      caught={caughtList} party={party}
       filling={!!state && !state.found}
       loaded={!!state}
       controls={<HallControls />}

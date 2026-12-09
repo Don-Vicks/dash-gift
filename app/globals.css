@@ -243,6 +243,9 @@ body {
   70% { opacity: 1; }
   100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1); }
 }
+/* The "big one is still in the envelope" line on the party screen breathes, so the room notices it. */
+.tease-pulse { animation: tease-pulse 1800ms ease-in-out infinite; transform-origin: left center; }
+@keyframes tease-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .72; transform: scale(1.03); } }
 
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -257,6 +260,7 @@ body {
   .confetti { display: none; }
   .pop-name { animation: fade 200ms linear both; }
   .note-burst { display: none; }
+  .tease-pulse { animation: none; }
   .note-n { animation: none; top: var(--rest-top, 20%); transform: rotate(var(--spin, 12deg)); }
   .progress-line > span { transition: none; }
 }

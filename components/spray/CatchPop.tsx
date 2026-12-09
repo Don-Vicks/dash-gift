@@ -5,8 +5,9 @@
 // oldest first; more than that fold into a closing "+N more caught!" card. Names and amounts come only from `caught`.
 import { useEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { formatNaira } from '@/lib/client/format';
-import { ding } from '@/lib/client/party-sound';
-import { addPops, emptyPops, newCatches, nextPop, type Pops } from '@/lib/client/party-stats';
+import { crown, ding } from '@/lib/client/party-sound';
+import { addPops, emptyPops, newCatches, newCrownKey, nextPop, type Pops } from '@/lib/client/party-stats';
+import { CrownIcon } from './CrownIcon';
 import type { Catch } from './PartyScreen';
 
 const POP_MS = 2_400;
@@ -58,40 +59,52 @@ function reduce(s: Pops<Catch>, a: Act): Pops<Catch> {
   return emptyPops();
 }
 
-/** `replay`: the board can start over (the zero-funds demo), so guests who left it pop again when they come back. */
-export function CatchPop({ caught, ready, replay = false }: { caught: Catch[]; ready: boolean; replay?: boolean }) {
+/**
+ * `replay`: the board can start over (the zero-funds demo), so guests who left it pop again when they come back.
+ * `crownKey`: who holds the crown (Lucky split). A new catch that takes it from someone else says "NEW CROWN!".
+ */
+export function CatchPop({ caught, ready, replay = false, crownKey }: { caught: Catch[]; ready: boolean; replay?: boolean; crownKey?: string }) {
   const [pops, dispatch] = useReducer(reduce, undefined, emptyPops<Catch>);
   const seen = useRef(new Set<string>());
   const seeded = useRef(false);
   const latest = useRef(caught);
   latest.current = caught;
   const sig = caught.map((c) => c.key).join('|');
+  // The crown before this batch of catches, and the catches that took it from someone (they get "NEW CROWN!").
+  const prevCrown = useRef<string | undefined>(undefined);
+  const crowned = useRef(new Set<string>());
 
   // Seed once with what is already on the board (no pop), then queue each catch that is new since.
   useEffect(() => {
-    if (!ready) { dispatch({ t: 'clear' }); return; }
+    if (!ready) { dispatch({ t: 'clear' }); prevCrown.current = undefined; return; }
     const list = latest.current;
     if (!seeded.current) {
       seeded.current = true;
       seen.current = new Set(list.map((c) => c.key));
+      prevCrown.current = crownKey; // a screen opened mid-party takes the crown as it is, quietly
       return;
     }
     const fresh = newCatches(seen.current, list, { forget: replay });
+    const taker = newCrownKey(prevCrown.current, crownKey, fresh);
+    prevCrown.current = crownKey; // also when the demo starts over: the crown going back is not a catch
+    for (const c of fresh) crowned.current.delete(c.key);
+    if (taker) crowned.current.add(taker);
     if (fresh.length) dispatch({ t: 'add', items: fresh });
-  }, [ready, sig, replay]);
+  }, [ready, sig, replay, crownKey]);
 
-  // One timer per pop on screen; the ka-ching plays as it starts (only if the host turned sound on).
+  // One timer per pop on screen; the ka-ching (or the crown's drum roll) plays as it starts, only if the host turned sound on.
   const cur = pops.cur;
+  const isCrown = cur?.kind === 'catch' && crowned.current.has(cur.c.key);
   useEffect(() => {
     if (!cur) return;
-    if (cur.kind === 'catch') ding();
+    if (cur.kind === 'catch') (crowned.current.has(cur.c.key) ? crown : ding)();
     const t = setTimeout(() => dispatch({ t: 'next' }), cur.kind === 'more' ? MORE_MS : POP_MS);
     return () => clearTimeout(t);
   }, [cur]);
 
   const name = cur?.kind === 'catch' ? cur.c.name || 'A guest' : '';
   const ngn = cur?.kind === 'catch' ? cur.c.ngn : null;
-  const said = !cur ? '' : cur.kind === 'more' ? `${cur.n} more caught` : ngn != null ? `${name} caught ${formatNaira(ngn)}` : `${name} caught a share`;
+  const said = !cur ? '' : cur.kind === 'more' ? `${cur.n} more caught` : ngn != null ? `${name} caught ${formatNaira(ngn)}${isCrown ? ' and takes the crown' : ''}` : `${name} caught a share`;
 
   return (
     <>
@@ -110,7 +123,7 @@ export function CatchPop({ caught, ready, replay = false }: { caught: Catch[]; r
                   <i key={i} className={b.gold ? 'gold' : undefined} style={{ '--dx': b.dx, '--dy': b.dy, '--rot': b.rot } as CSSProperties}>₦</i>
                 ))}
               </div>
-              <p className="pop-name relative font-display text-2xl font-bold uppercase tracking-[0.12em] text-gold lg:text-3xl">Caught it!</p>
+              <p className="pop-name relative inline-flex items-center gap-2 font-display text-2xl font-bold uppercase tracking-[0.12em] text-gold lg:text-3xl">{isCrown ? <><CrownIcon />New crown!</> : 'Caught it!'}</p>
               <p className="pop-name relative mt-2 line-clamp-2 max-w-full break-words font-display font-extrabold leading-[0.95] text-white" style={{ fontSize: nameSize(name) }}>{name}</p>
               {ngn != null ? (
                 <p className="pop-name tabular relative mt-4 font-display font-extrabold text-gold" style={{ fontSize: 'clamp(40px, 6vw, 96px)' }}>+<CountUp value={ngn} /></p>

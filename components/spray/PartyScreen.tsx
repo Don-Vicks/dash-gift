@@ -6,10 +6,14 @@ import type { CSSProperties, ReactNode } from 'react';
 import { QrCode } from '@/components/QrCode';
 import { CgCredit } from '@/components/ui';
 import { formatNaira } from '@/lib/client/format';
+import { teaseLine, type PartyGame } from '@/lib/client/party-stats';
 import { CatchPop } from './CatchPop';
+import { CrownIcon } from './CrownIcon';
 
 const QR_SIZE: CSSProperties = { width: 'clamp(240px, min(46vh, 34vw), 560px)', height: 'auto' };
 const ROW_TEXT = 'text-xl lg:text-[length:clamp(22px,4vh,44px)]';
+// With the crown badge and the tease line, a laptop or 720p TV (under 1000 px tall) has room for 2 rows, not 3.
+const SHORT_LG = 'lg:[@media(max-height:999px)]:hidden';
 
 const NOTES = [
   { left: '4%', dur: 6, delay: -1, spin: 18, rest: '12%' }, { left: '38%', dur: 11, delay: -6, spin: 12, rest: '70%' },
@@ -29,9 +33,13 @@ export function PartyScreen(p: {
   loaded?: boolean;
   /** The board starts over (the zero-funds demo): guests who left it pop again on the next round. */
   replay?: boolean;
+  /** The Lucky split game: who holds the crown, and the "big one is still in the envelope" line. Left out when there is no naira rate. */
+  party?: PartyGame;
 }) {
-  const { caught, n } = p;
+  const { caught, n, party } = p;
   const loaded = p.loaded ?? true;
+  const crown = party && !party.equal ? party.crown : null;
+  const tease = party ? teaseLine(party, formatNaira) : null;
   return (
     <main className="relative min-h-dvh overflow-hidden" style={{ background: 'radial-gradient(ellipse at 30% 40%, #5B2A86 0%, #150F1F 70%)' }}>
       <div className="notes" aria-hidden>
@@ -64,20 +72,31 @@ export function PartyScreen(p: {
             {p.leftNgn != null ? <p className="text-white" style={{ fontSize: 'clamp(26px, 5vh, 54px)' }}>{formatNaira(p.leftNgn)} left</p> : null}
           </div>
           <p className="sr-only" aria-live="polite">{caught.length} of {n} caught{p.leftNgn != null ? `, ${formatNaira(p.leftNgn)} left` : ''}</p>
-          <ul className="mt-6 flex flex-col gap-2.5" aria-label="Who caught what">
+          {crown || tease ? (
+            <div className="mt-3 flex flex-col items-start gap-2">
+              {crown ? (
+                <p className="inline-flex max-w-full items-center gap-2 rounded-[18px] bg-gold px-4 py-1.5 font-display text-base font-bold leading-snug text-[#150F1F] lg:text-[length:clamp(18px,2.4vh,26px)]">
+                  <CrownIcon className="flex-none" />
+                  <span className="min-w-0 break-words">{crown.name || 'A guest'} holds the crown · <span className="tabular whitespace-nowrap">{formatNaira(crown.ngn)}</span></span>
+                </p>
+              ) : null}
+              {tease ? <p className="tease-pulse font-display font-bold text-gold" style={{ fontSize: 'clamp(22px, 3vh, 32px)', lineHeight: 1.15 }}>{tease}</p> : null}
+            </div>
+          ) : null}
+          <ul className={`${crown || tease ? 'mt-3' : 'mt-6'} flex flex-col gap-2.5`} aria-label="Who caught what">
             {caught.slice(0, 5).map((c, i) => (
-              <li key={c.key} className={`catch-in flex items-center justify-between rounded-[18px] border border-border bg-card px-5 py-3.5 ${ROW_TEXT} ${i === 0 ? 'catch-flash' : ''} ${i >= 3 ? 'lg:hidden' : ''}`}>
-                <span className="flex items-center gap-3"><span aria-hidden className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-secondary font-bold lg:h-[1.4em] lg:w-[1.4em]">{(c.name || 'G')[0]}</span>{c.name || 'A guest'}</span>
+              <li key={c.key} className={`catch-in flex items-center justify-between rounded-[18px] border border-border bg-card px-5 py-3.5 ${ROW_TEXT} ${i === 0 ? 'catch-flash' : ''} ${i >= 3 ? 'lg:hidden' : ''} ${i === 2 && (crown || tease) ? SHORT_LG : ''}`}>
+                <span className="flex items-center gap-3"><span aria-hidden className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-secondary font-bold lg:h-[1.4em] lg:w-[1.4em]">{(c.name || 'G')[0]}</span>{crown?.key === c.key ? <><CrownIcon className="flex-none text-gold" /><span className="sr-only">Crown: </span></> : null}{c.name || 'A guest'}</span>
                 <span className="tabular font-bold text-gold">{formatNaira(c.ngn)}</span>
               </li>
             ))}
             {caught.length > 5 ? <li className="px-5 text-lg text-muted-foreground lg:hidden">+ {caught.length - 5} more</li> : null}
-            {caught.length > 3 ? <li className="hidden px-5 text-2xl text-muted-foreground lg:block">+ {caught.length - 3} more</li> : null}
+            {caught.length > 3 ? <li className={`hidden px-5 text-2xl text-muted-foreground lg:block ${crown || tease ? SHORT_LG : ''}`}>+ {caught.length - 3} more</li> : null}
           </ul>
           {p.footer}
           <p className="mt-6 text-base text-muted-foreground"><CgCredit /></p>
           {/* A new catch takes over this column only, so the QR stays clear to scan. */}
-          <CatchPop caught={caught} ready={loaded} replay={p.replay} />
+          <CatchPop caught={caught} ready={loaded} replay={p.replay} crownKey={crown?.key} />
         </div>
       </div>
       {p.controls ? <div className="relative z-[5] flex justify-center px-8 pb-8 lg:fixed lg:left-5 lg:top-16 lg:block lg:p-0">{p.controls}</div> : null}

@@ -6,9 +6,12 @@ export const DEMO_TOTAL_NGN = 50_000;
 export const DEMO_HOST = 'Victor';
 export const DEMO_MESSAGE = 'Happy 40th, Tolu!';
 
-/** A "Lucky" split of ₦50,000 into 10 shares, every share at least ₦1,000. */
+/**
+ * A "Lucky" split of ₦50,000 into 10 shares, every share at least ₦1,000, in the order the pretend guests catch them.
+ * Ada holds the crown when the screen opens; Chioma takes it from her two steps later (about 6 s in).
+ */
 export const DEMO_SHARES: Array<[string, number]> = [
-  ['Ada', 7_400], ['Tunde', 3_100], ['Chioma', 9_800], ['Emeka', 1_600], ['Bisi', 5_200],
+  ['Ada', 7_400], ['Tunde', 3_100], ['Emeka', 1_600], ['Bisi', 5_200], ['Chioma', 9_800],
   ['Kemi', 2_300], ['Ifeanyi', 6_900], ['Funke', 1_200], ['Segun', 4_700], ['Ngozi', 7_800],
 ];
 
@@ -20,6 +23,24 @@ export const DEMO_RESERVED = 2;
 export const DEMO_PRETEND_MAX = DEMO_SHARES.length - DEMO_RESERVED;
 
 export interface DemoCatch { name: string; ngn: number }
+
+/**
+ * The demo board: who has caught (newest first: visitors, then the pretend guests in reverse) and every share with its
+ * status, for the crown and the tease. `pretend` guests took the first shares; each visitor took one of the shares at
+ * the end, so the shares still waiting are the ones in between.
+ */
+export function demoBoard(pretend: number, visitors: Array<{ key: string; name: string; ngn: number }>) {
+  const n = DEMO_SHARES.length;
+  const caught = [
+    ...visitors.map((v) => ({ key: v.key, name: v.name, ngn: v.ngn as number | null })),
+    ...DEMO_SHARES.slice(0, pretend).map(([name, ngn]) => ({ key: name, name, ngn: ngn as number | null })).reverse(),
+  ];
+  const shares = [
+    ...caught.map((c) => ({ ngn: c.ngn, status: 'caught' })),
+    ...DEMO_SHARES.slice(pretend, Math.max(pretend, n - visitors.length)).map(([, ngn]) => ({ ngn: ngn as number | null, status: 'funded' })),
+  ];
+  return { caught, shares };
+}
 
 const CHANNEL = 'dash-spray-demo';
 

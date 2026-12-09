@@ -6,7 +6,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { HallControls } from './HallControls';
 import { PartyScreen, type Catch } from './PartyScreen';
-import { DEMO_HEAD_START, DEMO_HOST, DEMO_MESSAGE, DEMO_PRETEND_MAX, DEMO_SHARES, DEMO_TOTAL_NGN, onDemoCatch, type DemoCatch } from '@/lib/client/spray-demo';
+import { isEqualSplit, partyGame } from '@/lib/client/party-stats';
+import { DEMO_HEAD_START, DEMO_HOST, DEMO_MESSAGE, DEMO_PRETEND_MAX, DEMO_SHARES, DEMO_TOTAL_NGN, demoBoard, onDemoCatch, type DemoCatch } from '@/lib/client/spray-demo';
 
 const STEP_MS = 3_000;
 const REST_MS = 9_000;   // the board is full: hold it, then start over
@@ -33,15 +34,15 @@ export function SprayDemo() {
     return () => clearTimeout(t);
   }, [pretend, visitors.length, n]);
 
-  const caught: Catch[] = [
-    ...visitors.map((v) => ({ key: `v${v.id}`, name: v.name, ngn: v.ngn })),
-    ...DEMO_SHARES.slice(0, pretend).map(([name, ngn]) => ({ key: name, name, ngn })).reverse(),
-  ];
+  const board = demoBoard(pretend, visitors.map((v) => ({ key: `v${v.id}`, name: v.name, ngn: v.ngn })));
+  const caught: Catch[] = board.caught;
+  const equal = isEqualSplit(DEMO_SHARES.map(([, ngn]) => ngn));
+  const party = partyGame(caught, board.shares, equal, equal ? DEMO_SHARES[0][1] : undefined);
   const left = DEMO_TOTAL_NGN - caught.reduce((a, c) => a + (c.ngn ?? 0), 0);
 
   return (
     <PartyScreen
-      qr={qr} qrLabel="Scan to catch a demo share" message={DEMO_MESSAGE} host={DEMO_HOST} totalNgn={DEMO_TOTAL_NGN} leftNgn={Math.max(0, left)} n={n} caught={caught} replay
+      qr={qr} qrLabel="Scan to catch a demo share" message={DEMO_MESSAGE} host={DEMO_HOST} totalNgn={DEMO_TOTAL_NGN} leftNgn={Math.max(0, left)} n={n} caught={caught} party={party} replay
       controls={<HallControls />}
       banner={
         <div className="relative z-[4] flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2.5 text-center text-sm font-semibold text-accent-foreground" role="note">
