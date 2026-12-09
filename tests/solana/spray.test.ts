@@ -3,7 +3,7 @@ import { Keypair, PublicKey, SystemProgram } from '@solana/web3.js';
 import { getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { sha256 } from '@noble/hashes/sha2.js';
 import {
-  buildFundMemo, buildSprayMemo, cleanName, envelopeKeypair, minShareRaw, nextFundedShare, parseFundMemo, parseSprayMemo, shareKeypair, shareSeed,
+  buildFundMemo, buildSprayMemo, cleanName, envelopeKeypair, minShareRaw, nextFundedShare, parseFundMemo, pickFundedShare, parseSprayMemo, shareKeypair, shareSeed,
   seedShares, sharePubkeys, splitAmounts, SPRAY_MAX_SHARES,
 } from '@/lib/solana/spray';
 import { planFundingTxs } from '@/lib/solana/spray-fund';
@@ -141,6 +141,26 @@ describe('spray lost race: the guest moves to the next funded share', () => {
   it('caught, reclaimed and empty shares are never tried; none left → undefined (All caught)', () => {
     expect(nextFundedShare(list, new Set([0, 1, 2]))).toBeUndefined();
     expect(nextFundedShare([{ index: 0, status: 'reclaimed' }, { index: 1, status: 'empty' }], new Set())).toBeUndefined();
+  });
+});
+
+describe('spray catch: a random funded share, so guests tapping together spread out', () => {
+  const list = [
+    { index: 2, status: 'funded' }, { index: 0, status: 'funded' }, { index: 1, status: 'funded' }, { index: 3, status: 'caught' },
+  ];
+  it('picks among the funded shares by rand, never a caught one', () => {
+    expect(pickFundedShare(list, new Set(), () => 0)?.index).toBe(0);
+    expect(pickFundedShare(list, new Set(), () => 0.5)?.index).toBe(1);
+    expect(pickFundedShare(list, new Set(), () => 0.999999)?.index).toBe(2);
+  });
+  it('skips the shares already tried; none left → undefined', () => {
+    expect(pickFundedShare(list, new Set([0, 1]), () => 0.9)?.index).toBe(2);
+    expect(pickFundedShare(list, new Set([0, 1, 2]), () => 0.3)).toBeUndefined();
+  });
+  it('the default rand (crypto) lands on every funded share over many picks', () => {
+    const hit = new Set<number>();
+    for (let i = 0; i < 200; i++) hit.add(pickFundedShare(list, new Set())!.index);
+    expect([...hit].sort()).toEqual([0, 1, 2]);
   });
 });
 

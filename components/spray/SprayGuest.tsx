@@ -1,5 +1,5 @@
 'use client';
-// A guest catching a Spray share (/s/<envelope>#<seed>): name → next funded share (derived from the seed) → the normal
+// A guest catching a Spray share (/s/<envelope>#<seed>): name → a random funded share (derived from the seed) → the normal
 // claim flow from that share key, with the name in a memo for the party screen. A lost race (share emptied by someone
 // else first) moves on to the next funded share. One share per device (soft limit, stored on this phone), marked only
 // once a claim confirms, so a failed or expired quote never locks a guest out.
@@ -12,7 +12,7 @@ import type { ClaimPlanRequest } from '@/lib/api-contract';
 import { getSpray, sprayClaim } from '@/lib/client/api';
 import { decodeFragment } from '@/lib/client/gift';
 import { formatNaira } from '@/lib/client/format';
-import { SPRAY_MAX_SHARES, SPRAY_NAME_MAX, caughtHere, cleanName, envelopeKeypair, forgetSeed, getGuestName, markCaught, nextFundedShare, recallSeed, rememberSeed, seedShares, setGuestName, sharePubkeys, shareSeed } from '@/lib/client/spray';
+import { SPRAY_MAX_SHARES, SPRAY_NAME_MAX, caughtHere, cleanName, envelopeKeypair, forgetSeed, getGuestName, markCaught, nextFundedShare, pickFundedShare, recallSeed, rememberSeed, seedShares, setGuestName, sharePubkeys, shareSeed } from '@/lib/client/spray';
 
 type Step = 'loading' | 'bad' | 'mismatch' | 'already' | 'name' | 'finding' | 'filling' | 'gone' | 'claim';
 
@@ -46,7 +46,7 @@ export function SprayGuest({ pk, host = 'Your host', message, ngn, shares = 10 }
       const st = await getSpray(pk, shares);
       if (!st.found) { setStep('filling'); return; }
       // Only shares this seed derives: a stranger's tx naming the envelope can't send a guest to a key it can't open.
-      const next = nextFundedShare(seedShares(sharePubkeys(seed, SPRAY_MAX_SHARES), st.shares), tried.current);
+      const next = pickFundedShare(seedShares(sharePubkeys(seed, SPRAY_MAX_SHARES), st.shares), tried.current);
       // Funded shares left but none this seed opens: the link was changed on the way (a tampered seed derives other keys).
       if (!next) { setStep(nextFundedShare(st.shares, tried.current) ? 'mismatch' : 'gone'); return; }
       setShare({ index: next.index, pubkey: next.pubkey, usdcRaw: next.usdcRaw, ngn: st.ngnPerUsd ? (Number(next.usdcRaw) / 1e6) * st.ngnPerUsd : null });

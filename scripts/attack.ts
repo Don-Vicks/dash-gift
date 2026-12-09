@@ -171,7 +171,7 @@ async function token2022Trap(): Promise<Result> {
 async function sprayRace(): Promise<Result> {
   // Two guests race for share i: the loser's share is now empty. Model the taken share with a derived share key that holds
   // nothing: the builder refuses it (EMPTY_GIFT) and so does the chain. Moving on to the next funded share is the guest
-  // page's job (nextFundedShare, unit-tested in tests/solana/spray.test.ts); simulation can't fund a share to retry.
+  // page's job (pickFundedShare, a random untried funded share, unit-tested in tests/solana/spray.test.ts); simulation can't fund a share to retry.
   const seed = newSeed();
   const shares = sharePubkeys(seed, 3);
   const pick = resolvePickOrExit('usdc');

@@ -50,6 +50,24 @@ export function nextFundedShare<S extends { index: number; status: string }>(sha
   return shares.filter((s) => s.status === 'funded' && !tried.has(s.index)).sort((a, b) => a.index - b.index)[0];
 }
 
+/** A random number in [0, 1) from the browser's (or Node's) crypto source. */
+function cryptoRand(): number {
+  const b = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(b);
+  return b[0] / 2 ** 32;
+}
+
+/**
+ * The share a guest catches: one funded share this guest hasn't tried yet, picked at random, so guests who tap at the
+ * same moment mostly land on different shares instead of all racing for the lowest one. A share that came back
+ * EMPTY_GIFT goes into `tried`. undefined: none left ("All caught"). `rand` in [0, 1) is injectable for tests.
+ */
+export function pickFundedShare<S extends { index: number; status: string }>(shares: S[], tried: ReadonlySet<number>, rand: () => number = cryptoRand): S | undefined {
+  const open = shares.filter((s) => s.status === 'funded' && !tried.has(s.index)).sort((a, b) => a.index - b.index);
+  if (!open.length) return undefined;
+  return open[Math.min(open.length - 1, Math.floor(rand() * open.length))];
+}
+
 /** Guest names go on chain: keep letters, digits, spaces and a few marks; no ':' (the memo separator). */
 export function cleanName(name: string): string {
   return name.normalize('NFC').replace(/[^\p{L}\p{N} .'_-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, SPRAY_NAME_MAX);
