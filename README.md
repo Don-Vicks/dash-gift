@@ -2,7 +2,16 @@
 
 The receiver picks dollars, SOL, Apple stock or a safe token, priced live in naira by CoinGecko. A Lighthouse assertion inside the claim transaction makes the chain refuse any fill below that value, less a 1.5% price buffer shown up front. They get at least that amount of what they pick, or nothing moves.
 
-"Dash" is Nigerian slang for a gift or tip. Hackathon prototype for the CoinGecko x Superteam "Long Tail" hackathon, Consumer Apps track.
+"Dash" is Nigerian slang for a gift or tip. Hackathon prototype for the CoinGecko x Superteam "Long Tail" hackathon, **Seeker Mobile Apps track**.
+
+**The Seeker app (native Android):** [mobile/](mobile/README.md). Install the APK from the [latest release](https://github.com/Don-Vicks/dash-gift/releases), connect with Mobile Wallet Adapter (Seed Vault on Seeker, Phantom, Solflare, or Fake Wallet), tap **Sign in to Dash (free)**, then try **Send a Dash** or **Spray at a party** with the demo switch on. The phone is for the sender and the party host. The person who gets the money needs nothing installed: the gift opens in their browser from WhatsApp, so it reaches people who will never own a crypto phone.
+
+Why it belongs on a phone:
+- the Android share sheet hands the gift to WhatsApp in one tap;
+- the phone tells you when your Dash is opened, or when a guest catches a Spray note;
+- the host runs a party Spray from the phone and casts it to the TV;
+- guests catch notes with the camera;
+- your wallet signs inside the phone (Seed Vault on Seeker), so Dash never holds a key.
 
 **Try it in 60 seconds, no wallet or money:** https://dashgift.vercel.app/demo
 Pick Apple, then watch the real mainnet simulation pass. Until the first funded showcase gift exists, the demo simulates against a public stand-in wallet, and says so.
@@ -27,6 +36,7 @@ Each row points at a file or a command in this repo. Commands need Node 22 or la
 
 | To check | Look at | Or run |
 |---|---|---|
+| The Seeker app | [mobile/README.md](mobile/README.md) ("How Solana Mobile is used", "How CoinGecko API is used") | Install the APK, **Connect wallet**, **Sign in to Dash (free)** |
 | It works end to end | [Claims to commands](#claims-to-commands), [latest proof run](evidence/2026-12-08/proof-231820Z.txt) | `pnpm proof` |
 | The safety claims | [Claims to commands](#claims-to-commands), `scripts/attack.ts` | `pnpm attack all --brief` |
 | CoinGecko use | [How CoinGecko API is used](#how-coingecko-api-is-used), [lib/coingecko/README.md](lib/coingecko/README.md) | `pnpm demo-claim --pick aaplx` (prints each price source) |
@@ -97,6 +107,8 @@ Hackathon prototype. No legal or licensing work has been done.
 | Item | State |
 |---|---|
 | Web app (Send, Claim, Spray, kept links, reclaim, thank-you) | Deployed at https://dashgift.vercel.app |
+| Seeker app (native Android, `mobile/`) | Built from the official Solana Mobile template (13 Dec 2026). Tested on an Android emulator with Solana Mobile's Fake Wallet: connect and Sign in to Dash work over Mobile Wallet Adapter. Send and Spray build real mainnet transactions on the live server, and the wallet is asked to sign them (Spray: both funding transactions in one prompt). The demo flows reach the share sheet, the party screen, the camera and the demo alerts |
+| Seeker app, a funded send | Not done. Fake Wallet holds no funds. An empty wallet gets "Your wallet needs $X more USDC…" before any prompt, and nothing moves |
 | Claim transaction on mainnet, in simulation | Works: real Jupiter routes, real prices, real Lighthouse program (table above) |
 | Claim transaction on mainnet, live with real money | Not done yet. First real-money claim is pending |
 | `pnpm verify-claim` | Code and unit tests exist. Needs a real claim signature, so not yet run on a live claim |
@@ -177,6 +189,7 @@ Linked here before submission (deadline 15 Dec 2026). Until then, [/demo](https:
 ## When and how it was built
 
 - Built for this hackathon. The first commit is `5108510` on 7 Dec 2026 (`git log --reverse` shows it); there is no earlier code.
+- The Seeker app in `mobile/` was started on 13 Dec 2026 from the official template (`npx solana-mobile@latest create`, `expo-web3js-minimal`, Apache-2.0). It is a client of the same Dash server.
 - Written with Claude Code as a coding agent. Victor owns the project, chose what to build and reviews each change.
 - Victor's other hackathon entry, Keeper, is a separate project in its own repo. It shares no code with Dash.
 
