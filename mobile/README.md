@@ -6,7 +6,7 @@ It keeps the people you send to (Mum, Dad, your sister) on the phone, so next mo
 
 The app is for the person **sending** money and the person **hosting** a party. The person who receives a Dash needs nothing installed: the gift opens as a web page from WhatsApp.
 
-- **Install:** download [dash-seeker-v0.1.0.apk](https://github.com/Don-Vicks/dash-gift/releases/download/seeker-v0.1.0/dash-seeker-v0.1.0.apk) from the [seeker-v0.1.0 release](https://github.com/Don-Vicks/dash-gift/releases/tag/seeker-v0.1.0) (arm64, 52 MB).
+- **Install:** download [dash-seeker-v0.1.0.apk](https://github.com/Don-Vicks/dash-gift/releases/download/seeker-v0.1.0/dash-seeker-v0.1.0.apk) from the [seeker-v0.1.0 release](https://github.com/Don-Vicks/dash-gift/releases/tag/seeker-v0.1.0) (arm64, 53 MB).
 - **Web app it talks to:** https://dashgift.vercel.app (the same live server, on Solana mainnet).
 - **Started from the official template:** `npx solana-mobile@latest create` → `expo-web3js-minimal` (Expo, React Native, `@solana/web3.js`, Mobile Wallet Adapter).
 
