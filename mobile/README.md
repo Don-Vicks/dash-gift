@@ -8,6 +8,14 @@ The app is for the person **sending** money and the person **hosting** a party. 
 - **Web app it talks to:** https://dashgift.vercel.app (the same live server, on Solana mainnet).
 - **Started from the official template:** `npx solana-mobile@latest create` → `expo-web3js-minimal` (Expo, React Native, `@solana/web3.js`, Mobile Wallet Adapter).
 
+## Screens
+
+Taken on an Android emulator with Solana Mobile's Fake Wallet, 13 Dec 2026.
+
+| Home, wallet connected | Live prices from CoinGecko | The gift card they get | Spray ready for the party |
+|---|---|---|---|
+| ![Home](docs/screens/01-home.jpg) | ![Prices](docs/screens/02-coingecko-prices.jpg) | ![Gift card](docs/screens/03-gift-card.jpg) | ![Spray ready](docs/screens/04-spray-ready.jpg) |
+
 ## What only the phone does
 
 | Feature | How |
