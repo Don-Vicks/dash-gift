@@ -39,6 +39,7 @@ Taken on an Android emulator with Solana Mobile's Fake Wallet, 13 Dec 2026.
 ## How Solana Mobile is used
 
 - **Mobile Wallet Adapter** for `connect`, `signMessage` and `signAndSendTransactions`. The app identity is `Dash`, `https://dashgift.vercel.app`.
+- **Verified app identity:** the site publishes [Digital Asset Links](https://dashgift.vercel.app/.well-known/assetlinks.json) for `app.dashgift.seeker` and this APK's signing certificate. Wallets check it when Dash connects, and Solana Mobile's Fake Wallet shows "Verification successful" with the Dash icon. A build signed with a different key needs its fingerprint added there.
 - **Real mainnet transactions:**
   - **Send:** one v0 transaction moving USDC and SOL into the gift key.
   - **Spray:** one or two v0 funding transactions, signed in one wallet prompt.
