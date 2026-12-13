@@ -4,7 +4,7 @@ import { NetworkProvider } from '@/features/network/network-provider'
 import { MobileWalletProvider } from '@wallet-ui/react-native-web3js'
 import { useNetwork } from '@/features/network/use-network'
 
-const identity = { name: 'Dash', uri: 'https://dashgift.vercel.app', icon: '/icon-192.png' }
+const identity = { name: 'Dash', uri: 'https://dashgift.vercel.app', icon: 'icon-192.png' }
 const queryClient = new QueryClient()
 export function AppProviders({ children }: PropsWithChildren) {
   return (
