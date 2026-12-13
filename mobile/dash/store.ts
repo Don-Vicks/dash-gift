@@ -9,6 +9,7 @@ export type MyDash = {
   ngn: number
   usdcRaw: string
   from: string
+  to?: string // who it's for (Mum), shown on this phone only
   message?: string
   createdAt: number
   status: 'signing' | 'sent' | 'opened' | 'failed'
