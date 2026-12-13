@@ -89,7 +89,7 @@ export default function Send() {
         <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
           <Text style={s.h1}>Send a Dash</Text>
           {!account ? <WalletCard /> : null}
-          <Field label="How much, in naira" keyboardType="number-pad" value={ngnText} onChangeText={setNgnText} testID="amount" />
+          <Field label="How much, in naira" keyboardType="number-pad" value={ngnText} onChangeText={(v) => setNgnText(v.replace(/[^0-9]/g, ""))} testID="amount" />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {AMOUNTS.map((a) => <Chip key={a} text={naira(a)} on={ngn === a} onPress={() => setNgnText(String(a))} />)}
           </View>
@@ -104,7 +104,7 @@ export default function Send() {
               <Text style={s.h2}>Demo mode</Text>
               <Small>No wallet, no money moves. The link opens the ₦20,000 demo gift.</Small>
             </View>
-            <Switch value={demo} onValueChange={setDemo} trackColor={{ true: C.gold }} testID="demo" />
+            <Switch value={demo} onValueChange={(v) => { setDemo(v); setErr("") }} trackColor={{ true: C.gold, false: "#D9D4C7" }} thumbColor="#FFFDF8" testID="demo" />
           </Card>
           {err ? <Note tone="red">{err}</Note> : null}
           <Btn testID="make" title={demo ? 'Make my demo link' : `Send ${naira(ngn)}`} busy={busy} disabled={!ok} onPress={send} />

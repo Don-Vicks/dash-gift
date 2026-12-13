@@ -82,7 +82,7 @@ export default function Spray() {
         <Text style={s.h1}>Spray at the party</Text>
         <Small>Like cash thrown at a party: guests scan the TV, catch a note and keep what they catch. First come, first served.</Small>
         {!account ? <WalletCard /> : null}
-        <Field label="Total to spray, in naira" keyboardType="number-pad" value={ngnText} onChangeText={setNgnText} testID="total" />
+        <Field label="Total to spray, in naira" keyboardType="number-pad" value={ngnText} onChangeText={(v) => setNgnText(v.replace(/[^0-9]/g, ""))} testID="total" />
         <Text style={s.label}>How many people can catch</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <Chip text="−" onPress={() => setShares(Math.max(2, shares - 1))} color={C.spray} />
@@ -101,7 +101,7 @@ export default function Spray() {
             <Text style={s.h2}>Demo mode</Text>
             <Small>No money moves. Opens the demo party screen.</Small>
           </View>
-          <Switch value={demo} onValueChange={setDemo} trackColor={{ true: C.gold }} />
+          <Switch value={demo} onValueChange={(v) => { setDemo(v); setErr("") }} trackColor={{ true: C.gold, false: "#D9D4C7" }} thumbColor="#FFFDF8" />
         </Card>
         {err ? <Note tone="red">{err}</Note> : null}
         <Btn title={demo ? 'Open the demo party' : `Spray ${naira(ngn)}`} kind="spray" busy={busy} disabled={!ok} onPress={go} />
