@@ -13,10 +13,10 @@ import { Btn, Card, Small, Wordmark, s } from '@/dash/ui'
 import { WalletCard } from '@/dash/wallet-card'
 
 const SHOWCASE = [
-  { id: 'usdc', label: 'Dollars' },
-  { id: 'sol', label: 'Solana coin' },
-  { id: 'aaplx', label: 'Apple shares' },
-  { id: 'gldx', label: 'Gold' },
+  { id: 'usdc', label: 'Dollars', unit: '' },
+  { id: 'sol', label: 'Solana coin', unit: 'SOL' },
+  { id: 'aaplx', label: 'Apple shares', unit: 'shares' },
+  { id: 'gldx', label: 'Gold', unit: 'shares' },
 ]
 
 export default function Home() {
@@ -73,8 +73,8 @@ export default function Home() {
               <View key={p.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}>
                 <Text style={s.p}>{p.label}</Text>
                 <Text style={[s.p, { fontWeight: '700' }]}>
-                  {amt === undefined ? '…' : p.id === 'usdc' ? `$${amt.toFixed(2)}` : amt.toPrecision(3)}
-                  {ch !== undefined ? <Text style={{ color: ch >= 0 ? C.green : C.red, fontWeight: '500' }}>{`  ${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch).toFixed(1)}% 7d`}</Text> : null}
+                  {amt === undefined ? '…' : p.id === 'usdc' ? `$${amt.toFixed(2)}` : `${amt.toPrecision(3)} ${p.unit}`}
+                  {ch !== undefined && Math.abs(ch) >= 0.05 ? <Text style={{ color: ch >= 0 ? C.green : C.red, fontWeight: '500' }}>{`  ${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch).toFixed(1)}% 7d`}</Text> : null}
                 </Text>
               </View>
             )
