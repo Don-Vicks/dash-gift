@@ -33,6 +33,9 @@ const secretHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  async rewrites() {
+    return { beforeFiles: [{ source: '/.well-known/assetlinks.json', destination: '/api/assetlinks' }], afterFiles: [], fallback: [] };
+  },
   async headers() {
     return [
       { source: '/g/:path*', headers: secretHeaders },
