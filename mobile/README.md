@@ -1,6 +1,8 @@
 # Dash for Seeker
 
-A native Android app for Dash. You send naira as a link, and the person who gets it chooses how to be paid.
+The app you use to send money home. You send naira as a link on WhatsApp, and Mum chooses how to get it: naira to her bank, dollars, Apple shares or gold, priced live in naira by CoinGecko.
+
+It keeps the people you send to (Mum, Dad, your sister) on the phone, so next month is one tap, and it can remind you on the same day each month.
 
 The app is for the person **sending** money and the person **hosting** a party. The person who receives a Dash needs nothing installed: the gift opens as a web page from WhatsApp.
 
@@ -12,17 +14,18 @@ The app is for the person **sending** money and the person **hosting** a party. 
 
 Taken on an Android emulator with Solana Mobile's Fake Wallet, 13 Dec 2026.
 
-| Home, wallet connected | Live prices from CoinGecko | The gift card they get | Spray ready for the party |
+| Send money home | Your people, with a monthly reminder | CoinGecko rate and fees | Spray ready for the party |
 |---|---|---|---|
-| ![Home](docs/screens/01-home.jpg) | ![Prices](docs/screens/02-coingecko-prices.jpg) | ![Gift card](docs/screens/03-gift-card.jpg) | ![Spray ready](docs/screens/04-spray-ready.jpg) |
+| ![Home](docs/screens/01-home.jpg) | ![Your people](docs/screens/02-your-people.jpg) | ![CoinGecko rate and fees](docs/screens/03-coingecko-fees.jpg) | ![Spray ready](docs/screens/04-spray-ready.jpg) |
 
 ## What only the phone does
 
 | Feature | How |
 |---|---|
 | Connect and sign | Mobile Wallet Adapter (`@wallet-ui/react-native-web3js`). Your wallet app signs: Seed Vault on Seeker, Phantom, Solflare, or Fake Wallet when testing. Dash never holds a private key. |
-| Sign in for free | **Sign in to Dash** signs a plain message. It costs nothing and moves no money, so a judge can test signing with an empty wallet. |
-| Send a Dash | Type ₦ and a message. The gift key is made on the phone. The server builds a USDC + SOL transfer to that key (`POST /api/send/build`), and your wallet signs and sends it. The Android share sheet then opens WhatsApp with the gift link. |
+| Your people | Each send saves who it was for, how much and the message, on this phone only. **Send again** opens Send already filled in. **Remind me monthly** schedules a local notification for the same day each month at 9:00; tapping it opens Send for that person. Turning it on also shows a preview reminder 5 seconds later. |
+| Sign in for free | **Sign in (free)** signs a plain message. It costs nothing and moves no money, so a judge can test signing with an empty wallet. |
+| Send money home | Choose who it's for, type ₦ and a message. The fee table matches the web: CoinGecko's rate, the street rate today (Luno USDT/NGN), the sending fee in naira and what you pay. The gift key is made on the phone. The server builds a USDC + SOL transfer to that key (`POST /api/send/build`), and your wallet signs and sends it. The Android share sheet then opens WhatsApp with the gift link. |
 | "Your Dash was opened" | The app checks each gift it sent (`GET /api/gift/<pubkey>`) every 15 s while it's open, and again each time you return to it. When the gift is claimed, the phone shows a notification. |
 | Spray at a party | Pick a total, the number of notes and the split. The server builds the funding transactions (`POST /api/spray/build`), and your wallet signs them all in **one** prompt. "Put it on the TV" opens the party screen. The phone buzzes when a guest catches a note. |
 | Catch with the camera | Scan the party screen's QR code. The Spray opens in the phone's browser, where the guest types their name and catches a note. |
@@ -54,7 +57,7 @@ npx expo prebuild -p android
 cd android && ./gradlew assembleRelease   # → android/app/build/outputs/apk/release/app-release.apk
 ```
 
-To test the wallet flow on an emulator, install Solana Mobile's Fake Wallet (from `solana-mobile/mobile-wallet-adapter`, `android/fakewallet`), then use **Connect wallet** and **Sign in to Dash (free)**.
+To test the wallet flow on an emulator, install Solana Mobile's Fake Wallet (from `solana-mobile/mobile-wallet-adapter`, `android/fakewallet`), then use **Connect wallet** and **Sign in (free)**.
 
 No `.env` is needed: the app only calls the public Dash API. See [.env.example](.env.example).
 
