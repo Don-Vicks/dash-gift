@@ -6,12 +6,15 @@ import { Landing } from './Landing';
 
 export function Home() {
   const [sending, setSending] = useState(false);
+  const [demo, setDemo] = useState(false);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('send') === '1') setSending(true);
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('send') === '1') setSending(true);
+    if (q.get('demo') === '1') setDemo(true);
   }, []);
 
   if (sending) {
-    return <SendFlow onBack={() => { setSending(false); history.replaceState(null, '', '/'); }} />;
+    return <SendFlow demo={demo} onBack={() => { setSending(false); history.replaceState(null, '', '/'); }} />;
   }
 
   return <Landing onSend={() => setSending(true)} />;

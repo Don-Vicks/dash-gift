@@ -7,11 +7,12 @@ import { BackButton, BottomActions, Button, Caption, CgCredit, Field, Note, Row,
 import { formatNaira, formatRate, formatUsd, quoteParts, rateParts, shortAddr } from '@/lib/client/format';
 import { sendBuild, usdToUsdcRaw } from '@/lib/client/api';
 import { PIN_RE, keypairFromSeed, newPin, newSeed, pinKeypairAsync } from '@/lib/client/gift';
-import { giftLink } from '@/lib/client/links';
+import { giftLink, siteOrigin } from '@/lib/client/links';
 import { getSenderName, patchDash, setSenderName, upsertDash, type MyDash } from '@/lib/client/storage';
 import { decodeTx } from '@/lib/client/tx';
 import { useMarket } from '@/lib/client/useMarket';
 import { GIFT_SOL_LAMPORTS, MAX_GIFT_NGN } from '@/lib/solana/constants';
+import { DemoBanner } from '@/components/claim/Screens';
 import { ShareScreen } from './ShareScreen';
 import { WalletGate } from './WalletGate';
 import { SenderError, formatFunds, friendlySendError, fundsShortfall, readSenderFunds, solCost, solNeeded, type SenderFunds } from './funds';
@@ -40,7 +41,8 @@ async function waitForConfirm(connection: ReturnType<typeof useConnection>['conn
   throw new SenderError('Still waiting for the network. Check My Dashes in a minute; the link is saved there.');
 }
 
-export function SendFlow({ onBack }: { onBack: () => void }) {
+/** demo: the real form with live rates, but no wallet: "Make my demo link" shares the /demo gift and nothing is saved or sent. */
+export function SendFlow({ onBack, demo = false }: { onBack: () => void; demo?: boolean }) {
   const { publicKey, sendTransaction, wallet, disconnect, connecting } = useWallet();
   const { connection } = useConnection();
   const market = useMarket(['sol']);
@@ -88,6 +90,11 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
 
   const wrap = async () => {
     setErr(null);
+    if (demo) {
+      if (!ready) return;
+      setDone({ giftPubkey: 'demo', seed: '', link: `${siteOrigin()}/demo`, ngn, usdcRaw: usd ? usdToUsdcRaw(usd) : '0', message: message.trim() || undefined, from: name.trim(), createdAt: Date.now(), status: 'sent' });
+      return;
+    }
     if (!publicKey || !ready || !usd) return;
     const gap = await check();
     if (gap?.length) { setShort(gap); return; }
@@ -123,23 +130,25 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
     }
   };
 
-  if (done) return <ShareScreen dash={done} onAnother={() => { setDone(null); }} />;
+  if (done) return <ShareScreen dash={done} demo={demo} onAnother={() => { setDone(null); }} />;
 
-  if (!publicKey && !connecting) {
+  if (!demo && !publicKey && !connecting) {
     const needUsd = Math.ceil(ref ? (ngn || 20_000) / ref : 14);
     return (
       <WalletGate title="Send a Dash" returnPath="/?send=1" onBack={onBack}
+        demo={{ href: '/?send=1&demo=1', label: 'No wallet? Try sending a demo' }}
         need={`To send a ${formatNaira(ngn || 20_000)} Dash, you need the Phantom app with about $${needUsd} in USDC (digital dollars) and a little SOL (for network fees). You can buy both in an exchange app like Quidax or Luno and send them to Phantom. When you send, choose Solana as the network.`} />
     );
   }
 
-  const label = !publicKey ? 'Connecting…' : short.length ? 'Not enough in your wallet' : busy === 'building' ? 'Getting it ready…' : busy === 'signing' ? 'Confirm in your wallet…' : busy === 'confirming' ? 'Sending…' : 'Make my gift link';
+  const label = demo ? 'Make my demo link' : !publicKey ? 'Connecting…' : short.length ? 'Not enough in your wallet' : busy === 'building' ? 'Getting it ready…' : busy === 'signing' ? 'Confirm in your wallet…' : busy === 'confirming' ? 'Sending…' : 'Make my gift link';
 
   return (
     <Screen>
+      {demo ? <DemoBanner label="Demo · no wallet, no money moves" /> : null}
       <div className="flex items-center justify-between">
         <div className="flex items-center"><BackButton onClick={onBack} /><Wordmark /></div>
-        {publicKey ? (
+        {publicKey && !demo ? (
           <button type="button" onClick={() => void disconnect()} className="min-h-12 rounded-full px-3 text-sm text-muted-foreground hover:bg-muted" title="Disconnect">
             {wallet?.adapter.name ?? 'Wallet'} · {shortAddr(publicKey.toBase58())}
           </button>
@@ -196,7 +205,7 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
           <Row label="Street rate today (Luno)" value={<>{formatRate(street)}{streetMore != null && streetMore > 0 ? <span className="text-muted-foreground"> ({streetMore}% more)</span> : null}</>} />
           <Row label={`Sending fee (${SEND_SOL_LABEL})`} value={formatNaira(feeNgn)} />
           <Row label="You pay" value={`${formatUsd(usd)} + ${SEND_SOL_LABEL}`} strong />
-          {funds ? <Row label="In your wallet" value={formatFunds(funds)} /> : null}
+          {funds && !demo ? <Row label="In your wallet" value={formatFunds(funds)} /> : null}
         </div>
         <Caption>We work out your {formatNaira(ngn || 20_000)} at CoinGecko&apos;s rate.{streetMore != null && streetMore > 0 ? ' If they cash out at a street rate, they may get a little more naira.' : ''} Not opened? Take it back any time from My Dashes on this phone. The dollars and most of the fee come back. <CgCredit parts={[...rateParts(market.rates), ...quoteParts(market.quotes.sol)]} />.</Caption>
         {short.length ? (
@@ -210,7 +219,7 @@ export function SendFlow({ onBack }: { onBack: () => void }) {
         {market.error && !ref ? <Note>We can&apos;t reach the price service right now. Try again in a minute.</Note> : null}
 
         <BottomActions>
-          <Button type="submit" disabled={!!busy || !publicKey || !ready || short.length > 0}>{label}</Button>
+          <Button type="submit" disabled={demo ? !ready : !!busy || !publicKey || !ready || short.length > 0}>{label}</Button>
         </BottomActions>
       </form>
     </Screen>

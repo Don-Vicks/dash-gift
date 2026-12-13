@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { BottomActions, Button, Caption, ChatIcon, LinkButton, Note, Screen } from '@/components/ui';
 import { QrCode } from '@/components/QrCode';
+import { DemoBanner } from '@/components/claim/Screens';
 import { formatNaira } from '@/lib/client/format';
 import { shareOnWhatsApp, shareText } from '@/lib/client/links';
 import type { MyDash } from '@/lib/client/storage';
@@ -23,7 +24,7 @@ export function PreviewCard({ from, ngn, message }: { from?: string; ngn: number
   );
 }
 
-export function ShareScreen({ dash, onAnother }: { dash: MyDash; onAnother: () => void }) {
+export function ShareScreen({ dash, onAnother, demo = false }: { dash: MyDash; onAnother: () => void; demo?: boolean }) {
   const [copied, setCopied] = useState(false);
   const meta = { from: dash.from, message: dash.message, ngn: dash.ngn };
   const copy = async () => {
@@ -31,6 +32,7 @@ export function ShareScreen({ dash, onAnother }: { dash: MyDash; onAnother: () =
   };
   return (
     <Screen>
+      {demo ? <DemoBanner label="Demo · no money moved" /> : null}
       <p className="pt-4 text-sm font-semibold text-up">✓ Ready to send</p>
       <h1 className="title mt-1">Your Dash is wrapped</h1>
       <p className="mt-2 text-muted-foreground">This is the card they will see in the chat.</p>
@@ -53,7 +55,7 @@ export function ShareScreen({ dash, onAnother }: { dash: MyDash; onAnother: () =
         <LinkButton href={shareOnWhatsApp(shareText(dash.link, meta))} target="_blank" rel="noopener noreferrer"><ChatIcon />Share on WhatsApp</LinkButton>
         <Button variant="ghost" onClick={() => void copy()} aria-live="polite">{copied ? 'Copied' : 'Copy link'}</Button>
         <Button variant="link" onClick={onAnother}>Send another</Button>
-        <Caption className="text-center">Saved in My Dashes on this device.</Caption>
+        <Caption className="text-center">{demo ? 'Demo: nothing was saved or sent. The demo link always opens the ₦20,000 demo gift.' : 'Saved in My Dashes on this device.'}</Caption>
       </BottomActions>
     </Screen>
   );
