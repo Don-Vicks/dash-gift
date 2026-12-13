@@ -11,7 +11,7 @@ import { keyFromSeed, newSeed, sharePubkeys, sprayLink, sprayShareText } from '@
 import { getName, patchItem, upsertItem, type MySpray } from '@/dash/store'
 import { demoAlert } from '@/dash/watch'
 import { decodeTx, plainError, shortfall, walletFunds } from '@/dash/wallet'
-import { AmountField, Btn, Card, Chip, Envelope, Field, H2, Note, P1, Small, SprayScreen, Title, Wordmark, s } from '@/dash/ui'
+import { AmountField, Btn, CgCredit, Card, Chip, Envelope, Field, H2, Note, P1, Small, SprayScreen, Title, Wordmark, s } from '@/dash/ui'
 import { WalletCard } from '@/dash/wallet-card'
 
 /** The web's Spray skin: plum night, hibiscus pink, Fraunces titles. */
@@ -110,6 +110,7 @@ export default function Spray() {
         <Field label="Your first name (on the TV)" value={host} onChangeText={setHost} placeholder="Victor" />
         <Field label="Message" value={message} onChangeText={setMessage} maxLength={80} />
         <Small>{usd ? `About $${usd.toFixed(2)} of USDC at the CoinGecko rate, plus a little SOL per note so guests catch for free.` : ' '}</Small>
+        <CgCredit />
         <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flex: 1, paddingRight: 10 }}>
             <H2 style={{ fontSize: 17 }}>Demo mode</H2>

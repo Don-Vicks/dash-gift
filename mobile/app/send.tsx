@@ -12,7 +12,7 @@ import { getName, patchItem, setName as saveName, upsertItem, type MyDash } from
 import { recordSend } from '@/dash/people'
 import { demoAlert } from '@/dash/watch'
 import { decodeTx, plainError, shortfall, walletFunds } from '@/dash/wallet'
-import { AmountField, Btn, Card, Chip, Envelope, Field, H2, Note, Row, Small, Title, s } from '@/dash/ui'
+import { AmountField, Btn, CgCredit, Card, Chip, Envelope, Field, H2, Note, Row, Small, Title, s } from '@/dash/ui'
 import { WalletCard } from '@/dash/wallet-card'
 
 const AMOUNTS = [5_000, 10_000, 20_000, 50_000]
@@ -124,6 +124,7 @@ export default function Send() {
             <Row label={`Sending fee (about ${FEE_SOL} SOL)`} value={solNgn ? naira(Math.round(FEE_SOL * solNgn)) : '…'} />
             <Row label="You pay" value={usd ? `$${usd.toFixed(2)} + about ${FEE_SOL} SOL` : '…'} strong />
           </Card>
+          <CgCredit />
           <Small>
             We work out your {naira(ngn)} at CoinGecko's rate. If {to.trim() || 'Mum'} cashes out at a street rate, they may get a little more naira. Not opened? Take it back any time from Dash on the web.
           </Small>

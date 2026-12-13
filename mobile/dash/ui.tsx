@@ -1,7 +1,7 @@
 // Dash's UI kit, matched to the web app: Bricolage display type, Inter text, paper cards, 14px-radius controls,
 // and the web's Spray skin (plum night, hibiscus pink, Fraunces titles) for party screens.
 import React, { createContext, PropsWithChildren, useContext } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle } from 'react-native'
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle } from 'react-native'
 import { C, F, P } from './config'
 
 type Skin = 'paper' | 'spray'
@@ -161,6 +161,19 @@ export function P1({ children, style }: PropsWithChildren<{ style?: TextStyle }>
 export function H2({ children, style }: PropsWithChildren<{ style?: TextStyle }>) {
   const k = useSkin()
   return <Text style={[{ color: k.fg, fontFamily: F.displayBold, fontSize: 20, lineHeight: 24, letterSpacing: -0.3 }, style]}>{children}</Text>
+}
+
+/** CoinGecko attribution, shown wherever CoinGecko data appears (their attribution guide). */
+export function CgCredit({ prefix }: { prefix?: string }) {
+  const k = useSkin()
+  return (
+    <Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://www.coingecko.com/en/api')}>
+      <Text style={{ color: k.muted, fontFamily: F.text, fontSize: 13, lineHeight: 19 }}>
+        {prefix ?? ''}
+        <Text style={{ textDecorationLine: 'underline' }}>Data by CoinGecko API</Text>
+      </Text>
+    </Pressable>
+  )
 }
 
 /** A row of a fee table: label on the left, value on the right. */
