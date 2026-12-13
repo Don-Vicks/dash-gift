@@ -172,6 +172,15 @@ Transaction sizes (limit 1,232 bytes) and compute depend on the Jupiter route, w
 
 Compute limit: USDC claims ask for 300k (`CU_LIMIT` in `lib/solana/constants.ts`). A swap claim is first simulated at 1.4M, then asks for what it used plus 20%, never under 300k. If a route is too big or runs out of compute, the builder retries with fewer accounts, then uses the absolute assertion.
 
+## How Solana Mobile is used
+
+The Seeker app in [mobile/](mobile/README.md) is a native Expo / React Native app, started from the official template (`npx solana-mobile@latest create`, `expo-web3js-minimal`).
+
+- **Mobile Wallet Adapter** (`@wallet-ui/react-native-web3js`): `connect`, `signMessage` for the free **Sign in**, and `signAndSendTransactions` for Send and Spray (`mobile/dash/wallet-card.tsx`, `mobile/app/send.tsx`, `mobile/app/spray.tsx`). Seed Vault signs on a Seeker; Fake Wallet works on any emulator.
+- **Verified app identity:** [Digital Asset Links](https://dashgift.vercel.app/.well-known/assetlinks.json) for `app.dashgift.seeker` (`app/api/assetlinks/route.ts`), so wallets show "Verification successful".
+- **Phone-only parts:** local notifications when a gift is opened or a Spray note is caught, a monthly "send Mum her money" reminder, the camera to catch Spray notes, and the Android share sheet to WhatsApp.
+- **No API key in the APK:** the app calls the Dash server, which proxies CoinGecko (`mobile/dash/api.ts`, `app/api/cg/*`).
+
 ## Security model
 
 - **The link is cash.** Anyone with the full link can claim. Say so when you send it. The sender can reclaim an unclaimed gift from "My Dashes".
