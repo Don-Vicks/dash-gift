@@ -1,0 +1,54 @@
+# Dash for Seeker
+
+A native Android app for Dash. You send naira as a link, and the person who gets it chooses how to be paid.
+
+The app is for the person **sending** money and the person **hosting** a party. The person who receives a Dash needs nothing installed: the gift opens as a web page from WhatsApp.
+
+- **Install:** the APK is attached to the [latest GitHub release](https://github.com/Don-Vicks/dash-gift/releases).
+- **Web app it talks to:** https://dashgift.vercel.app (the same live server, on Solana mainnet).
+- **Started from the official template:** `npx solana-mobile@latest create` → `expo-web3js-minimal` (Expo, React Native, `@solana/web3.js`, Mobile Wallet Adapter).
+
+## What only the phone does
+
+| Feature | How |
+|---|---|
+| Connect and sign | Mobile Wallet Adapter (`@wallet-ui/react-native-web3js`). Your wallet app signs: Seed Vault on Seeker, Phantom, Solflare, or Fake Wallet when testing. Dash never holds a private key. |
+| Sign in for free | **Sign in to Dash** signs a plain message. It costs nothing and moves no money, so a judge can test signing with an empty wallet. |
+| Send a Dash | Type ₦ and a message. The gift key is made on the phone. The server builds a USDC + SOL transfer to that key (`POST /api/send/build`), and your wallet signs and sends it. The Android share sheet then opens WhatsApp with the gift link. |
+| "Your Dash was opened" | The app checks each gift it sent (`GET /api/gift/<pubkey>`) every 15 s while it's open, and again each time you return to it. When the gift is claimed, the phone shows a notification. |
+| Spray at a party | Pick a total, the number of notes and the split. The server builds the funding transactions (`POST /api/spray/build`), and your wallet signs them all in **one** prompt. "Put it on the TV" opens the party screen. The phone buzzes when a guest catches a note. |
+| Catch with the camera | Scan the party screen's QR code. The Spray opens in the phone's browser, where the guest types their name and catches a note. |
+| Demo mode | Send and Spray both have a demo switch: no wallet, no money moves. |
+
+## How CoinGecko API is used
+
+- **Every naira figure is a CoinGecko price.** The ₦ → USDC amount uses the CoinGecko reference rate (USDC in NGN), via `GET /api/cg/rates`.
+- **The home screen** shows "What ₦20,000 gets today" in dollars, Solana coin, Apple shares (xStock) and gold, with the 7-day change, via `GET /api/cg/quotes`.
+- **The receiver's whole choice screen** on the web is priced the same way.
+- **Attribution:** "Data by CoinGecko API" is shown wherever prices appear.
+- **No API key ships in this APK.** All CoinGecko calls go through the Dash server (`/api/cg/*`).
+
+## How Solana Mobile is used
+
+- **Mobile Wallet Adapter** for `connect`, `signMessage` and `signAndSendTransactions`. The app identity is `Dash`, `https://dashgift.vercel.app`.
+- **Real mainnet transactions:**
+  - **Send:** one v0 transaction moving USDC and SOL into the gift key.
+  - **Spray:** one or two v0 funding transactions, signed in one wallet prompt.
+- **The receiver's claim is enforced on Solana:** a Lighthouse assertion reverts the swap if she would get less than the CoinGecko-priced promise. That runs in the web app; see the main [README](../README.md).
+
+## Run it
+
+```bash
+cd mobile
+npm install
+npx expo prebuild -p android
+cd android && ./gradlew assembleRelease   # → android/app/build/outputs/apk/release/app-release.apk
+```
+
+To test the wallet flow on an emulator, install Solana Mobile's Fake Wallet (from `solana-mobile/mobile-wallet-adapter`, `android/fakewallet`), then use **Connect wallet** and **Sign in to Dash (free)**.
+
+No `.env` is needed: the app only calls the public Dash API. See [.env.example](.env.example).
+
+## Built when
+
+Started on 13 Dec 2026, from the official template, for the Long Tail hackathon. The web app and server it uses were built from 7 Dec; see the main README.
