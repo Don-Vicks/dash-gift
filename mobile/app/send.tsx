@@ -9,6 +9,7 @@ import { C, SITE } from '@/dash/config'
 import { getGift, getRates, naira, sendBuild, usdToUsdcRaw } from '@/dash/api'
 import { giftLink, giftShareText, keyFromSeed, newSeed } from '@/dash/keys'
 import { getName, patchItem, setName as saveName, upsertItem, type MyDash } from '@/dash/store'
+import { demoAlert } from '@/dash/watch'
 import { decodeTx, plainError, shortfall, walletFunds } from '@/dash/wallet'
 import { Btn, Card, Chip, Field, Note, Small, Wordmark, s } from '@/dash/ui'
 import { WalletCard } from '@/dash/wallet-card'
@@ -43,6 +44,7 @@ export default function Send() {
       if (demo) {
         const d: MyDash = { kind: 'gift', id: `demo-${Date.now()}`, link: `${SITE}/demo`, ngn, usdcRaw: usdToUsdcRaw(usd), from: name.trim(), message: message.trim() || undefined, createdAt: Date.now(), status: 'sent', demo: true }
         await upsertItem(d)
+        demoAlert('Mum opened your Dash 🎉', `Your ${naira(ngn)} landed. She chose how to get it.`)
         setDone(d)
         return
       }

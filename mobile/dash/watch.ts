@@ -51,3 +51,10 @@ export async function checkAll(): Promise<boolean> {
   }
   return changed
 }
+
+/** Demo only: show what the real alert looks like, a few seconds after a demo link is made. Labelled as a demo. */
+export function demoAlert(title: string, body: string, delayMs = 8000) {
+  setTimeout(() => {
+    notify(`${title} (demo)`, `${body} In a real Dash this arrives when they open it.`).catch(() => {})
+  }, delayMs)
+}

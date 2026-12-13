@@ -8,6 +8,7 @@ import { C, SITE } from '@/dash/config'
 import { getRates, getSpray, naira, sprayBuild, usdToUsdcRaw } from '@/dash/api'
 import { keyFromSeed, newSeed, sharePubkeys, sprayLink, sprayShareText } from '@/dash/keys'
 import { getName, patchItem, upsertItem, type MySpray } from '@/dash/store'
+import { demoAlert } from '@/dash/watch'
 import { decodeTx, plainError, shortfall, walletFunds } from '@/dash/wallet'
 import { Btn, Card, Chip, Field, Note, Small, Wordmark, s } from '@/dash/ui'
 import { WalletCard } from '@/dash/wallet-card'
@@ -41,6 +42,7 @@ export default function Spray() {
       if (demo) {
         const d: MySpray = { kind: 'spray', id: `demo-${Date.now()}`, link: `${SITE}/spray?demo=1`, tvLink: `${SITE}/spray?demo=1`, ngn, shares, host: host.trim(), message: message.trim() || undefined, createdAt: Date.now(), status: 'sent', demo: true }
         await upsertItem(d)
+        demoAlert('Mum caught ₦7,800!', `1 of ${shares} notes caught at your Spray.`, 10000)
         setDone(d)
         return
       }
