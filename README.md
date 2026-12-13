@@ -179,6 +179,7 @@ The Seeker app in [mobile/](mobile/README.md) is a native Expo / React Native ap
 - **Mobile Wallet Adapter** (`@wallet-ui/react-native-web3js`): `connect`, `signMessage` for the free **Sign in**, and `signAndSendTransactions` for Send and Spray (`mobile/dash/wallet-card.tsx`, `mobile/app/send.tsx`, `mobile/app/spray.tsx`). Seed Vault signs on a Seeker; Fake Wallet works on any emulator.
 - **Verified app identity:** [Digital Asset Links](https://dashgift.vercel.app/.well-known/assetlinks.json) for `app.dashgift.seeker` (`app/api/assetlinks/route.ts`), so wallets show "Verification successful".
 - **Phone-only parts:** local notifications when a gift is opened or a Spray note is caught, a monthly "send Mum her money" reminder, the camera to catch Spray notes, and the Android share sheet to WhatsApp.
+- **Seeker Genesis Token:** the wallet card checks on chain (Token-2022 group membership) whether the connected wallet holds one, and shows a badge (`mobile/dash/wallet.ts`). It gates nothing.
 - **No API key in the APK:** the app calls the Dash server, which proxies CoinGecko (`mobile/dash/api.ts`, `app/api/cg/*`).
 
 ## Security model

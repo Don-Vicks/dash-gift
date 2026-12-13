@@ -43,6 +43,7 @@ Taken on an Android emulator with Solana Mobile's Fake Wallet, 13 Dec 2026.
 
 - **Mobile Wallet Adapter** for `connect`, `signMessage` and `signAndSendTransactions`. The app identity is `Dash`, `https://dashgift.vercel.app`.
 - **Verified app identity:** the site publishes [Digital Asset Links](https://dashgift.vercel.app/.well-known/assetlinks.json) for `app.dashgift.seeker` and this APK's signing certificate. Wallets check it when Dash connects, and Solana Mobile's Fake Wallet shows "Verification successful" with the Dash icon. A build signed with a different key needs its fingerprint added there.
+- **Seeker Genesis Token:** when a wallet connects, Dash checks on chain whether it holds a Seeker Genesis Token, the way Solana Mobile's docs describe: a Token-2022 mint that is a member of the SGT group `GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te` (`seekerGenesisMint` in `dash/wallet.ts`). A holder sees "Seeker Genesis Token ✓ in this wallet" on the wallet card. It is a badge only and gates nothing. Tested against mainnet with a real holder's address and an empty wallet; Fake Wallet holds none, so the emulator shows the "not in this wallet" line.
 - **Real mainnet transactions:**
   - **Send:** one v0 transaction moving USDC and SOL into the gift key.
   - **Spray:** one or two v0 funding transactions, signed in one wallet prompt.
