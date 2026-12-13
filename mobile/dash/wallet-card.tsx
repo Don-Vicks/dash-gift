@@ -20,7 +20,21 @@ export function WalletCard() {
     if (!account) { setSgt(''); return }
     let live = true
     setSgt('checking')
-    seekerGenesisMint(account.publicKey).then((m) => live && setSgt(m ?? 'none')).catch(() => live && setSgt(''))
+    const pk = account.publicKey
+    ;(async () => {
+      // The public RPC rate-limits now and then: try a few times before giving up quietly.
+      for (let i = 0; i < 4 && live; i++) {
+        try {
+          const m = await seekerGenesisMint(pk)
+          if (live) setSgt(m ?? 'none')
+          return
+        } catch (e) {
+          console.warn('Seeker Genesis Token check failed', e instanceof Error ? e.message : String(e))
+          await new Promise((r) => setTimeout(r, 2500 * (i + 1)))
+        }
+      }
+      if (live) setSgt('')
+    })()
     return () => { live = false }
   }, [account])
 
@@ -34,6 +48,8 @@ export function WalletCard() {
             <View style={{ alignSelf: 'flex-start', backgroundColor: C.goldSoft, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 5 }}>
               <Text style={{ fontFamily: F.semi, fontSize: 13, color: C.goldInk }}>Seeker Genesis Token ✓ in this wallet</Text>
             </View>
+          ) : sgt === 'checking' ? (
+            <Small>Checking for a Seeker Genesis Token…</Small>
           ) : sgt === 'none' ? (
             <Small>No Seeker Genesis Token in this wallet. On a Seeker, Dash shows it here.</Small>
           ) : null}
