@@ -40,7 +40,6 @@
           "skipOnboarding": true
         }
       ],
-      "expo-font",
       "expo-router",
       "expo-status-bar",
       "expo-web-browser",
@@ -64,6 +63,22 @@
         "expo-notifications",
         {
           "color": "#0F6B45"
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Bricolage-ExtraBold.ttf",
+            "./assets/fonts/Bricolage-Bold.ttf",
+            "./assets/fonts/Bricolage-SemiBold.ttf",
+            "./assets/fonts/Inter-Regular.ttf",
+            "./assets/fonts/Inter-Medium.ttf",
+            "./assets/fonts/Inter-SemiBold.ttf",
+            "./assets/fonts/Inter-Bold.ttf",
+            "./assets/fonts/Fraunces-SemiBold.ttf",
+            "./assets/fonts/Fraunces-Bold.ttf"
+          ]
         }
       ]
     ],

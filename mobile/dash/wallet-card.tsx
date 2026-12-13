@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
 import { Text, View } from 'react-native'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { Btn, Card, Small, s } from './ui'
-import { C } from './config'
+import { Btn, Card, H2, Small } from './ui'
+import { C, F } from './config'
 import { plainError } from './wallet'
 
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`
@@ -19,13 +19,13 @@ export function WalletCard() {
     <Card>
       {account ? (
         <>
-          <Text style={s.h2}>Wallet {short(addr)}</Text>
+          <H2>Wallet {short(addr)}</H2>
           <Small>Your wallet app holds the keys. On a Seeker, that is Seed Vault. Dash only asks it to sign.</Small>
-          {signed ? <Text style={{ color: C.green, fontWeight: '700' }}>Signed in ✓ {signed}</Text> : null}
+          {signed ? <Text style={{ color: C.green, fontFamily: F.semi }}>Signed in ✓ {signed}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 1 }}>
               <Btn
-                title="Sign in to Dash (free)"
+                title="Sign in (free)"
                 kind="outline"
                 busy={busy === 'sign'}
                 onPress={async () => {
@@ -50,7 +50,7 @@ export function WalletCard() {
         </>
       ) : (
         <>
-          <Text style={s.h2}>Connect your wallet</Text>
+          <H2>Connect your wallet</H2>
           <Small>Dash uses Mobile Wallet Adapter. Your wallet app (Seed Vault on Seeker, Phantom, Solflare) approves every payment. No keys ever touch Dash.</Small>
           <Btn
             testID="connect"
@@ -70,7 +70,7 @@ export function WalletCard() {
           />
         </>
       )}
-      {err ? <Text style={{ color: C.red }}>{err}</Text> : null}
+      {err ? <Text style={{ color: C.red, fontFamily: F.medium }}>{err}</Text> : null}
     </Card>
   )
 }

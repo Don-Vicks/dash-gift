@@ -1,17 +1,31 @@
 import React, { useEffect, useState } from 'react'
 import { Linking, ScrollView, Share, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useRouter } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { useQuery } from '@tanstack/react-query'
-import { C, SITE } from '@/dash/config'
+import { F, P, SITE } from '@/dash/config'
 import { getRates, getSpray, naira, sprayBuild, usdToUsdcRaw } from '@/dash/api'
 import { keyFromSeed, newSeed, sharePubkeys, sprayLink, sprayShareText } from '@/dash/keys'
 import { getName, patchItem, upsertItem, type MySpray } from '@/dash/store'
 import { demoAlert } from '@/dash/watch'
 import { decodeTx, plainError, shortfall, walletFunds } from '@/dash/wallet'
-import { Btn, Card, Chip, Field, Note, Small, Wordmark, s } from '@/dash/ui'
+import { AmountField, Btn, Card, Chip, Envelope, Field, H2, Note, P1, Small, SprayScreen, Title, Wordmark, s } from '@/dash/ui'
 import { WalletCard } from '@/dash/wallet-card'
+
+/** The web's Spray skin: plum night, hibiscus pink, Fraunces titles. */
+function Night({ children }: { children: React.ReactNode }) {
+  return (
+    <SprayScreen>
+      <Stack.Screen options={{ headerStyle: { backgroundColor: P.bg }, headerTintColor: P.fg, contentStyle: { backgroundColor: P.bg } }} />
+      <StatusBar style="light" />
+      <SafeAreaView style={[s.screen, { backgroundColor: P.bg }]} edges={['bottom']}>
+        {children}
+      </SafeAreaView>
+    </SprayScreen>
+  )
+}
 
 export default function Spray() {
   const router = useRouter()
@@ -30,7 +44,7 @@ export default function Spray() {
   useEffect(() => { getName().then((n) => n && setHost(n)) }, [])
   useEffect(() => { if (account) setDemo(false) }, [account])
 
-  const ngn = Number(ngnText.replace(/[^0-9]/g, '')) || 0
+  const ngn = Number(ngnText) || 0
   const rate = rates.data?.referenceNgnPerUsd
   const usd = rate && ngn ? ngn / rate : 0
   const ok = ngn >= shares * 1_000 && ngn <= 1_000_000 && host.trim().length > 0 && !!rate
@@ -42,7 +56,7 @@ export default function Spray() {
       if (demo) {
         const d: MySpray = { kind: 'spray', id: `demo-${Date.now()}`, link: `${SITE}/spray?demo=1`, tvLink: `${SITE}/spray?demo=1`, ngn, shares, host: host.trim(), message: message.trim() || undefined, createdAt: Date.now(), status: 'sent', demo: true }
         await upsertItem(d)
-        demoAlert('Mum caught ₦7,800!', `1 of ${shares} notes caught at your Spray.`, 10000)
+        demoAlert('Tolu caught ₦7,800!', `1 of ${shares} notes caught at your Spray.`, 10000)
         setDone(d)
         return
       }
@@ -76,37 +90,37 @@ export default function Spray() {
   if (done) return <Ready d={done} onHome={() => router.replace('/')} />
 
   return (
-    <SafeAreaView style={s.screen} edges={['bottom']}>
+    <Night>
       <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
         <Wordmark spray />
-        <Text style={s.h1}>Spray at the party</Text>
-        <Small>Like cash thrown at a party: guests scan the TV, catch a note and keep what they catch. First come, first served.</Small>
+        <Title size={34}>Spray at the party</Title>
+        <P1>Like cash thrown at an owambe: guests scan the TV, catch a note and keep what they catch. First come, first served.</P1>
         {!account ? <WalletCard /> : null}
-        <Field label="Total to spray, in naira" keyboardType="number-pad" value={ngnText} onChangeText={(v) => setNgnText(v.replace(/[^0-9]/g, ""))} testID="total" />
-        <Text style={s.label}>How many people can catch</Text>
+        <AmountField label="Total to spray" value={ngnText} onChange={setNgnText} testID="total" />
+        <Text style={[s.label, { color: P.muted }]}>How many notes</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Chip text="−" onPress={() => setShares(Math.max(2, shares - 1))} color={C.spray} />
-          <Text style={[s.h2, { minWidth: 30, textAlign: 'center' }]}>{shares}</Text>
-          <Chip text="+" onPress={() => setShares(Math.min(10, shares + 1))} color={C.spray} />
+          <Chip text="−" onPress={() => setShares(Math.max(2, shares - 1))} />
+          <Text style={{ fontFamily: F.display, fontSize: 26, color: P.fg, minWidth: 34, textAlign: 'center' }}>{shares}</Text>
+          <Chip text="+" onPress={() => setShares(Math.min(10, shares + 1))} />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Chip text={`Equal · ${naira(ngn / shares)} each`} on={split === 'equal'} onPress={() => setSplit('equal')} color={C.spray} />
-          <Chip text="Lucky · ₦1,000 and up" on={split === 'lucky'} onPress={() => setSplit('lucky')} color={C.spray} />
+          <Chip text={`Equal · ${naira(ngn / shares)} each`} on={split === 'equal'} onPress={() => setSplit('equal')} />
+          <Chip text="Lucky · ₦1,000 and up" on={split === 'lucky'} onPress={() => setSplit('lucky')} />
         </View>
         <Field label="Your first name (on the TV)" value={host} onChangeText={setHost} placeholder="Victor" />
         <Field label="Message" value={message} onChangeText={setMessage} maxLength={80} />
-        <Small>{usd ? `About $${usd.toFixed(2)} of USDC at the CoinGecko rate, plus a little SOL per note so guests catch for free.` : ''}</Small>
+        <Small>{usd ? `About $${usd.toFixed(2)} of USDC at the CoinGecko rate, plus a little SOL per note so guests catch for free.` : ' '}</Small>
         <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={s.h2}>Demo mode</Text>
+            <H2 style={{ fontSize: 17 }}>Demo mode</H2>
             <Small>No money moves. Opens the demo party screen.</Small>
           </View>
-          <Switch value={demo} onValueChange={(v) => { setDemo(v); setErr("") }} trackColor={{ true: C.gold, false: "#D9D4C7" }} thumbColor="#FFFDF8" />
+          <Switch value={demo} onValueChange={(v) => { setDemo(v); setErr('') }} trackColor={{ true: P.pink, false: P.input }} thumbColor={P.fg} />
         </Card>
         {err ? <Note tone="red">{err}</Note> : null}
-        <Btn title={demo ? 'Open the demo party' : `Spray ${naira(ngn)}`} kind="spray" busy={busy} disabled={!ok} onPress={go} />
+        <Btn title={demo ? 'Open the demo party' : `Spray ${naira(ngn)}`} kind="pink" busy={busy} disabled={!ok} onPress={go} />
       </ScrollView>
-    </SafeAreaView>
+    </Night>
   )
 }
 
@@ -125,24 +139,26 @@ function Ready({ d, onHome }: { d: MySpray; onHome: () => void }) {
     return () => clearInterval(t)
   }, [d])
   return (
-    <SafeAreaView style={s.screen} edges={['bottom']}>
+    <Night>
       <ScrollView contentContainerStyle={s.body}>
         <Wordmark spray />
-        <Text style={s.h1}>{d.demo ? 'Demo party ready' : 'Your Spray is ready!'}</Text>
-        <Small>{naira(d.ngn)} in {d.shares} notes. {d.message ? `“${d.message}”` : ''}</Small>
-        <Btn title="Put it on the TV" kind="spray" onPress={() => Linking.openURL(d.tvLink)} />
-        <Small>Opens the party screen. Cast this phone to the TV, or share the TV link to a laptop.</Small>
+        <Text style={{ fontFamily: F.semi, fontSize: 14, color: '#7BE0A8' }}>✓ The envelope is filled</Text>
+        <Title size={34}>{d.demo ? 'Your demo party is ready!' : 'Your Spray is ready!'}</Title>
+        <P1>{naira(d.ngn)} in {d.shares} notes. First come, first served.{d.message ? `\n“${d.message}”` : ''}</P1>
+        <Envelope spray width={240} />
+        <Btn title="Send to the group chat" kind="pink" onPress={() => Share.share({ message: sprayShareText(d.link, d.host, d.ngn, d.shares, d.message) })} />
+        <Btn title="Put it on the TV" kind="plum" onPress={() => Linking.openURL(d.tvLink)} />
+        <Small style={{ textAlign: 'center' }}>Opens the party screen. Cast this phone to the TV, or share the TV link to a laptop.</Small>
         <Btn title="Share the TV link" kind="outline" onPress={() => Share.share({ message: `Open this on the TV or laptop for the party screen: ${d.tvLink}` })} />
-        <Btn title="Send to the group chat" kind="outline" onPress={() => Share.share({ message: sprayShareText(d.link, d.host, d.ngn, d.shares, d.message) })} />
         {!d.demo ? (
           <Card>
-            <Text style={s.h2}>Caught so far: {caught.length}/{d.shares}</Text>
-            {caught.map((c, i) => <Text key={i} style={s.p}>{c.name || 'A guest'} · {naira(c.ngn)}</Text>)}
+            <H2>Caught so far: {caught.length}/{d.shares}</H2>
+            {caught.map((c, i) => <Text key={i} style={{ fontFamily: F.text, color: P.fg, fontSize: 15 }}>{c.name || 'A guest'} · {naira(c.ngn)}</Text>)}
             <Small>This phone buzzes when someone catches a note.</Small>
           </Card>
         ) : <Note>Demo: no money moved.</Note>}
         <Btn title="Done" kind="ghost" onPress={onHome} />
       </ScrollView>
-    </SafeAreaView>
+    </Night>
   )
 }
