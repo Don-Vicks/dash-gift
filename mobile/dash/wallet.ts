@@ -44,3 +44,27 @@ export function plainError(e: unknown): string {
   if (/network request failed|fetch|timeout/i.test(m)) return 'No connection to Dash right now. Check your internet and try again.'
   return m
 }
+
+// Seeker Genesis Token (SGT): a Token-2022 NFT minted once per Seeker phone. Following Solana Mobile's docs, a token
+// is genuine when its mint is a member of the SGT group (Token Group Member extension). Read-only; it gates nothing.
+const TOKEN_2022 = new PublicKey('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb')
+export const SGT_GROUP = 'GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te'
+
+/** The wallet's Seeker Genesis Token mint, or null if it holds none. */
+export async function seekerGenesisMint(owner: PublicKey): Promise<string | null> {
+  const toks = await rpc.getParsedTokenAccountsByOwner(owner, { programId: TOKEN_2022 })
+  const mints = toks.value
+    .map((a) => a.account.data.parsed?.info)
+    .filter((i) => i && i.tokenAmount?.decimals === 0 && i.tokenAmount?.amount !== '0')
+    .map((i) => new PublicKey(i.mint as string))
+  for (let i = 0; i < mints.length; i += 100) {
+    const accs = await rpc.getMultipleParsedAccounts(mints.slice(i, i + 100))
+    for (let j = 0; j < accs.value.length; j++) {
+      const acc = accs.value[j]
+      if (!acc || !acc.owner.equals(TOKEN_2022) || !('parsed' in acc.data)) continue
+      const ext = (acc.data.parsed?.info?.extensions ?? []) as { extension: string; state?: { group?: string } }[]
+      if (ext.some((e) => e.extension === 'tokenGroupMember' && e.state?.group === SGT_GROUP)) return mints[i + j].toBase58()
+    }
+  }
+  return null
+}

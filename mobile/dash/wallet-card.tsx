@@ -1,9 +1,9 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { Btn, Card, H2, Small } from './ui'
 import { C, F } from './config'
-import { plainError } from './wallet'
+import { plainError, seekerGenesisMint } from './wallet'
 
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`
 
@@ -14,6 +14,15 @@ export function WalletCard() {
   const [signed, setSigned] = useState('')
   const [err, setErr] = useState('')
   const addr = account?.publicKey.toBase58() ?? ''
+  // Seeker Genesis Token: checked on chain (Token-2022 group membership), shown as a badge. It gates nothing.
+  const [sgt, setSgt] = useState<'' | 'checking' | 'none' | string>('')
+  useEffect(() => {
+    if (!account) { setSgt(''); return }
+    let live = true
+    setSgt('checking')
+    seekerGenesisMint(account.publicKey).then((m) => live && setSgt(m ?? 'none')).catch(() => live && setSgt(''))
+    return () => { live = false }
+  }, [account])
 
   return (
     <Card>
@@ -21,6 +30,13 @@ export function WalletCard() {
         <>
           <H2>Wallet {short(addr)}</H2>
           <Small>Your wallet app holds the keys. On a Seeker, that is Seed Vault. Dash only asks it to sign.</Small>
+          {sgt && sgt !== 'checking' && sgt !== 'none' ? (
+            <View style={{ alignSelf: 'flex-start', backgroundColor: C.goldSoft, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 5 }}>
+              <Text style={{ fontFamily: F.semi, fontSize: 13, color: C.goldInk }}>Seeker Genesis Token ✓ in this wallet</Text>
+            </View>
+          ) : sgt === 'none' ? (
+            <Small>No Seeker Genesis Token in this wallet. On a Seeker, Dash shows it here.</Small>
+          ) : null}
           {signed ? <Text style={{ color: C.green, fontFamily: F.semi }}>Signed in ✓ {signed}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 1 }}>
