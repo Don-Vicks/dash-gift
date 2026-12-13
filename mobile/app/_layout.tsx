@@ -1,6 +1,6 @@
 import 'react-native-get-random-values'
 import { Stack, useRouter } from 'expo-router'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import * as Notifications from 'expo-notifications'
 import { StatusBar } from 'expo-status-bar'
 import 'react-native-reanimated'
@@ -10,13 +10,17 @@ import { C, F } from '@/dash/config'
 export default function RootLayout() {
   const router = useRouter()
   // Tapping a monthly "send Mum her money" reminder opens Send, already filled in.
+  // useLastNotificationResponse also catches the tap that cold-starts the app.
+  const last = Notifications.useLastNotificationResponse()
+  const handled = useRef('')
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
-      const d = r.notification.request.content.data as { to?: string; ngn?: number; message?: string }
-      if (d?.to) router.push({ pathname: '/send', params: { to: d.to, ngn: String(d.ngn ?? ''), message: d.message ?? '' } })
-    })
-    return () => sub.remove()
-  }, [router])
+    if (!last || last.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return
+    const id = last.notification.request.identifier + ':' + last.notification.date
+    if (handled.current === id) return
+    handled.current = id
+    const d = last.notification.request.content.data as { to?: string; ngn?: number; message?: string }
+    if (d?.to) setTimeout(() => router.push({ pathname: '/send', params: { to: d.to!, ngn: String(d.ngn ?? ''), message: d.message ?? '' } }), 300)
+  }, [last, router])
   return (
     <AppProviders>
       <Stack screenOptions={{ headerStyle: { backgroundColor: C.paper }, headerTintColor: C.ink, headerShadowVisible: false, headerTitleStyle: { fontFamily: F.semi }, contentStyle: { backgroundColor: C.paper } }}>
