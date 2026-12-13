@@ -1,5 +1,5 @@
 {
-  "name": "mobile",
+  "name": "dash-seeker",
   "scripts": {
     "android": "expo run:android",
     "android:build": "expo prebuild -p android",
