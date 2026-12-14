@@ -47,9 +47,11 @@ Each row points at a file or a command in this repo. Commands need Node 22 or la
 | The story | [Demo video](#demo-video) | |
 | When and how it was built | [When and how it was built](#when-and-how-it-was-built) | `git log --reverse` |
 
-| Unwrap | Choose | Promise | Simulated on mainnet |
+| Seeker app: home | Seeker app: CoinGecko rate and fee | Seeker app: Spray ready | Mum's side (web): she chooses |
 |---|---|---|---|
-| ![Unwrap](docs/screens/01-unwrap.jpg) | ![Choose](docs/screens/02-choose.jpg) | ![Promise](docs/screens/03-promise.jpg) | ![Simulated](docs/screens/04-simulated.jpg) |
+| ![Home](mobile/docs/screens/01-home.jpg) | ![CoinGecko rate and fee](mobile/docs/screens/03-coingecko-fees.jpg) | ![Spray ready](mobile/docs/screens/04-spray-ready.jpg) | ![Choose](docs/screens/02-choose.jpg) |
+
+More screens: [the Seeker app](mobile/README.md), and the web receiver's [Unwrap](docs/screens/01-unwrap.jpg), [Promise](docs/screens/03-promise.jpg) and [Simulated on mainnet](docs/screens/04-simulated.jpg).
 
 Data by [CoinGecko API](https://www.coingecko.com/en/api). The Unwrap, Choose, Promise, Send and kept-link screens carry this credit, linked, with the time of the data in WAT. The Spray setup screen carries it linked, with the time; the other Spray screens carry it linked, without a time, and the link preview cards carry it as plain text. When a price or the naira rate comes from the saved fixtures instead of a live call, the credit says "recorded" and gives the date.
 
