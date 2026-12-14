@@ -56,7 +56,7 @@ export default function Spray() {
       if (demo) {
         const d: MySpray = { kind: 'spray', id: `demo-${Date.now()}`, link: `${SITE}/spray?demo=1`, tvLink: `${SITE}/spray?demo=1`, ngn, shares, host: host.trim(), message: message.trim() || undefined, createdAt: Date.now(), status: 'sent', demo: true }
         await upsertItem(d)
-        demoAlert('Tolu caught ₦7,800!', `1 of ${shares} notes caught at your Spray.`, 10000)
+        demoAlert('A guest caught ₦7,800!', `1 of ${shares} notes caught at your Spray.`, 10000)
         setDone(d)
         return
       }
