@@ -199,7 +199,7 @@ The Seeker app in [mobile/](mobile/README.md) is a native Expo / React Native ap
 
 ## Demo video
 
-Linked here before submission (deadline 15 Dec 2026). Until then, [/demo](https://dashgift.vercel.app/demo) shows the same receiver screens.
+[Watch the 2:18 film on X](https://x.com/VictorShallang/status/2132608873982992506): Dash running on Android, the wallet connect and sign-in through Mobile Wallet Adapter, CoinGecko pricing, Mum's side and the party spray. Filmed on the live app in its free try-it mode, so no money moved. [/demo](https://dashgift.vercel.app/demo) shows the same receiver screens in a browser.
 
 ## When and how it was built
 
