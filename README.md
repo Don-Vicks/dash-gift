@@ -110,6 +110,8 @@ Hackathon prototype. No legal or licensing work has been done.
 | Web app (Send, Claim, Spray, kept links, reclaim, thank-you) | Deployed at https://dashgift.vercel.app |
 | Seeker app (native Android, `mobile/`) | Built from the official Solana Mobile template (13 Dec 2026). Tested on an Android emulator with Solana Mobile's Fake Wallet: connect and Sign in work over Mobile Wallet Adapter. Send and Spray build real mainnet transactions on the live server, and the wallet is asked to sign them (Spray: both funding transactions in one prompt). The demo flows reach the share sheet, the party screen, the camera and the demo alerts |
 | Seeker app, a funded send | Not done. Fake Wallet holds no funds. An empty wallet gets "Your wallet needs $X more USDC…" before any prompt, and nothing moves |
+| Seeker app on a real Seeker | Not done. No Seeker device was available; every check ran on an Android emulator |
+| Solana dApp Store | Not submitted. The release APK is signed with a debug key; a dApp Store build needs a release key, then its fingerprint goes into `app/api/assetlinks/route.ts`. Judges install from the GitHub release |
 | Claim transaction on mainnet, in simulation | Works: real Jupiter routes, real prices, real Lighthouse program (table above) |
 | Claim transaction on mainnet, live with real money | Not done yet. First real-money claim is pending |
 | `pnpm verify-claim` | Code and unit tests exist. Needs a real claim signature, so not yet run on a live claim |
